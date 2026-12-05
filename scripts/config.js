@@ -104,11 +104,11 @@ const MEDIA_DETAIL_CORE = `
   endDate { year month day }
 `;
 
-// Below-the-fold sections. Split in two so the light half doesn't wait on the
-// heavy one: 12 characters each carrying a voiceActors array is several times
-// the payload of relations and recommendations combined, and while they shared
-// a query those two carousels couldn't paint until every voice actor had been
-// serialised. Fetched in parallel; each section renders when its own lands.
+// Below-the-fold sections. 12 characters each carrying a voiceActors array is
+// several times the payload of relations and recommendations combined. They
+// were once fetched as two parallel requests so the light half could paint
+// first; they now go out together as MEDIA_DETAIL_BELOW (see there for why),
+// and are kept as separate fragments for the per-section fallbacks.
 const MEDIA_DETAIL_CHARACTERS = `
   id
   characters(sort: ROLE, perPage: 12) {
@@ -166,6 +166,16 @@ const MEDIA_DETAIL_CARDS = `
     }
   }
 `;
+
+// The whole below-the-fold in ONE request. It used to be two, fetched in
+// parallel so relations could paint before the heavier characters — but that
+// made opening a show cost four requests (core, these two, friends) against an
+// AniList budget of thirty a minute, and five shows in a row was enough to get
+// the app locked out for a minute. The header now paints instantly from cached
+// card data, so the core request is what the user waits on; one round trip
+// for everything below the fold, which they reach a few seconds later, is the
+// better trade.
+const MEDIA_DETAIL_BELOW = MEDIA_DETAIL_CARDS + MEDIA_DETAIL_CHARACTERS;
 
 // Everything a row or card needs for the weekly schedule. Deliberately not
 // MEDIA_FRAGMENT: that one carries `nextAiringEpisode { episode }` without the

@@ -29,6 +29,19 @@ const inflight = new Map();
 const PERSIST_KEY = 'anilog-cache-v1';
 const PERSIST_CAP = 120; // most recently used keys are persisted
 
+// Is this response body worth keeping? Only a real object with at least one
+// top-level field that isn't null. `{ data: null }` and `{ Page: null }` are
+// what AniList sends alongside an error, and storing either as "the answer"
+// is how one failed request used to blank a season or a search for good: the
+// null came back as a fresh cache hit for 15 minutes, was persisted across
+// relaunches, and a Retry tap returned it again without touching the network.
+// A function declaration so hydrateCache below can call it at load time.
+function isUsableData(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const values = Object.values(data);
+  return values.length > 0 && values.some((v) => v !== null && v !== undefined);
+}
+
 // Pull what we cached last session into memory at boot
 (function hydrateCache() {
   try {
@@ -36,12 +49,20 @@ const PERSIST_CAP = 120; // most recently used keys are persisted
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return;
+    let dropped = 0;
     Object.keys(parsed).forEach((k) => {
       const entry = parsed[k];
-      if (!entry || entry.data === undefined) return;
+      // A persisted failure (written by v5.08 and earlier, which cached
+      // whatever came back) is dropped here rather than served, so an install
+      // that already has a poisoned season heals on its next launch without
+      // the user doing anything.
+      if (!entry || !isUsableData(entry.data)) { dropped += 1; delete parsed[k]; return; }
       cache[k] = entry.data;
       cacheExpires.set(k, entry.exp || 0);
     });
+    // Rewrite the cleaned copy straight away. Not via schedulePersist: its
+    // timer is a `let` declared further down, still in its TDZ at this point.
+    if (dropped) localStorage.setItem(PERSIST_KEY, JSON.stringify(parsed));
   } catch (e) { /* corrupt cache — ignore, will rebuild */ }
 })();
 
@@ -54,7 +75,8 @@ function schedulePersist() {
   if (persistTimer) return;
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    const keys = Object.keys(cache);
+    // Never persist a failure, however it got into memory.
+    const keys = Object.keys(cache).filter((k) => isUsableData(cache[k]));
     // Sort by expiry desc (most recently set first), keep top PERSIST_CAP
     keys.sort((a, b) => (cacheExpires.get(b) || 0) - (cacheExpires.get(a) || 0));
     let budget = Math.min(keys.length, PERSIST_CAP);
@@ -137,8 +159,14 @@ async function flushPendingWrites() {
   try {
     while (pendingWrites.length) {
       const next = pendingWrites[0];
-      const data = await anilist(next.query, next.variables);
-      if (!data) break;
+      const meta = {};
+      const data = await anilist(next.query, next.variables, { meta });
+      // A write AniList REJECTED (a validation error, a show that no longer
+      // exists) will be rejected on every replay too. Left at the head of the
+      // queue it would block every later edit forever, so it's dropped; only a
+      // failure that might pass next time (network, 5xx, rate limit) stops the
+      // replay.
+      if (!data && !isPermanentFailure(meta.kind)) break;
       pendingWrites.shift();
       savePendingWrites();
     }
@@ -161,7 +189,8 @@ async function mutateList(query, variables) {
   // reject an undeclared variable, so they never leave the client.
   const wire = {};
   Object.keys(variables || {}).forEach((k) => { if (!k.startsWith('__')) wire[k] = variables[k]; });
-  const data = await anilist(query, wire);
+  const meta = {};
+  const data = await anilist(query, wire, { meta });
   if (data) {
     // Fold the result back into every cached view of this media, and repaint
     // anything already on screen, so a list change shows up everywhere at
@@ -180,6 +209,9 @@ async function mutateList(query, variables) {
     if (pendingWrites.length) flushPendingWrites();
     return { data, queued: false };
   }
+  // Rejected outright (400, 404, signed out): replaying it later can't make
+  // it succeed, so don't pretend it's pending — the caller reverts.
+  if (isPermanentFailure(meta.kind)) return { data: null, queued: false };
   enqueueWrite(query, wire);
   return { data: null, queued: true };
 }
@@ -200,53 +232,263 @@ function fetchWithTimeout(url, opts, ms) {
   return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(id));
 }
 
-// ============ CONCURRENCY GATE ============
-// Cold boot fired seven requests inside 300ms — Viewer, the list, the idle
-// Seasonal preload and four speculative detail prefetches — all racing each
-// other on one mobile connection. AniList also rate-limits per minute, and a
-// 429 here costs a 1-10s sleep, so a burst can cost far more time than it
-// saves.
+// ============ REQUEST BUDGET ============
+// AniList limits requests per minute, per IP, and says so in its docs
+// (https://docs.anilist.co/guide/rate-limiting): normally 90 a minute, but
+// while the API is in its "degraded state" — as it has been for a long time
+// now — 30. Going over earns a ONE-MINUTE lockout in which every request is
+// refused with a 429. There is a separate burst limiter as well, for many
+// requests in a very short time.
 //
-// Two lanes. Normal requests are what the user is waiting for. Low-priority
-// ones are speculative (prefetching a row they haven't tapped yet) and must
-// never delay the others: only one runs at a time, and only once no normal
-// request is queued behind it.
+// The client used to know none of this. Its only control was "four at once",
+// which does nothing to stop thirty-one in a minute, and ordinary use crossed
+// the line: boot is ~7 requests, opening a show was 4, typing a search one per
+// keystroke. Measured against a fake enforcing the documented limit, opening
+// five shows in a row locked the app out at second 15, and it then spent the
+// lockout throwing another 29 requests at AniList, each 429 handled on its own
+// with a 10-second wait that could never outlast a 60-second penalty. The
+// Seasonal grid sat on blank skeletons for most of a minute with no message.
+//
+// So the client now keeps its own count and stays under the limit instead of
+// discovering it by being locked out:
+//   - a sliding window of request START times, and a budget below the limit
+//     with headroom (other tabs, a clock that isn't AniList's)
+//   - three priorities: writes, which are never starved and keep a small
+//     reserve of the budget to themselves; reads the user is waiting on, which
+//     queue for budget rather than fire into a lockout; and speculative reads
+//     (prefetch, idle preload, background refreshes), which only run while the
+//     window is comfortably under budget and are DROPPED, not queued, when
+//     they can't run soon
+//   - a short gap between request starts, for the burst limiter
+//   - one global "blocked until" on a 429, which every queued and new request
+//     waits out, so nothing at all is sent during a lockout
+//
+// The numbers assume the degraded limit. If AniList restores 90, raising
+// `limit` is the whole change. `window.__ANILOG_RATE__` overrides any of them,
+// for the tests, which can't sit through real minutes.
+const RATE = Object.assign({
+  limit: 30,             // requests/minute AniList allows (degraded state; 90 normally)
+  windowMs: 60 * 1000,   // AniList's window is one minute
+  headroom: 4,           // never plan to use the last few of the limit
+  writeReserve: 3,       // of the budget, held back for writes only
+  lowShare: 0.5,         // speculative reads only while the window is under half
+  spacingMs: 120,        // minimum gap between request starts (burst limiter)
+  lowMaxWaitMs: 3000,    // speculative work that can't start this soon is dropped
+  blockCapMs: 65 * 1000, // the longest 429 wait honoured (lockout is 60s)
+  defaultBlockMs: 60 * 1000,  // a 429 with no readable Retry-After or reset time
+  suspectBlockMs: 20 * 1000,  // a CORS-less refusal that is probably a 429
+  nearShare: 0.6,        // "near the limit", for reading a bare network error as a 429
+}, (typeof window !== 'undefined' && window.__ANILOG_RATE__) || {});
+
+const PRIO_WRITE = 0;
+const PRIO_READ = 1;
+const PRIO_LOW = 2;
+// Still a concurrency cap as well: on one mobile connection four parallel
+// requests is plenty, and speculative work gets one lane at most.
 const MAX_CONCURRENT = 4;
 const MAX_CONCURRENT_LOW = 1;
+
+// The limit as far as we know it. Starts at RATE.limit and is only ever
+// LOWERED by an X-RateLimit-Limit header — a header that says 90 while the
+// degraded limiter still counts 30 would walk us straight into a lockout.
+let _limit = RATE.limit;
+const _starts = [];     // start times of requests inside the window, ascending
+let _lastStart = 0;
+let _blockedUntil = 0;
+let _suspectStreak = 0;
 let _active = 0;
 let _activeLow = 0;
-const _queue = [];   // { resolve, low }
+let _seq = 0;
+const _queue = [];      // { prio, seq, at, finish(started) }
+let _pumpTimer = null;
 
-function _canStart(low) {
-  if (_active >= MAX_CONCURRENT) return false;
-  if (!low) return true;
-  // Speculative work waits for a free lane AND for the queue to be clear of
-  // anything the user is actually waiting on.
-  return _activeLow < MAX_CONCURRENT_LOW && !_queue.some((w) => !w.low);
+function _budget() { return Math.max(1, _limit - RATE.headroom); }
+function _capFor(prio) {
+  const b = _budget();
+  if (prio === PRIO_WRITE) return b;
+  if (prio === PRIO_READ) return Math.max(1, b - RATE.writeReserve);
+  return Math.max(1, Math.floor(b * RATE.lowShare));
+}
+function _used(now) {
+  while (_starts.length && now - _starts[0] >= RATE.windowMs) _starts.shift();
+  return _starts.length;
+}
+// The earliest time one more request fits under `cap`.
+function _slotAt(cap, now) {
+  const used = _used(now);
+  return used < cap ? now : _starts[used - cap] + RATE.windowMs;
 }
 
-function _acquire(low) {
-  if (_canStart(low)) {
-    _active += 1;
-    if (low) _activeLow += 1;
-    return Promise.resolve();
+// Starts whatever may start now, and sets a timer for the next moment anything
+// queued could. Called on every enqueue, release, abort and block change.
+function _pump() {
+  if (_pumpTimer) { clearTimeout(_pumpTimer); _pumpTimer = null; }
+  const now = Date.now();
+  let wakeAt = Infinity;
+
+  // Speculative work that has waited too long is no longer worth doing: the
+  // card it was warming has scrolled away, the idle moment has passed.
+  for (let i = _queue.length - 1; i >= 0; i--) {
+    const w = _queue[i];
+    if (w.prio === PRIO_LOW && now - w.at > RATE.lowMaxWaitMs) { _queue.splice(i, 1); w.finish(false); }
   }
-  return new Promise((resolve) => _queue.push({ resolve, low }));
+
+  if (now < _blockedUntil) {
+    wakeAt = _blockedUntil;
+  } else if (_queue.length) {
+    _queue.sort((a, b) => a.prio - b.prio || a.seq - b.seq);
+    for (let i = 0; i < _queue.length; i++) {
+      const w = _queue[i];
+      // Writes don't wait for a free lane: a save is small, and the user is
+      // looking at an optimistic UI that must be confirmed.
+      if (_active >= MAX_CONCURRENT && w.prio !== PRIO_WRITE) break;   // _release pumps
+      if (w.prio === PRIO_LOW) {
+        // Speculative work never goes ahead of anything the user is waiting
+        // on, even something that is itself waiting for budget.
+        if (_activeLow >= MAX_CONCURRENT_LOW || _queue.some((x) => x.prio !== PRIO_LOW)) break;
+      }
+      const spacedAt = _lastStart + RATE.spacingMs;
+      const at = Math.max(_slotAt(_capFor(w.prio), now), spacedAt);
+      if (at > now) {
+        wakeAt = Math.min(wakeAt, at);
+        if (spacedAt > now) break;   // spacing holds everyone, not just this one
+        continue;                    // over ITS cap; a write behind may still fit
+      }
+      _queue.splice(i, 1);
+      _starts.push(now);
+      _lastStart = now;
+      _active += 1;
+      if (w.prio === PRIO_LOW) _activeLow += 1;
+      w.finish(true);
+      wakeAt = Math.min(wakeAt, now + RATE.spacingMs);
+      break;
+    }
+  }
+  _queue.forEach((w) => { if (w.prio === PRIO_LOW) wakeAt = Math.min(wakeAt, w.at + RATE.lowMaxWaitMs + 1); });
+  if (_queue.length && wakeAt < Infinity) {
+    _pumpTimer = setTimeout(_pump, Math.max(0, wakeAt - Date.now()));
+  }
+  _emitStatus();
 }
 
-function _release(low) {
+// Resolves true when the request may start, false when it was dropped
+// (speculative, couldn't run soon) or cancelled through `signal` before it
+// started — a superseded search or season costs no budget at all.
+function _acquire(prio, signal) {
+  if (signal && signal.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const w = { prio, seq: ++_seq, at: Date.now(), finish: null };
+    const onAbort = () => {
+      const i = _queue.indexOf(w);
+      if (i === -1) return;
+      _queue.splice(i, 1);
+      w.finish(false);
+      _pump();
+    };
+    w.finish = (started) => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve(started);
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    _queue.push(w);
+    _pump();
+  });
+}
+
+function _release(prio) {
   _active -= 1;
-  if (low) _activeLow -= 1;
-  // Normal requests jump speculative ones already waiting.
-  let idx = _queue.findIndex((w) => !w.low);
-  if (idx === -1) idx = _queue.findIndex((w) => _canStart(w.low));
-  if (idx === -1) return;
-  const [next] = _queue.splice(idx, 1);
-  _active += 1;
-  if (next.low) _activeLow += 1;
-  next.resolve();
+  if (prio === PRIO_LOW) _activeLow -= 1;
+  _pump();
 }
 
+// One block for everyone. Each 429 used to be handled by the request that got
+// it, alone: it slept, retried, and meanwhile every other caller kept sending.
+function _blockFor(ms) {
+  const wait = Math.min(Math.max(ms, 1000), RATE.blockCapMs);
+  const until = Date.now() + wait;
+  if (until > _blockedUntil) _blockedUntil = until;
+  // Wakes the queue when the block lifts, and tells the UI either way.
+  setTimeout(_pump, _blockedUntil - Date.now() + 5);
+  _emitStatus();
+}
+
+// How long a 429 asks us to wait. Retry-After is seconds (or, in principle,
+// an HTTP date); X-RateLimit-Reset is a Unix time. Either may be unreadable
+// cross-origin unless AniList exposes it, so the fallback is the documented
+// one-minute lockout.
+function _retryAfterMs(res) {
+  const now = Date.now();
+  const ra = res.headers.get('Retry-After');
+  if (ra) {
+    const secs = parseFloat(ra);
+    if (Number.isFinite(secs)) return secs * 1000;
+    const at = Date.parse(ra);
+    if (Number.isFinite(at)) return at - now;
+  }
+  const reset = parseInt(res.headers.get('X-RateLimit-Reset') || '', 10);
+  if (Number.isFinite(reset) && reset * 1000 > now) return reset * 1000 - now;
+  return RATE.defaultBlockMs;
+}
+
+// AniList's own count, when the browser lets us read it. Cross-origin these
+// headers are only visible if AniList lists them in Access-Control-Expose-
+// Headers, so nothing here may depend on them; when they are there, they
+// correct our estimate — requests from another tab or device, or a lower
+// limit than we assumed.
+function _noteRateHeaders(res) {
+  const lim = parseInt(res.headers.get('X-RateLimit-Limit') || '', 10);
+  const rem = parseInt(res.headers.get('X-RateLimit-Remaining') || '', 10);
+  if (Number.isFinite(lim) && lim > 0 && lim < _limit) _limit = lim;
+  if (Number.isFinite(lim) && Number.isFinite(rem)) {
+    const now = Date.now();
+    const serverUsed = lim - rem;
+    for (let n = _used(now); n < serverUsed; n++) _starts.push(now);
+  }
+}
+
+// A 429 without CORS headers never reaches us as a 429: the browser hides the
+// response and fetch rejects with a bare TypeError, exactly like a dropped
+// connection. When the device says it's online and we're already near the
+// limit, the refusal is the likelier story, and three quick retries are the
+// worst possible answer to it.
+function _looksLikeHiddenRateLimit(err) {
+  if (!err || err.name !== 'TypeError') return false;   // a timeout is an AbortError
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  return _used(Date.now()) >= Math.floor(_budget() * RATE.nearShare);
+}
+
+// For the UI. `waitUntil` is when the first request someone is waiting on can
+// go — either a 429 block, or our own pacing when the window is full.
+let _lastStatusSig = '';
+function apiStatus() {
+  const now = Date.now();
+  const waiting = _queue.filter((w) => w.prio !== PRIO_LOW);
+  let waitUntil = 0;
+  if (waiting.length) {
+    const first = waiting.reduce((a, b) => (b.prio < a.prio || (b.prio === a.prio && b.seq < a.seq) ? b : a));
+    waitUntil = Math.max(_blockedUntil, _slotAt(_capFor(first.prio), now));
+  }
+  return {
+    blockedUntil: _blockedUntil > now ? _blockedUntil : 0,
+    waitUntil: waitUntil > now ? waitUntil : 0,
+    queued: waiting.length,
+    used: _used(now),
+    limit: _limit,
+  };
+}
+function _emitStatus() {
+  const s = apiStatus();
+  const sig = [s.blockedUntil, Math.ceil(s.waitUntil / 1000), s.queued, s.used].join('|');
+  if (sig === _lastStatusSig) return;
+  _lastStatusSig = sig;
+  try { window.dispatchEvent(new CustomEvent('anilog-api-status', { detail: s })); } catch (_) {}
+}
+window.apiStatus = apiStatus;
+
+// Kinds of failure a caller can't fix by trying again.
+function isPermanentFailure(kind) {
+  return kind === 'permanent' || kind === 'notfound' || kind === 'auth';
+}
 
 // What a successful write actually invalidates.
 //
@@ -362,77 +604,98 @@ function patchCachedListEntry(mediaId, entry) {
   schedulePersist();
 }
 
+// opts:
+//   priority: 'low'  speculative work (prefetch, preload) — runs only while
+//                    the request budget is comfortably clear, and is dropped
+//                    rather than queued when it can't run soon
+//   fresh: true      skip the cache and go to the network. Every Retry button
+//                    uses this: a retry that can be answered from memory isn't
+//                    a retry. A failure still falls back to a stale copy.
+//   signal           an AbortSignal; aborting it takes the request out of the
+//                    queue if it hasn't started (resolving null), so a
+//                    superseded search or season spends no budget
+//   onFresh(data)    called when a background refresh of a stale copy lands
+//   meta             an object filled in with { kind } — how the call ended
+//                    ('ok', 'partial', 'cache', 'stale', 'permanent',
+//                    'notfound', 'auth', 'transient', 'network', 'ratelimit',
+//                    'dropped', 'aborted')
 async function anilist(query, variables = {}, opts = {}) {
-  // opts.priority === 'low' marks speculative work — see the gate above.
-  const low = opts.priority === 'low';
   const isMutation = query.trim().startsWith('mutation');
+  const prio = isMutation ? PRIO_WRITE : (opts.priority === 'low' ? PRIO_LOW : PRIO_READ);
+  const meta = opts.meta || {};
   // Auth/pub split so we don't leak personal data across sign-in / sign-out
   const key = (state.accessToken ? 'auth:' : 'pub:') + query + JSON.stringify(variables);
 
   if (!isMutation) {
     const exp = cacheExpires.get(key) || 0;
-    const hasCached = cache[key] !== undefined;
+    // Only a usable copy counts as cached. A null used to: `null !== undefined`,
+    // so a failure stored as the answer was served as a fresh hit.
+    const hasCached = isUsableData(cache[key]);
 
-    // 1) Fresh cache hit — return immediately, no network at all
-    if (hasCached && exp > Date.now()) return cache[key];
+    if (!opts.fresh) {
+      // 1) Fresh cache hit — return immediately, no network at all
+      if (hasCached && exp > Date.now()) { meta.kind = 'cache'; return cache[key]; }
 
-    // 2) Stale-while-revalidate: cache exists but TTL elapsed. Return it
-    //    instantly so the UI is snappy, and kick a background refresh so the
-    //    NEXT call serves fresher data.
-    //
-    //    The cached value is returned to EVERY caller, not just the one that
-    //    starts the refresh. Previously a second caller arriving during that
-    //    window fell through to the in-flight branch and waited on the
-    //    network — so whether a view painted instantly or stalled for a round
-    //    trip came down to which one happened to ask first.
-    if (hasCached) {
-      if (!inflight.has(key)) {
-        const bg = runFetch().finally(() => inflight.delete(key));
-        inflight.set(key, bg);
-        // opts.onFresh lets a view repaint when the refresh lands, instead of
-        // showing the stale copy until the user happens to navigate away and
-        // back. Without it, "serve stale and revalidate" means the newest data
-        // sits in the cache unseen.
-        if (typeof opts.onFresh === 'function') {
-          bg.then((fresh) => { if (fresh !== undefined && fresh !== null) opts.onFresh(fresh); })
-            .catch(() => {});
+      // 2) Stale-while-revalidate: cache exists but TTL elapsed. Return it
+      //    instantly so the UI is snappy, and kick a background refresh so the
+      //    NEXT call serves fresher data.
+      //
+      //    The cached value is returned to EVERY caller, not just the one that
+      //    starts the refresh. Previously a second caller arriving during that
+      //    window fell through to the in-flight branch and waited on the
+      //    network — so whether a view painted instantly or stalled for a round
+      //    trip came down to which one happened to ask first.
+      if (hasCached) {
+        if (!inflight.has(key)) {
+          // A refresh nobody is watching for is speculative and goes on the
+          // low lane. Two kinds are not: a key a write explicitly expired
+          // (exp 0 — the list after an add), and one whose caller will repaint
+          // from it (onFresh). Those are the user's own data catching up.
+          const bgPrio = opts.priority === 'low' ? PRIO_LOW
+            : (exp === 0 || typeof opts.onFresh === 'function') ? PRIO_READ : PRIO_LOW;
+          const bgMeta = {};
+          const bg = runFetch(bgPrio, null, bgMeta).finally(() => inflight.delete(key));
+          inflight.set(key, bg);
+          // opts.onFresh lets a view repaint when the refresh lands, instead of
+          // showing the stale copy until the user happens to navigate away and
+          // back. Without it, "serve stale and revalidate" means the newest data
+          // sits in the cache unseen. Only on a real answer — a failed refresh
+          // hands back the same stale copy, and repainting that is noise.
+          if (typeof opts.onFresh === 'function') {
+            bg.then((fresh) => {
+              if (fresh && (bgMeta.kind === 'ok' || bgMeta.kind === 'partial')) opts.onFresh(fresh);
+            }).catch(() => {});
+          }
         }
+        meta.kind = 'stale';
+        return cache[key];
       }
-      return cache[key];
     }
 
-    // 3) Nothing cached and already in flight — share the promise so we don't
-    //    stack duplicates.
+    // 3) Already in flight — share the promise so we don't stack duplicates.
     if (inflight.has(key)) return inflight.get(key);
   }
 
-  const exec = runFetch();
+  const exec = runFetch(prio, opts.signal || null, meta);
   if (!isMutation) inflight.set(key, exec);
   try {
     return await exec;
   } finally {
-    inflight.delete(key);
+    if (inflight.get(key) === exec) inflight.delete(key);
   }
 
   // Inner — does the actual network round-trip with retries and rate-limit
   // handling. Closed over key/query/variables/isMutation from the outer call.
-  function runFetch() {
+  function runFetch(p, signal, m) {
     const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
     if (state.accessToken) headers['Authorization'] = `Bearer ${state.accessToken}`;
-    return _executeRequest(key, query, variables, headers, isMutation, low);
+    return _runAttempts(key, query, variables, headers, isMutation, p, signal, m);
   }
 }
 
-async function _executeRequest(key, query, variables, headers, isMutation, low) {
-  await _acquire(low);
-  try {
-    return await _runAttempts(key, query, variables, headers, isMutation);
-  } finally {
-    _release(low);
-  }
-}
+const _backoff = (attempt) => 400 * Math.pow(2, attempt - 1) + Math.random() * 200;
 
-async function _runAttempts(key, query, variables, headers, isMutation) {
+async function _runAttempts(key, query, variables, headers, isMutation, prio, signal, meta) {
   // navigator.onLine is a HINT, never a veto.
   //
   // v4.86 short-circuited on `onLine === false` and returned straight away.
@@ -447,82 +710,136 @@ async function _runAttempts(key, query, variables, headers, isMutation) {
   // retry ladder: one attempt, and the stale-cache fallback below catches it.
   const likelyOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const MAX_ATTEMPTS = likelyOffline ? 1 : 3;
-  // Rate-limit waits are tracked separately from real failures. A 429 means
-  // "you're early, come back" — not "this request is failing" — so burning a
-  // retry on it meant a brief throttle could exhaust all three attempts and
-  // surface as a permanent "Couldn't load." Capped so a sustained limit still
-  // gives up rather than hanging forever.
-  const MAX_RATE_LIMIT_WAITS = 4;
-  let rateLimitWaits = 0;
+  const sentToken = !!headers.Authorization;
+  // A 429 means "you're early, come back" — not "this request is failing" — so
+  // the first one doesn't cost an attempt: the request waits out the block
+  // with everyone else and goes again. Only once, so a limit that keeps
+  // refusing still ends in a failure rather than a request that never returns.
+  let rateLimitRetried = false;
+  let kind = 'network';
   let lastErr = null;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    // The budget is taken per ATTEMPT, not per call: a backoff sleep or a 429
+    // wait mustn't hold a lane, and every retry is a request AniList counts.
+    const started = await _acquire(prio, signal);
+    if (!started) { kind = signal && signal.aborted ? 'aborted' : 'dropped'; break; }
+
+    let res = null;
+    let json = null;
+    let netErr = null;
     try {
-      const res = await fetchWithTimeout(ANILIST, {
+      res = await fetchWithTimeout(ANILIST, {
         method: 'POST',
         headers,
         body: JSON.stringify({ query, variables }),
       }, REQUEST_TIMEOUTS_MS[attempt - 1] || 12000);
+      _noteRateHeaders(res);
+      if (res.status !== 429) json = await res.json().catch(() => null);
+    } catch (err) {
+      netErr = err;
+    } finally {
+      _release(prio);
+    }
 
-      // Auth expired or revoked — bail out, don't retry
-      if (res.status === 401) {
-        signOut();
-        return null;
+    if (netErr) {
+      lastErr = netErr;
+      if (_looksLikeHiddenRateLimit(netErr)) {
+        kind = 'ratelimit';
+        // Escalates: a second suspected refusal in a row gets the full minute.
+        _blockFor(_suspectStreak++ ? RATE.defaultBlockMs : RATE.suspectBlockMs);
+        if (prio === PRIO_LOW) break;
+        if (!rateLimitRetried) { rateLimitRetried = true; attempt -= 1; }
+        continue;   // the next _acquire waits out the block
       }
+      // Network failure, timeout, or AbortError — retry with backoff
+      kind = 'network';
+      if (attempt < MAX_ATTEMPTS) await sleep(_backoff(attempt));
+      continue;
+    }
 
-      // Rate limited — wait the requested time (capped at 10s), then retry
-      // WITHOUT consuming an attempt.
-      if (res.status === 429) {
-        if (rateLimitWaits >= MAX_RATE_LIMIT_WAITS) {
-          lastErr = new Error('AniList 429: rate limited');
-          break;
-        }
-        rateLimitWaits += 1;
-        const retryAfter = parseInt(res.headers.get('Retry-After') || '2', 10);
-        await sleep(Math.min(Math.max(retryAfter, 1), 10) * 1000);
-        attempt -= 1;
-        continue;
-      }
+    const status = res.status;
+    if (status === 429) {
+      kind = 'ratelimit';
+      lastErr = new Error('AniList 429: rate limited');
+      _blockFor(_retryAfterMs(res));
+      // Speculative work isn't worth a minute's wait.
+      if (prio === PRIO_LOW) break;
+      if (!rateLimitRetried) { rateLimitRetried = true; attempt -= 1; }
+      continue;
+    }
+    _suspectStreak = 0;
 
-      // Server hiccup — exponential backoff and retry
-      if (res.status >= 500) {
-        lastErr = new Error(`AniList ${res.status}`);
-        if (attempt < MAX_ATTEMPTS) await sleep(400 * Math.pow(2, attempt - 1));
-        continue;
-      }
+    const errors = Array.isArray(json?.errors) ? json.errors : [];
+    const errStatus = errors.map((e) => Number(e?.status)).filter(Number.isFinite);
+    if (errors.length) console.warn('AniList GraphQL errors:', errors);
 
-      const json = await res.json().catch(() => null);
-      if (!json) {
-        lastErr = new Error('AniList: malformed JSON');
-        if (attempt < MAX_ATTEMPTS) await sleep(400 * Math.pow(2, attempt - 1));
-        continue;
-      }
+    // Auth expired or revoked — bail out, don't retry. Only when we actually
+    // sent a token: signed out, a 401 just means "this needs an account", and
+    // signOut() reloads the page, so treating it the same would loop.
+    const authError = status === 401
+      || errors.some((e) => /invalid token|unauthori[sz]ed/i.test(String(e?.message || '')));
+    if (authError && sentToken) {
+      meta.kind = 'auth';
+      signOut();
+      return null;
+    }
 
-      // GraphQL-level errors don't have to fail the call — log and return
-      // whatever data the server still sent.
-      if (json.errors) console.warn('AniList GraphQL errors:', json.errors);
-
-      if (!isMutation) {
-        cache[key] = json.data;
+    const data = json && json.data;
+    if (status >= 200 && status < 300 && isUsableData(data)) {
+      // Partial data: one alias failed and the rest are fine. The Search tab
+      // carries nine carousels in one request — the eight that loaded should
+      // still render. But the null is an error, not an answer, so the
+      // response is NOT cached: storing it would serve that hole as fresh.
+      const partial = errors.length > 0 && Object.values(data).some((v) => v === null);
+      if (isMutation) {
+        invalidateAfterWrite();
+      } else if (!partial) {
+        cache[key] = data;
         cacheExpires.set(key, Date.now() + CACHE_TTL_MS);
         schedulePersist();
-      } else {
-        invalidateAfterWrite();
       }
-      return json.data;
-    } catch (err) {
-      // Network failure, timeout, or AbortError — retry with backoff
-      lastErr = err;
-      if (attempt < MAX_ATTEMPTS) await sleep(400 * Math.pow(2, attempt - 1));
+      meta.kind = partial ? 'partial' : 'ok';
+      return data;
     }
+
+    // Everything below is a failure, and none of it is ever cached.
+    lastErr = new Error(`AniList ${status}${errors[0]?.message ? ': ' + errors[0].message : ''}`);
+    const serverError = status >= 500 || errStatus.some((s) => s >= 500);
+    if (serverError || status === 403 || !json) {
+      // Server trouble, or the "API temporarily disabled" 403 — worth a retry
+      // with backoff. A body that isn't JSON at all is usually a proxy page.
+      kind = 'transient';
+      if (attempt < MAX_ATTEMPTS) await sleep(_backoff(attempt));
+      continue;
+    }
+    if (status === 404 || errStatus.includes(404)) {
+      // A definite "doesn't exist". Retrying can't conjure it, and a stale copy
+      // of something that's gone would be misleading.
+      kind = 'notfound';
+      break;
+    }
+    if (status >= 400 || errStatus.includes(400)) {
+      // A validation error: the query itself is wrong, and sending it again
+      // gets the same answer. Retrying only spends budget.
+      kind = 'permanent';
+      break;
+    }
+    // A 2xx with no usable data and no status to say why — unknown, so treat
+    // it as passing trouble rather than an answer.
+    kind = 'transient';
+    if (attempt < MAX_ATTEMPTS) await sleep(_backoff(attempt));
   }
 
+  meta.kind = kind;
+  if (kind === 'notfound' || kind === 'aborted') return null;
   // All attempts failed. Serve stale cache if we have one — better than blank.
-  if (!isMutation && cache[key] !== undefined) {
-    console.warn('AniList: serving stale cache after failure', lastErr);
+  if (!isMutation && isUsableData(cache[key])) {
+    if (kind !== 'dropped') console.warn('AniList: serving stale cache after failure', lastErr);
+    meta.stale = true;
     return cache[key];
   }
-  console.error('AniList: request failed after retries', lastErr);
+  if (kind !== 'dropped') console.error('AniList: request failed', kind, lastErr);
   return null;
 }
 
@@ -605,7 +922,8 @@ window.signOut = signOut;
 // Fetch the signed-in viewer's profile + stats, plus the unread notification
 // count so the bell badge can render on the first paint without a second
 // round-trip.
-async function fetchViewer() {
+// opts.fresh: from the "Try again" button — skip the cache.
+async function fetchViewer(opts = {}) {
   if (!state.accessToken) return;
   const q = `query {
     Viewer {
@@ -622,7 +940,7 @@ async function fetchViewer() {
       }
     }
   }`;
-  const data = await anilist(q);
+  const data = await anilist(q, {}, { fresh: !!opts.fresh });
   if (data?.Viewer) {
     state.user = data.Viewer;
     updateAuthUI();

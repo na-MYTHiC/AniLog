@@ -79,6 +79,7 @@ Every one of these exists because something shipped broken:
 | `test-failstates` | no view ever reporting "no results" when the request actually failed |
 | `test-newviews` | the push-health verdicts, the weekly schedule (skipping days with nothing airing), a studio's works (filtered by AniList with `isMain`, a failure never reading as an empty studio, empty pages never stalling the loader), Profile (every statistic showing, Favourites, the Following and Followers counts opening a list of people, Settings behind the gear) and a friend's profile (their stats, and their list under the same bar, counts, sort and List Style as yours, read-only), search filters and Profile statistics — including that filter values travel as GraphQL variables, and that a bar with a width actually paints one |
 | `test-home` | the list dropdown's counts matching the server (and a failed count never showing zeros), switching list as one request, the Grid style persisting (and the old grid switch migrating to it) with its retry panel spanning the grid, All not repeating custom-list entries, the bell sitting in the bar and scrolling away with it, the first tab being called List, the back gesture closing the top layer then returning to the landing tab and asking before it leaves (through a CloseWatcher, so Chrome has no history navigation to animate, with a history-entry fallback), coming back to List keeping your place without flashing placeholders, steady row heights, and every List Style with and without Cover Colours — including a real swipe repainting in the same style and each Grid card being laid out as a real cell |
+| `test-api` | the API client: no failure shape (400, 403, `data: null`, a null `Page`) ever stored — Retry reaches the network, a relaunch loads, a poisoned install heals on boot; a heavy session against a fake enforcing 30/min with a 60s lockout never getting a 429; a 429 blocking every request until `Retry-After`, with the countdown on screen, then loading by itself; a CORS-less refusal backing off; typing and season-stepping costing one request; a show costing two; a write going out while reads wait |
 | `test-mobile` | the mobile contract: the notification badge being transparent and monochrome, no horizontal overflow and no touch target under 36px at four phone widths, no text field under 16px, carousels never scroll-snapping (it kills the fling), `[hidden]` beating every component's display rule, closed overlays being invisible rather than just off-screen, the status-bar strip Safari 26 tints from, and no inline styles in the markup |
 
 The recurring bug in this app has been treating a failed request as empty
@@ -114,6 +115,46 @@ undo by accident, so `test-mobile` holds them:
   scrolling row is a pill; a chip in a fixed grid is a rounded rect.
 - **No inline `style` attributes in `index.html`.** Spacing that lives in the
   markup can't follow the density tokens.
+
+## Talking to AniList
+
+Every request goes through `anilist()` in `scripts/api.js`. Two rules matter.
+
+**A failure is never cached.** Only a 2xx whose `data` has something in it is
+stored. An error response (`{"data": null}`, `{"Page": null}` next to an
+error, a 400 or 403) used to be cached as the answer: served as a fresh hit
+for 15 minutes, persisted across relaunches, and handed back to Retry without
+touching the network — so whatever season or search happened to fail once
+stayed dead. Failures are now classified: a 401 or invalid token signs out, a
+400 isn't retried (the query is wrong), a 404 is a definite "doesn't exist",
+403 and 5xx retry with backoff, and partial data (one alias of the Search
+tab's nine failed) is returned so the rest renders, but not cached. Entries
+an older version persisted are dropped at boot. Retry buttons pass
+`{ fresh: true }`, and a view that failed retries itself when the device comes
+back online or the app returns to the foreground.
+
+**The app keeps itself under AniList's rate limit.** AniList allows 90
+requests a minute normally and [30 while degraded](https://docs.anilist.co/guide/rate-limiting),
+and going over earns a one-minute lockout. The client counts request starts in
+a sliding 60-second window and plans for the degraded limit with headroom: 26
+in any minute at most, 23 of them for reads, the rest kept for writes, and
+speculative work (hover/touch prefetch, the idle Seasonal preload, background
+refreshes) only while the window is under half and dropped when it can't run
+soon. Requests start at least 120ms apart for the burst limiter. A 429 sets one
+global block from `Retry-After` (else the documented minute) that every
+request waits out; a bare network error while near the limit is treated the
+same way, since a 429 without CORS headers looks exactly like one. The numbers
+are `RATE` at the top of the budget section; raise `limit` if AniList restores
+90.
+
+The app also spends less: a show is two requests (core, and everything below
+the fold together) plus a low-priority friends row; search is debounced and a
+superseded query is cancelled before it spends budget; stepping through
+seasons loads only the one you stop on.
+
+When a view is waiting on the limit it says so — "AniList is limiting
+requests — continuing in 40s", or "Pacing requests to stay under AniList's
+limit" when it's our own budget — and carries on by itself when it lifts.
 
 ## The three list-aware views
 

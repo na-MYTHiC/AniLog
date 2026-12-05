@@ -159,7 +159,8 @@ async function loadUserCounts() {
   renderUserListTitle();
 }
 
-async function loadUserProfile() {
+// opts.fresh: from a Retry tap — skip the cache, go to the network.
+async function loadUserProfile(opts = {}) {
   const myReq = ++userProfileState.reqId;
   const q = `query ($id: Int) {
     User(id: $id) {
@@ -168,7 +169,7 @@ async function loadUserProfile() {
       statistics { anime { ${VIEWER_STATS_FIELDS} } }
     }
   }`;
-  const data = await anilist(q, { id: userProfileState.id });
+  const data = await anilist(q, { id: userProfileState.id }, { fresh: !!opts.fresh });
   if (myReq !== userProfileState.reqId) return;
   const u = data?.User;
   const hero = document.getElementById('user-hero');
@@ -177,7 +178,7 @@ async function loadUserProfile() {
   if (!u) {
     hero.innerHTML = `<div class="user-list-empty">Couldn't load this profile.
       <button class="retry-btn" type="button">Retry</button></div>`;
-    hero.querySelector('.retry-btn')?.addEventListener('click', () => loadUserProfile());
+    hero.querySelector('.retry-btn')?.addEventListener('click', () => loadUserProfile({ fresh: true }));
     stats.hidden = true;
     return;
   }
@@ -197,7 +198,7 @@ async function loadUserProfile() {
   }
 }
 
-async function loadUserList() {
+async function loadUserList(opts = {}) {
   const myReq = ++userProfileState.listReqId;
   const rows = document.getElementById('user-list-rows');
   if (!rows) return;
@@ -234,7 +235,7 @@ async function loadUserList() {
     ? { userId: userProfileState.id, sort: [apiSort] }
     : { userId: userProfileState.id, status: userProfileState.status, sort: [apiSort] };
 
-  const data = await anilist(q, vars);
+  const data = await anilist(q, vars, { fresh: !!opts.fresh });
   if (myReq !== userProfileState.listReqId) return;
   // Same distinction loadMyList needed: a failed request is not an empty list.
   if (!data || !data.MediaListCollection) {
@@ -242,7 +243,7 @@ async function loadUserList() {
       Couldn't load this list.
       <button class="retry-btn" type="button">Retry</button>
     </div>`;
-    rows.querySelector('.retry-btn')?.addEventListener('click', () => loadUserList());
+    rows.querySelector('.retry-btn')?.addEventListener('click', () => loadUserList({ fresh: true }));
     return;
   }
   // Custom lists repeat entries already under their real status — see
@@ -520,8 +521,9 @@ let searchReqId = 0;
 // Genre carousels shown on the pre-search screen. Each loads independently below.
 const SEARCH_GENRES = ['Action', 'Romance', 'Comedy', 'Drama', 'Fantasy', 'Slice of Life'];
 
-async function loadSearchTab() {
+async function loadSearchTab(opts = {}) {
   const myReq = ++searchReqId;
+  const fresh = !!opts.fresh;
 
   // Wire "See all" — Trending/Top/Popular skip the sort UI (the entry IS the sort).
   document.getElementById('search-trending-link').onclick = () => openCategory('TRENDING_DESC', 'ANIME', 'Trending Now', { noSort: true });
@@ -554,11 +556,15 @@ async function loadSearchTab() {
     const el = document.getElementById(r.id);
     if (el && !el.children.length) skeletonFill(el, 6);
   });
-  const rowsData = await anilist(rowsQuery);
+  // Hidden unless these rows are waiting on AniList's rate limit.
+  const pre = document.getElementById('search-pre');
+  if (pre && !pre.querySelector(':scope > .api-wait')) pre.insertAdjacentHTML('afterbegin', apiWaitHtml());
+  paintApiWait();
+  const rowsData = await anilist(rowsQuery, {}, { fresh });
   if (searchReqId !== myReq) return;
   rows.forEach((r) => {
     const el = document.getElementById(r.id);
-    if (el) renderCarouselInto(el, rowsData?.[r.alias]?.media, () => loadSearchTab());
+    if (el) renderCarouselInto(el, rowsData?.[r.alias]?.media, () => loadSearchTab({ fresh: true }));
   });
 
   // Genre rows — same idea. Aliases must be valid GraphQL names, so "Slice of
@@ -575,10 +581,11 @@ async function loadSearchTab() {
       }`;
     }).join('\n')}
   }`;
-  const genreData = await anilist(genreQuery, genreVars);
+  const genreData = await anilist(genreQuery, genreVars, { fresh });
   if (searchReqId !== myReq) return;
+  pre?.querySelector(':scope > .api-wait')?.remove();
   genreEls.forEach((el, i) => {
-    if (el) renderCarouselInto(el, genreData?.[`g${i}`]?.media, () => loadSearchTab());
+    if (el) renderCarouselInto(el, genreData?.[`g${i}`]?.media, () => loadSearchTab({ fresh: true }));
   });
 }
 
@@ -590,6 +597,7 @@ const searchPre = document.getElementById('search-pre');
 const searchResults = document.getElementById('search-results');
 const searchGrid = document.getElementById('search-grid');
 let searchTimer;
+const SEARCH_DEBOUNCE_MS = 350;
 
 searchInput.addEventListener('input', (e) => {
   const v = e.target.value.trim();
@@ -609,7 +617,11 @@ searchInput.addEventListener('input', (e) => {
   searchResults.classList.add('visible');
   renderRecentSearches();
   skeletonFill(searchGrid, 9);
-  searchTimer = setTimeout(() => doSearch(v), 280);
+  // ~350ms: long enough that a word typed at normal speed is one request, not
+  // one per keystroke ("frie" was four, out of a budget of thirty a minute).
+  // A search that was already waiting for budget when the next one starts is
+  // cancelled by the scroller's reload(), so it costs nothing.
+  searchTimer = setTimeout(() => doSearch(v), SEARCH_DEBOUNCE_MS);
 });
 
 searchClear.addEventListener('click', () => {
@@ -630,7 +642,7 @@ async function doSearch(query) {
     // Search lives in the main tab area, so #content is the scroll root
     // (unlike the Genre/Studio/Staff overlays, which scroll .overlay-body).
     const scrollEl = document.getElementById('content');
-    searchScroller = setupInfiniteScroll(searchGrid, scrollEl, async (page) => {
+    searchScroller = setupInfiniteScroll(searchGrid, scrollEl, async (page, ctx) => {
       const f = mediaFilterArgs();
       const q = `query ($page: Int${f.defs.length ? ', ' + f.defs.join(', ') : ''}) {
         Page(page: $page, perPage: 30) {
@@ -640,7 +652,7 @@ async function doSearch(query) {
           }
         }
       }`;
-      const data = await anilist(q, { page, ...f.vars });
+      const data = await anilist(q, { page, ...f.vars }, ctx);
       // null means the request failed; returning an empty page here would
       // render as "no results" instead of an error the user can retry.
       if (!data) return null;
@@ -925,8 +937,12 @@ document.getElementById('filter-sheet')?.addEventListener('input', (e) => {
 // answerable instead of blind — and it's one perPage:1 request on the low
 // priority lane, debounced, so a run of chip taps costs one call.
 let filterPreviewTimer = null;
+// The preview still waiting for budget when the selection changes again is
+// cancelled, so a run of taps never queues a run of counts.
+let filterPreviewCtrl = null;
 function queueFilterPreview() {
   clearTimeout(filterPreviewTimer);
+  if (filterPreviewCtrl) { filterPreviewCtrl.abort(); filterPreviewCtrl = null; }
   const btn = document.getElementById('filter-apply-btn');
   if (btn) btn.textContent = 'Show results';
   filterPreviewTimer = setTimeout(previewFilterCount, 420);
@@ -942,7 +958,10 @@ async function previewFilterCount() {
       media(type: ANIME, isAdult: false${f.args.length ? ', ' + f.args.join(', ') : ''}) { id }
     }
   }`;
-  const data = await anilist(q, { page: 1, ...f.vars }, { priority: 'low' });
+  if (filterPreviewCtrl) filterPreviewCtrl.abort();
+  const ctrl = filterPreviewCtrl = new AbortController();
+  const data = await anilist(q, { page: 1, ...f.vars }, { priority: 'low', signal: ctrl.signal });
+  if (ctrl.signal.aborted) return;   // superseded by a later tap
   const total = data?.Page?.pageInfo?.total;
   // Still the current selection? A later tap may have started another preview.
   if (!document.getElementById('filter-modal').classList.contains('visible')) return;
@@ -1109,15 +1128,19 @@ function updateSeasonalHeader() {
 }
 
 let seasonalScroller = null;
+let seasonStepTimer = null;   // see stepSeason
 
-async function loadSeasonal() {
+// opts.priority 'low': the idle preload, which is a guess and must not take
+// budget from anything the user is waiting on.
+async function loadSeasonal(opts = {}) {
+  clearTimeout(seasonStepTimer);
   updateSeasonalHeader();
   applySeasonalView();
   if (state.seasonalView === 'schedule') return loadSchedule();
   if (!seasonalScroller) {
     const grid = document.getElementById('seasonal-grid');
     const scrollEl = document.getElementById('content');
-    seasonalScroller = setupInfiniteScroll(grid, scrollEl, async (page) => {
+    seasonalScroller = setupInfiniteScroll(grid, scrollEl, async (page, ctx) => {
       const q = `query ($page: Int, $season: MediaSeason, $year: Int, $sort: [MediaSort]) {
         Page(page: $page, perPage: 25) {
           pageInfo { hasNextPage }
@@ -1129,7 +1152,7 @@ async function loadSeasonal() {
         season: seasonalView.season,
         year: seasonalView.year,
         sort: [state.seasonalSort],
-      });
+      }, ctx);
       // null means the request failed; returning an empty page here would
       // render as "no results" instead of an error the user can retry.
       if (!data) return null;
@@ -1139,17 +1162,24 @@ async function loadSeasonal() {
       };
     }, null, null, (el) => skeletonFill(el, 12));
   }
-  await seasonalScroller.reload();
+  await seasonalScroller.reload(opts.priority ? { priority: opts.priority } : undefined);
 }
 
-document.getElementById('season-prev').addEventListener('click', () => {
-  shiftSeason('prev');
-  loadSeasonal();
-});
-document.getElementById('season-next').addEventListener('click', () => {
-  shiftSeason('next');
-  loadSeasonal();
-});
+// Stepping through the seasons: the header follows every tap at once, but the
+// grid only loads for the season you stop on. Tapping through five seasons
+// used to cost five requests — a sixth of the minute's budget — for four
+// grids nobody saw. The placeholders go up straight away, and whatever the
+// previous tap left waiting for budget is cancelled.
+const SEASON_STEP_DEBOUNCE_MS = 350;
+function stepSeason(direction) {
+  shiftSeason(direction);
+  updateSeasonalHeader();
+  if (seasonalScroller) seasonalScroller.cancel();
+  clearTimeout(seasonStepTimer);
+  seasonStepTimer = setTimeout(() => { seasonStepTimer = null; loadSeasonal(); }, SEASON_STEP_DEBOUNCE_MS);
+}
+document.getElementById('season-prev').addEventListener('click', () => stepSeason('prev'));
+document.getElementById('season-next').addEventListener('click', () => stepSeason('next'));
 
 // ============ WEEKLY SCHEDULE ============
 // Lives on the Seasonal tab rather than in a sixth nav slot: that tab's icon
@@ -1229,8 +1259,9 @@ const ALL_AIRING_QUERY = `query {
 
 let scheduleReqId = 0;
 
-async function loadSchedule() {
+async function loadSchedule(opts = {}) {
   const myReq = ++scheduleReqId;
+  const fresh = !!opts.fresh;
   const body = document.getElementById('schedule-days');
   const rail = document.getElementById('day-rail');
   if (!body || !rail) return;
@@ -1244,7 +1275,11 @@ async function loadSchedule() {
     return;
   }
 
-  if (!body.querySelector('.list-row-wrap')) skeletonFillRows(body, 5);
+  if (!body.querySelector('.list-row-wrap')) {
+    skeletonFillRows(body, 5);
+    body.insertAdjacentHTML('afterbegin', apiWaitHtml());
+    paintApiWait();
+  }
 
   const paint = (result) => {
     if (scheduleReqId !== myReq) return;
@@ -1266,6 +1301,7 @@ async function loadSchedule() {
 
   if (scope === 'mine') {
     const data = await anilist(WATCHING_QUERY, { userId: state.user.id }, {
+      fresh,
       onFresh: (fresh) => paint(fresh?.MediaListCollection ? fresh : null),
     });
     if (scheduleReqId !== myReq) return;
@@ -1273,6 +1309,7 @@ async function loadSchedule() {
     return;
   }
   const data = await anilist(ALL_AIRING_QUERY, {}, {
+    fresh,
     onFresh: (fresh) => paint(fresh?.p1 ? fresh : null),
   });
   if (scheduleReqId !== myReq) return;
@@ -1294,7 +1331,7 @@ function paintSchedule(items) {
       Couldn't load the schedule.
       <button class="retry-btn" type="button" style="margin-top: 10px;">Retry</button>
     </div>`;
-    body.querySelector('.retry-btn')?.addEventListener('click', () => loadSchedule());
+    body.querySelector('.retry-btn')?.addEventListener('click', () => loadSchedule({ fresh: true }));
     return;
   }
 
@@ -1830,8 +1867,11 @@ async function loadMoreFollow(kind) {
   if (!d || !btn) return;
   btn.disabled = true;
   btn.textContent = 'Loading…';
-  const data = await anilist(followPageQuery(kind), { id: state.user.id, page: d.page + 1 });
+  // After a failure the button reads "Retry", and a retry goes to the network.
+  const data = await anilist(followPageQuery(kind), { id: state.user.id, page: d.page + 1 },
+    { fresh: !!d.loadFailed });
   const page = data?.[kind];
+  d.loadFailed = !page;
   if (!page) {
     btn.disabled = false;
     btn.textContent = "Couldn't load more. Retry";
@@ -1876,7 +1916,7 @@ document.getElementById('signout-row')?.addEventListener('click', () => {
 // the four extra field sets belong on a query nobody is waiting for.
 let statsReqId = 0;
 
-async function loadProfileStats() {
+async function loadProfileStats(opts = {}) {
   const section = document.getElementById('stats-section');
   const body = document.getElementById('stats-body');
   if (!section || !body) return;
@@ -1896,6 +1936,7 @@ async function loadProfileStats() {
   }`;
   const paint = (r) => { paintStats(r?.User?.statistics?.anime); paintFavourites(r?.User); };
   const data = await anilist(q, { id: state.user.id }, {
+    fresh: !!opts.fresh,
     onFresh: (fresh) => { if (statsReqId === myReq) paint(fresh); },
   });
   if (statsReqId !== myReq) return;
@@ -1934,7 +1975,7 @@ function paintStats(s) {
         <button class="retry-btn" type="button" style="margin-left:8px;">Retry</button>
       </div>
     </div>`;
-    body.querySelector('.retry-btn')?.addEventListener('click', () => loadProfileStats());
+    body.querySelector('.retry-btn')?.addEventListener('click', () => loadProfileStats({ fresh: true }));
     return;
   }
 
@@ -2359,7 +2400,8 @@ function myListClass(asGrid) {
     state.listTint ? 'lst-tint' : ''].filter(Boolean).join(' ');
 }
 
-async function loadMyList() {
+// opts.fresh: from a Retry tap — skip the cache, go to the network.
+async function loadMyList(opts = {}) {
   if (!state.user) return;
   // The chip counts follow the list: same call site, so a write that moves a
   // show between lists updates both.
@@ -2381,6 +2423,8 @@ async function loadMyList() {
     delete grid.dataset.shape;
     if (asGrid) skeletonFill(grid, 9);
     else skeletonFillRows(grid, 6);
+    grid.insertAdjacentHTML('afterbegin', apiWaitHtml());
+    paintApiWait();
   }
 
   const mediaShape = `
@@ -2419,6 +2463,7 @@ async function loadMyList() {
   // scenes, so a show added a moment ago appears on its own rather than
   // waiting for the user to leave Home and come back.
   const data = await anilist(q, vars, {
+    fresh: !!opts.fresh,
     onFresh: (fresh) => { if (myListReqId === myReq) paint(fresh); },
   });
   if (myListReqId !== myReq) return;
@@ -2434,7 +2479,7 @@ async function loadMyList() {
       Couldn't load your list.
       <button class="retry-btn" type="button" style="margin-top: 10px;">Retry</button>
     </div>`;
-    grid.querySelector('.retry-btn')?.addEventListener('click', () => loadMyList());
+    grid.querySelector('.retry-btn')?.addEventListener('click', () => loadMyList({ fresh: true }));
     delete grid.dataset.shape;
     return;
   }
@@ -2465,11 +2510,14 @@ async function loadMyList() {
     });
   }
   if (entries.length) {
-    // Warm the top few rows — tapping a top-of-list show is the most
+    // Warm the top couple of rows — tapping a top-of-list show is the most
     // common action from Home, and touch has no hover to trigger the
     // usual prefetch path. Fires on idle so it never delays the render.
+    // Two, not four: on every launch that was four requests out of a budget
+    // of thirty a minute, for guesses. prefetchMedia is on the low lane, so
+    // the budget drops these outright when the user is busy.
     _idle(() => {
-      entries.slice(0, 4).forEach((e) => e?.media?.id && prefetchMedia(e.media.id));
+      entries.slice(0, 2).forEach((e) => e?.media?.id && prefetchMedia(e.media.id));
     });
   }
   }
@@ -2631,13 +2679,13 @@ async function loadSocial() {
 
   if (!socialScroller) {
     const scrollEl = document.getElementById('content');
-    socialScroller = setupInfiniteScroll(feed, scrollEl, async (page) => {
+    socialScroller = setupInfiniteScroll(feed, scrollEl, async (page, ctx) => {
       if (page === 1) {
         // isFollowing needs a valid token — signed-out users skip straight
         // to the global feed so they see something instead of an error.
         if (!state.user) {
           socialMode = 'global';
-          const g = await anilist(globalQ(), { page });
+          const g = await anilist(globalQ(), { page }, ctx);
           if (!g) return null;
           return {
             items: rawItems(g),
@@ -2645,7 +2693,7 @@ async function loadSocial() {
           };
         }
         socialMode = null;
-        const data = await anilist(friendsQ(), { page });
+        const data = await anilist(friendsQ(), { page }, ctx);
         // A failed friends query must not be read as "no friend activity" and
         // silently demote the user to the global feed — that hid the error AND
         // changed what they were looking at.
@@ -2657,7 +2705,7 @@ async function loadSocial() {
         }
         // Friends genuinely had nothing — fall back to everyone
         socialMode = 'global';
-        const g = await anilist(globalQ(), { page });
+        const g = await anilist(globalQ(), { page }, ctx);
         if (!g) return null;
         return {
           items: rawItems(g),
@@ -2665,7 +2713,7 @@ async function loadSocial() {
         };
       }
       const q = socialMode === 'friends' ? friendsQ() : globalQ();
-      const data = await anilist(q, { page });
+      const data = await anilist(q, { page }, ctx);
       // null means the request failed; returning an empty page here would
       // render as "no results" instead of an error the user can retry.
       if (!data) return null;
@@ -2932,7 +2980,7 @@ async function loadCategory() {
   if (!categoryScroller) {
     const grid = document.getElementById('category-grid');
     const scrollEl = document.querySelector('#category-overlay .overlay-body');
-    categoryScroller = setupInfiniteScroll(grid, scrollEl, async (page) => {
+    categoryScroller = setupInfiniteScroll(grid, scrollEl, async (page, ctx) => {
       const seasonClause = categoryState.isSeasonal ? `season: ${state.season}, seasonYear: ${state.seasonYear},` : '';
       const q = `query ($page: Int) {
         Page(page: $page, perPage: 25) {
@@ -2940,7 +2988,7 @@ async function loadCategory() {
           media(${seasonClause} sort: ${categoryState.sort}, type: ${categoryState.type}, isAdult: false) { ${MEDIA_FRAGMENT} }
         }
       }`;
-      const data = await anilist(q, { page });
+      const data = await anilist(q, { page }, ctx);
       // null means the request failed; returning an empty page here would
       // render as "no results" instead of an error the user can retry.
       if (!data) return null;
@@ -3107,7 +3155,7 @@ async function loadGenre() {
     // Overlays scroll their own .overlay-body, not #content — using the wrong
     // root makes the IntersectionObserver never fire and pagination stall.
     const scrollEl = grid.closest('.overlay-body');
-    genreScroller = setupInfiniteScroll(grid, scrollEl, async (page) => {
+    genreScroller = setupInfiniteScroll(grid, scrollEl, async (page, ctx) => {
       const q = `query ($genre: String, $type: MediaType, $sort: [MediaSort], $page: Int) {
         Page(page: $page, perPage: 30) {
           pageInfo { hasNextPage }
@@ -3118,7 +3166,7 @@ async function loadGenre() {
       }`;
       const data = await anilist(q, {
         genre: genreState.genre, type: genreState.type, sort: [genreState.sort], page,
-      });
+      }, ctx);
       // null means the request failed; returning an empty page here would
       // render as "no results" instead of an error the user can retry.
       if (!data) return null;
@@ -3171,7 +3219,7 @@ async function loadStudio() {
 
   if (!studioScroller) {
     const scrollEl = grid.closest('.overlay-body');
-    studioScroller = setupInfiniteScroll(grid, scrollEl, async (page) => {
+    studioScroller = setupInfiniteScroll(grid, scrollEl, async (page, ctx) => {
       // AniList's Studio.media DOES NOT accept a `type` argument — including
       // one returns a 400 error and the overlay shows nothing.
       // (Studios only produce anime so the filter was always redundant anyway.)
@@ -3191,7 +3239,7 @@ async function loadStudio() {
           }
         }
       }`;
-      const data = await anilist(q, { id: studioState.id, sort: [studioState.sort], page });
+      const data = await anilist(q, { id: studioState.id, sort: [studioState.sort], page }, ctx);
       // A failed request is not an empty studio: null makes the scroller say
       // "Couldn't load" with a Retry instead of "No animation works found".
       const media = data?.Studio?.media;
@@ -3363,7 +3411,7 @@ async function loadStaff() {
 
   if (!staffScroller) {
     const scrollEl = grid.closest('.overlay-body');
-    staffScroller = setupInfiniteScroll(grid, scrollEl, async (page) => {
+    staffScroller = setupInfiniteScroll(grid, scrollEl, async (page, ctx) => {
       // characterMedia, not characters. Staff.characters returns a CHARACTER
       // connection — its edges are shaped around the character, and the
       // media on them isn't reliably populated. Every row needs a show, so
@@ -3394,7 +3442,7 @@ async function loadStaff() {
         }
       }`;
       const apiSort = staffState.sort === 'MAIN_ROLES' ? 'POPULARITY_DESC' : staffState.sort;
-      const data = await anilist(q, { id: staffState.id, sort: [apiSort], page });
+      const data = await anilist(q, { id: staffState.id, sort: [apiSort], page }, ctx);
       if (!data) return null;
       const conn = data.Staff?.characterMedia;
       let edges = conn?.edges || [];
@@ -3430,7 +3478,9 @@ async function loadDetailFriends(mediaId) {
   }`;
   let entries;
   try {
-    const data = await anilist(q, { mediaId });
+    // Low priority: a nice-to-have row, and the fourth request a show used to
+    // cost. Under a busy minute the budget drops it and the row stays hidden.
+    const data = await anilist(q, { mediaId }, { priority: 'low' });
     entries = data?.Page?.mediaList || [];
   } catch (e) {
     return; // silently fail — this is a nice-to-have, not core content
@@ -3517,8 +3567,8 @@ async function loadDetailExtras(mediaId, body, pendingCards, pendingChars) {
   const myReq = detailReqId;
   const stale = () => myReq !== detailReqId || !currentMedia || currentMedia.id !== mediaId;
 
-  // The two halves are independent — awaiting them together would put the
-  // light one back behind the heavy one, which is the whole thing being fixed.
+  // Both halves read the same below-the-fold response (one request); they
+  // stay separate renderers, each with its own fallback query.
   await Promise.all([
     renderDetailCards(mediaId, body, stale, pendingCards),
     renderDetailCharacters(mediaId, body, stale, pendingChars),
@@ -3712,6 +3762,7 @@ function detailHeadHtml(m, seed) {
 // adds a header-shaped block for a show nothing in the cache knows about.
 function detailSkeletonHtml(whole) {
   return `<div class="detail-skel">
+    ${apiWaitHtml()}
     ${whole ? '<div class="skeleton detail-skel-banner"></div><div class="skeleton detail-skel-line w60"></div>' : ''}
     <div class="skeleton detail-skel-line w30"></div>
     <div class="skeleton detail-skel-line"></div>
@@ -3776,7 +3827,8 @@ async function bumpDetailProgress(m) {
   }
 }
 
-async function openMedia(id) {
+// opts.fresh: from a Retry tap — skip the cache, go to the network.
+async function openMedia(id, opts = {}) {
   // Tapping a card inside Studio / Character / Staff / Genre / Category
   // would otherwise just update the detail overlay underneath — invisible
   // to the user. Close those first so the detail comes to the front.
@@ -3804,17 +3856,18 @@ async function openMedia(id) {
   overlay.classList.add('visible');
 
   const myReq = ++detailReqId;
+  const fresh = !!opts.fresh;
   // Start the below-the-fold query alongside the core one rather than after
   // it. They're independent, and chaining them cost a full round trip before
   // relations/characters/recommendations could even begin loading. The catch
   // keeps this from becoming an unhandled rejection when we bail out below.
-  const cardsPending = anilist(
-    `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CARDS} } }`, { id }).catch(() => null);
-  const charsPending = anilist(
-    `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CHARACTERS} } }`, { id }).catch(() => null);
+  // One request for all three sections (MEDIA_DETAIL_BELOW): a show costs two
+  // requests plus the low-priority friends lookup, where it used to cost four.
+  const belowPending = anilist(
+    `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_BELOW} } }`, { id }, { fresh }).catch(() => null);
 
   const q = `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CORE} } }`;
-  const data = await anilist(q, { id });
+  const data = await anilist(q, { id }, { fresh });
   if (myReq !== detailReqId) return;   // a newer openMedia superseded this one
   const m = data?.Media;
   if (!m) {
@@ -3822,7 +3875,7 @@ async function openMedia(id) {
     body.querySelectorAll('.detail-skel').forEach(el => el.remove());
     body.insertAdjacentHTML('beforeend', `<div class="no-results">Couldn't load details.
       <button class="retry-btn" type="button">Retry</button></div>`);
-    body.querySelector('.retry-btn')?.addEventListener('click', () => openMedia(id));
+    body.querySelector('.retry-btn')?.addEventListener('click', () => openMedia(id, { fresh: true }));
     return;
   }
 
@@ -3897,7 +3950,7 @@ async function openMedia(id) {
   // Skeletons first so the gap below the fold reads as "loading" instead of
   // "finished, but missing three sections".
   showDetailSkeletons(body);
-  loadDetailExtras(m.id, body, cardsPending, charsPending);
+  loadDetailExtras(m.id, body, belowPending, belowPending);
 
   // Wire up genre pills → genre overlay
   body.querySelectorAll('.genre-pill').forEach(pill => {
@@ -4789,7 +4842,11 @@ function stopNotifPolling() {
 
 async function refreshUnreadCount() {
   const q = `query { Viewer { unreadNotificationCount } }`;
-  const data = await anilist(q);
+  // Low priority: a background poll must never take budget from whatever the
+  // user is looking at. Dropped, it just tries again next cycle (and a failed
+  // read is not a zero: the badge keeps what it had).
+  const data = await anilist(q, {}, { priority: 'low' });
+  if (!data?.Viewer) return;
   const prev = notifState.unread;
   const now = data?.Viewer?.unreadNotificationCount || 0;
   setNotifBadge(now);
@@ -5049,6 +5106,31 @@ document.addEventListener('pointerover', (e) => {
   if (id) prefetchMedia(id);
 }, { passive: true });
 
+// ============ RATE LIMIT NOTE / AUTOMATIC RETRY ============
+// The request budget (api.js) announces every change in what it's holding
+// back; any "AniList is limiting requests" line on screen repaints from it.
+// Queued requests continue by themselves when the block lifts — nothing here
+// has to re-request anything.
+window.addEventListener('anilog-api-status', () => paintApiWait());
+
+// After a real failure, try again when there's reason to think it would now
+// work — the device came back online, or the app came back to the foreground
+// (a phone that slept through a dropped connection) — instead of leaving a
+// Retry button for the user to notice. Presses the same buttons a tap would,
+// so each view retries exactly the way it does by hand, cache bypassed. Only
+// buttons actually on screen: a failure in a closed overlay or a hidden tab
+// gets retried when it's next opened, not now, and not by opening it.
+function retryVisibleFailures() {
+  if (document.visibilityState !== 'visible') return;
+  document.querySelectorAll('.retry-btn').forEach((btn) => {
+    if (btn.disabled || btn.offsetParent === null) return;
+    if (btn.closest('.overlay:not(.visible)')) return;
+    btn.click();
+  });
+}
+window.addEventListener('online', retryVisibleFailures);
+document.addEventListener('visibilitychange', retryVisibleFailures);
+
 // ============ BOOT ============
 switchTab(state.landing || 'home');
 // After the OAuth hash (state.js) and the launch-URL params (above) have been
@@ -5065,7 +5147,7 @@ document.getElementById('home-retry-btn')?.addEventListener('click', async () =>
   const btn = document.getElementById('home-retry-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Retrying…'; }
   try {
-    const ok = await fetchViewer();
+    const ok = await fetchViewer({ fresh: true });
     if (!ok && typeof showToast === 'function') showToast('Still can\u2019t reach AniList');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Try again'; }
@@ -5112,5 +5194,7 @@ _idle(async () => {
 _idle(() => {
   if (state.activeTab === 'seasonal') return;
   if (!_prefetchAllowed()) return;
-  try { loadSeasonal(); } catch (e) {}
+  // Low priority: if the window is busy the budget drops it, and switching to
+  // the tab loads it for real anyway.
+  try { loadSeasonal({ priority: 'low' }); } catch (e) {}
 }, { timeout: 2000 });

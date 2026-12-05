@@ -13,6 +13,16 @@
 //
 // Returned object exposes `.reload()` to reset pagination and re-fetch from
 // page 1, and `.destroy()` to tear down the observer.
+//
+// fetchPage is called as fetchPage(page, ctx) and should hand ctx to anilist()
+// as its options. ctx carries:
+//   signal  aborted by the next reload(), so a superseded load still waiting
+//           for request budget (five quick taps through the seasons, a search
+//           that's been typed over) is cancelled instead of spending it
+//   fresh   true on a Retry, and on any reload after a failure — the retry
+//           has to reach the network, not be answered from memory
+//   priority  'low' when the caller asked reload() for a speculative load
+//           (the idle Seasonal preload)
 // skeletonFn (optional) fills the grid with placeholders while page 1 is in
 // flight. It belongs here rather than at each call site: reload() clears the
 // grid as its first act, so a caller that painted skeletons beforehand just
@@ -36,6 +46,12 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
   // Consecutive pages that rendered nothing; see loadNext.
   let emptyRun = 0;
   const MAX_EMPTY_PAGES = 5;
+  // One controller per reload; see ctx.signal above.
+  let ctrl = null;
+  let loadOpts = {};
+  // The last page failed. The next attempt, by Retry or by reload(), goes
+  // to the network.
+  let failed = false;
 
   function clearSkeletons() {
     grid.querySelectorAll(':scope > .is-placeholder').forEach((el) => el.remove());
@@ -59,9 +75,15 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
     const myReq = reqId;
     // Page 1 shows skeletons instead of the tiny sentinel caption; later
     // pages show the caption, since real content already fills the screen.
-    sentinel.textContent = page === 1 && typeof skeletonFn === 'function' ? '' : 'Loading…';
+    // Either way the sentinel carries the rate-limit note, which stays hidden
+    // unless this load is actually waiting on AniList's limit — a minute of
+    // blank skeletons with no word of why reads as the app being broken.
+    sentinel.innerHTML = (page === 1 && typeof skeletonFn === 'function' ? '' : 'Loading…') + apiWaitHtml();
+    paintApiWait();
+    const ctx = { signal: ctrl ? ctrl.signal : undefined, fresh: failed };
+    if (loadOpts.priority) ctx.priority = loadOpts.priority;
     try {
-      const result = await fetchPage(page);
+      const result = await fetchPage(page, ctx);
       if (myReq !== reqId) return;
       // A null result means the request FAILED. Treated as `items: []` it
       // rendered the caller's empty message — "No results.", "No results for
@@ -69,6 +91,8 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
       // genuinely empty page. Fall into the catch below, which already shows
       // "Couldn't load more." with a Retry.
       if (result === null || result === undefined) throw new Error('fetch failed');
+      failed = false;
+      loadOpts = {};   // a speculative first page doesn't make page 2 speculative
       const items = result.items || [];
       clearSkeletons();
       sentinel.insertAdjacentHTML('beforebegin', items.map(render).join(''));
@@ -90,10 +114,14 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
         sentinel.textContent = appended === 0 ? '' : '— end of list —';
       }
     } catch (e) {
+      if (myReq !== reqId) return;
+      failed = true;
       clearSkeletons();
       // Rebuilt as a button so a failed page can be re-requested in place.
       // The observer won't retry on its own: the sentinel is already in view,
-      // so no new intersection fires until something scrolls.
+      // so no new intersection fires until something scrolls. The app also
+      // presses it for the user when the device comes back online or the app
+      // returns to the foreground (retryVisibleFailures in app.js).
       sentinel.innerHTML = `<span>Couldn't load more.</span> <button class="retry-btn" type="button">Retry</button>`;
       const btn = sentinel.querySelector('.retry-btn');
       if (btn) btn.addEventListener('click', () => {
@@ -101,7 +129,9 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
         loadNext();
       });
     } finally {
-      loading = false;
+      // Only the current load owns the flag; reload() has already reset it
+      // for its own, and a superseded load clearing it would let two run.
+      if (myReq === reqId) loading = false;
     }
   }
 
@@ -114,8 +144,13 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
   }
 
   return {
-    async reload() {
+    // opts.priority: 'low' for a speculative load; opts.fresh to skip the cache.
+    async reload(opts) {
       reqId += 1;
+      if (ctrl) ctrl.abort();
+      ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      loadOpts = opts || {};
+      if (loadOpts.fresh) failed = true;
       page = 1;
       hasMore = true;
       loading = false;
@@ -128,11 +163,61 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
       setupObserver();
       await loadNext();
     },
+    // Drop whatever is loading (and cancel it if it's still waiting for
+    // budget) and put the placeholders up, without fetching anything yet —
+    // for a caller that knows a load is coming but is debouncing it.
+    cancel() {
+      reqId += 1;
+      if (ctrl) { ctrl.abort(); ctrl = null; }
+      loading = false;
+      hasMore = false;   // the observer stays quiet until reload()
+      grid.innerHTML = '';
+      grid.appendChild(sentinel);
+      sentinel.textContent = '';
+      showSkeletons();
+    },
     destroy() {
       if (observer) observer.disconnect();
       sentinel.remove();
     },
   };
+}
+
+// The "AniList is limiting requests" line. Rendered hidden inside anything
+// that is loading — the infinite-scroll sentinel, the detail skeleton, list
+// placeholders — and shown by paintApiWait() only while requests are actually
+// held back, so it disappears with the placeholder it lives in.
+function apiWaitHtml() {
+  return '<p class="muted-note api-wait" role="status" hidden></p>';
+}
+
+// Fills every .api-wait on the page from apiStatus(). Two honest messages:
+// AniList refused us (a 429 block), or we're pacing ourselves to stay under
+// its limit. Anything under a couple of seconds isn't worth a sentence.
+// While a message is up it ticks once a second, so the countdown is live, and
+// stops itself when there's nothing left to say.
+let _apiWaitTicker = null;
+function paintApiWait() {
+  const els = document.querySelectorAll('.api-wait');
+  if (!els.length || typeof apiStatus !== 'function') {
+    if (_apiWaitTicker) { clearInterval(_apiWaitTicker); _apiWaitTicker = null; }
+    return false;
+  }
+  const s = apiStatus();
+  const now = Date.now();
+  let text = '';
+  if (s.blockedUntil > now) {
+    text = `AniList is limiting requests — continuing in ${Math.ceil((s.blockedUntil - now) / 1000)}s`;
+  } else if (s.queued && s.waitUntil - now > 2000) {
+    text = `Pacing requests to stay under AniList's limit — continuing in ${Math.ceil((s.waitUntil - now) / 1000)}s`;
+  }
+  els.forEach((el) => {
+    if (el.textContent !== text) el.textContent = text;
+    el.hidden = !text;
+  });
+  if (text && !_apiWaitTicker) _apiWaitTicker = setInterval(paintApiWait, 1000);
+  if (!text && _apiWaitTicker) { clearInterval(_apiWaitTicker); _apiWaitTicker = null; }
+  return !!text;
 }
 
 // Cover art as a real <img> rather than a CSS background-image. Only <img>

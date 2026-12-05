@@ -96,6 +96,9 @@ function handler(S, opts={}){
       for(const [mid,e] of S.entries) if(e.id===v.id){ S.entries.delete(mid); break; }
       return J({DeleteMediaListEntry:{deleted:true}});
     }
+    // The detail page asks for everything below the fold in one request.
+    if(q.includes('characters(') && q.includes('recommendations'))
+      return J({Media:{id:v.id,characters:{edges:[]},relations:{edges:[]},recommendations:{edges:[]}}});
     if(q.includes('characters(')) return J({Media:{id:v.id,characters:{edges:[]}}});
     if(q.includes('recommendations')) return J({Media:{id:v.id,relations:{edges:[]},recommendations:{edges:[]}}});
     const al=[...q.matchAll(/^\s*(\w+):\s*Page\(/gm)].map(m=>m[1]);

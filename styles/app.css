@@ -2406,6 +2406,15 @@
   font-size: var(--row-meta-size);
   color: var(--text-faint);
 }
+/* "AniList is limiting requests — continuing in 40s". Lives inside loading
+   placeholders, several of which are grids, so it spans the whole row; centred
+   like the scroll sentinel it most often sits in. */
+.api-wait {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: var(--section-pad-y) 16px;
+}
+.api-wait[hidden] { display: none; }
 /* The airing time leads the meta line, so it reads as the row's anchor. */
 .list-row-meta .row-time {
   color: var(--text);
