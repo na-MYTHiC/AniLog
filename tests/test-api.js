@@ -52,7 +52,10 @@ async function boot(b, { intercept, rate, seed, prefs } = {}) {
   return { page, log, errs, S };
 }
 const seasonCards = (page) => page.evaluate(() => document.querySelectorAll('#seasonal-grid .card[data-media-id]').length);
-const sentinelText = (page) => page.evaluate(() => (document.querySelector('#seasonal-grid .scroll-sentinel')?.textContent || '').replace(/\s+/g, ' ').trim());
+// The sentinel, and the rate-limit note that leads the placeholders while
+// page 1 waits (it used to sit in the sentinel, under them, off screen).
+const sentinelText = (page) => page.evaluate(() => [...document.querySelectorAll('#seasonal-grid > .api-wait:not([hidden]), #seasonal-grid .scroll-sentinel')]
+  .map(e => e.textContent).join(' ').replace(/\s+/g, ' ').trim());
 // Anything stored that isn't a real answer, in memory or on disk.
 const nullsStored = (page) => page.evaluate(() => {
   const bad = (d) => !d || typeof d !== 'object' || !Object.values(d).some(x => x !== null && x !== undefined);
@@ -66,7 +69,7 @@ const nextYear = new Date().getFullYear() + 1;
 async function openNextYearSeason(page) {
   await page.evaluate(() => switchTab('seasonal'));
   await page.waitForTimeout(800);
-  await page.evaluate(() => { seasonalView.year += 1; loadSeasonal(); });
+  await page.evaluate(() => { shownSeason.year += 1; loadSeasonal(); });
 }
 
 (async () => {

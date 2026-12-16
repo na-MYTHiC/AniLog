@@ -687,9 +687,18 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
     check('statistics hidden for a guest', g.stats === true);
     await page.evaluate(() => { state.seasonalView = 'schedule'; state.scheduleScope = 'mine'; switchTab('seasonal'); });
     await page.waitForTimeout(1200);
-    const t = await page.evaluate(() => document.getElementById('schedule-days').textContent);
-    check('My List schedule asks a guest to sign in', /Sign in/i.test(t),
-      JSON.stringify(t.trim().slice(0, 60)));
+    // A guest has no list: they get everything airing (not a dead end that
+    // only says "sign in"), no My List / All airing switch, and a way to sign in.
+    const t = await page.evaluate(() => ({
+      rows: document.querySelectorAll('#schedule-days .list-row-wrap').length,
+      scope: getComputedStyle(document.getElementById('schedule-scope-seg')).display,
+      signin: document.querySelector('#seasonal-sub [data-action="signin"]')?.textContent || '',
+    }));
+    check('a guest gets All airing, no scope switch, and a sign-in action',
+      t.rows > 0 && t.scope === 'none' && /Sign in/i.test(t.signin), JSON.stringify(t));
+    await page.evaluate(() => document.querySelector('#seasonal-sub [data-action="signin"]').click());
+    check('the sign-in action opens the sign-in sheet',
+      await page.evaluate(() => document.getElementById('signin-modal').classList.contains('visible')));
     await page.close();
   }
 

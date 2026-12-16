@@ -533,76 +533,81 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
 
 
 // ============ SEARCH TAB ============
-let searchReqId = 0;
-// Genre carousels shown on the pre-search screen. Each loads independently below.
+// Genre carousels shown on the pre-search screen.
 const SEARCH_GENRES = ['Action', 'Romance', 'Comedy', 'Drama', 'Fantasy', 'Slice of Life'];
 
+// "See all" — these sit in the tab itself, so they're wired once. Trending,
+// Top and Popular skip the sort UI (the entry IS the sort); a genre opens the
+// genre browser, which keeps its sort.
+document.getElementById('search-trending-link').addEventListener('click',
+  () => openCategory('TRENDING_DESC', 'ANIME', 'Trending Now', { noSort: true }));
+document.getElementById('search-top-link').addEventListener('click',
+  () => openCategory('SCORE_DESC', 'ANIME', 'Top 100', { noSort: true, limit: 100 }));
+document.getElementById('search-popular-link').addEventListener('click',
+  () => openCategory('POPULARITY_DESC', 'ANIME', 'All-Time Popular', { noSort: true }));
+document.querySelectorAll('[data-genre-link]').forEach((a) => {
+  a.addEventListener('click', () => openGenre(a.dataset.genreLink, 'ANIME'));
+});
+
+// These nine carousels used to be nine separate requests fired back to back,
+// which is a good way to trip AniList's rate limiter. GraphQL aliases let one
+// request carry several rows, so it's two requests — sent together, not one
+// after the other, and each retried on its own: a failed genre row used to
+// re-fetch the trending rows with it.
+//
+// Genre aliases are index-based: they must be valid GraphQL names, and "Slice
+// of Life" isn't one.
+const SEARCH_ROW_GROUPS = [
+  {
+    rows: [
+      { sel: '#trending-row', alias: 'trending', sort: 'TRENDING_DESC' },
+      { sel: '#top-row',      alias: 'top',      sort: 'SCORE_DESC' },
+      { sel: '#popular-row',  alias: 'popular',  sort: 'POPULARITY_DESC' },
+    ],
+    vars: {},
+  },
+  {
+    rows: SEARCH_GENRES.map((g, i) => ({ sel: `[data-genre-row="${g}"]`, alias: `g${i}`, genre: g })),
+    vars: Object.fromEntries(SEARCH_GENRES.map((g, i) => [`g${i}`, g])),
+  },
+].map((group) => ({
+  ...group,
+  pending: null,
+  query: group.rows[0].genre
+    ? `query (${group.rows.map((r) => `$${r.alias}: String`).join(', ')}) {
+      ${group.rows.map((r) => `${r.alias}: Page(perPage: 12) {
+        media(genre: $${r.alias}, sort: POPULARITY_DESC, type: ANIME, isAdult: false) { ${MEDIA_FRAGMENT} }
+      }`).join('\n')}
+    }`
+    : `query {
+      ${group.rows.map((r) => `${r.alias}: Page(perPage: 12) {
+        media(sort: ${r.sort}, type: ANIME, isAdult: false) { ${MEDIA_FRAGMENT} }
+      }`).join('\n')}
+    }`,
+}));
+
+// One load per group at a time: a Retry pressed on three failed rows of the
+// same group (or by retryVisibleFailures) is one request, not three.
+function loadSearchRowGroup(group, opts = {}) {
+  if (group.pending) return group.pending;
+  const els = group.rows.map((r) => document.querySelector(r.sel));
+  els.forEach((el) => { if (el && !el.children.length) skeletonFill(el, 6); });
+  group.pending = (async () => {
+    const data = await anilist(group.query, group.vars, { fresh: !!opts.fresh });
+    group.pending = null;
+    group.rows.forEach((r, i) => renderCarouselInto(els[i], data?.[r.alias]?.media,
+      () => loadSearchRowGroup(group, { fresh: true })));
+  })();
+  return group.pending;
+}
+
 async function loadSearchTab(opts = {}) {
-  const myReq = ++searchReqId;
-  const fresh = !!opts.fresh;
-
-  // Wire "See all" — Trending/Top/Popular skip the sort UI (the entry IS the sort).
-  document.getElementById('search-trending-link').onclick = () => openCategory('TRENDING_DESC', 'ANIME', 'Trending Now', { noSort: true });
-  document.getElementById('search-top-link').onclick     = () => openCategory('SCORE_DESC',    'ANIME', 'Top 100',       { noSort: true });
-  document.getElementById('search-popular-link').onclick = () => openCategory('POPULARITY_DESC','ANIME', 'All-Time Popular', { noSort: true });
-
-  // Genre "See all" links — open the genre overlay (which keeps the sort dropdown)
-  document.querySelectorAll('[data-genre-link]').forEach(a => {
-    const g = a.dataset.genreLink;
-    a.onclick = () => openGenre(g, 'ANIME');
-  });
-
-  // These nine carousels used to be nine separate requests fired back to
-  // back, which is a good way to trip AniList's rate limiter — and a 429 that
-  // outlasts our retries surfaces as "Couldn't load." in a row that has no
-  // way to recover. GraphQL aliases let one request carry all of them, so
-  // it's now two round-trips total and far less likely to be throttled.
-  const rows = [
-    { id: 'trending-row', alias: 'trending', sort: 'TRENDING_DESC' },
-    { id: 'top-row',      alias: 'top',      sort: 'SCORE_DESC' },
-    { id: 'popular-row',  alias: 'popular',  sort: 'POPULARITY_DESC' },
-  ];
-
-  const rowsQuery = `query {
-    ${rows.map((r) => `${r.alias}: Page(perPage: 12) {
-      media(sort: ${r.sort}, type: ANIME, isAdult: false) { ${MEDIA_FRAGMENT} }
-    }`).join('\n')}
-  }`;
-  rows.forEach((r) => {
-    const el = document.getElementById(r.id);
-    if (el && !el.children.length) skeletonFill(el, 6);
-  });
   // Hidden unless these rows are waiting on AniList's rate limit.
   const pre = document.getElementById('search-pre');
   if (pre && !pre.querySelector(':scope > .api-wait')) pre.insertAdjacentHTML('afterbegin', apiWaitHtml());
   paintApiWait();
-  const rowsData = await anilist(rowsQuery, {}, { fresh });
-  if (searchReqId !== myReq) return;
-  rows.forEach((r) => {
-    const el = document.getElementById(r.id);
-    if (el) renderCarouselInto(el, rowsData?.[r.alias]?.media, () => loadSearchTab({ fresh: true }));
-  });
-
-  // Genre rows — same idea. Aliases must be valid GraphQL names, so "Slice of
-  // Life" can't be one; index-based aliases sidestep the whole question.
-  const genreEls = SEARCH_GENRES.map((g) => document.querySelector(`[data-genre-row="${g}"]`));
-  genreEls.forEach((el) => { if (el && !el.children.length) skeletonFill(el, 6); });
-
-  const genreVars = {};
-  const genreQuery = `query (${SEARCH_GENRES.map((_, i) => `$g${i}: String`).join(', ')}) {
-    ${SEARCH_GENRES.map((g, i) => {
-      genreVars[`g${i}`] = g;
-      return `g${i}: Page(perPage: 12) {
-        media(genre: $g${i}, sort: POPULARITY_DESC, type: ANIME, isAdult: false) { ${MEDIA_FRAGMENT} }
-      }`;
-    }).join('\n')}
-  }`;
-  const genreData = await anilist(genreQuery, genreVars, { fresh });
-  if (searchReqId !== myReq) return;
-  pre?.querySelector(':scope > .api-wait')?.remove();
-  genreEls.forEach((el, i) => {
-    if (el) renderCarouselInto(el, genreData?.[`g${i}`]?.media, () => loadSearchTab({ fresh: true }));
-  });
+  await Promise.all(SEARCH_ROW_GROUPS.map((g) => loadSearchRowGroup(g, opts)));
+  if (!SEARCH_ROW_GROUPS.some((g) => g.pending)) pre?.querySelector(':scope > .api-wait')?.remove();
 }
 
 
@@ -612,32 +617,70 @@ const searchClear = document.getElementById('search-clear');
 const searchPre = document.getElementById('search-pre');
 const searchResults = document.getElementById('search-results');
 const searchGrid = document.getElementById('search-grid');
-let searchTimer;
+let searchTimer = null;
+// ~350ms: long enough that a word typed at normal speed is one request, not
+// one per keystroke ("frie" was four, out of a budget of thirty a minute).
 const SEARCH_DEBOUNCE_MS = 350;
+// The placeholders are up for text that hasn't been searched yet. One set per
+// burst of typing: rebuilding the grid on every keystroke detached the
+// scroller's sentinel under a request still in flight, which threw
+// (NoModificationAllowedError) and marked the next search as failed.
+let searchHeld = false;
 
-searchInput.addEventListener('input', (e) => {
-  const v = e.target.value.trim();
+function holdSearch() {
+  if (searchHeld) return;
+  searchHeld = true;
+  // cancel() also abandons a request still out for the previous text, so its
+  // page can't land under the new query.
+  if (searchScroller) searchScroller.cancel();
+  else skeletonFill(searchGrid, 12);
+}
+
+// The two screens of the tab: carousels, or results. Results show whenever
+// there's text or a filter — filters work without text, as a browse of
+// everything that matches.
+function showSearchScreen(results) {
+  const was = searchResults.classList.contains('visible');
+  searchPre.classList.toggle('hidden', results);
+  searchResults.classList.toggle('visible', results);
+  if (!results) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    searchQuery = '';
+    showResultTotal(null);
+    if (searchScroller) { searchScroller.cancel(); searchHeld = true; }
+  }
+  // A different screen starts at its top, not wherever the last one was.
+  if (was !== results) document.getElementById('content').scrollTop = 0;
+  renderRecentSearches();
+}
+
+searchInput.addEventListener('input', () => {
+  const v = searchInput.value.trim();
   searchClear.classList.toggle('visible', v.length > 0);
   clearTimeout(searchTimer);
+  clearTimeout(recentTimer);
   // An empty box is only "back to the carousels" when nothing else is
   // narrowing the results. With a filter set, clearing the text leaves you
   // browsing that filter rather than throwing the selection away.
-  if (!v && filterCount() === 0) {
-    searchPre.classList.remove('hidden');
-    searchResults.classList.remove('visible');
-    showResultTotal(null);
-    renderRecentSearches();
-    return;
-  }
-  searchPre.classList.add('hidden');
-  searchResults.classList.add('visible');
-  renderRecentSearches();
-  skeletonFill(searchGrid, 9);
-  // ~350ms: long enough that a word typed at normal speed is one request, not
-  // one per keystroke ("frie" was four, out of a budget of thirty a minute).
-  // A search that was already waiting for budget when the next one starts is
-  // cancelled by the scroller's reload(), so it costs nothing.
+  if (!v && filterCount() === 0) { showSearchScreen(false); return; }
+  showSearchScreen(true);
+  // The count on the bar belongs to the results under it; these are gone.
+  showResultTotal(null);
+  holdSearch();
   searchTimer = setTimeout(() => doSearch(v), SEARCH_DEBOUNCE_MS);
+});
+
+// Enter searches now rather than after the debounce, puts the keyboard away
+// (it covered the results), and counts as meaning it: the query is kept in
+// Recent.
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const v = searchInput.value.trim();
+  if (searchTimer) doSearch(v, { commit: true });
+  else commitRecentSearch();
+  searchInput.blur();
 });
 
 searchClear.addEventListener('click', () => {
@@ -651,42 +694,78 @@ let searchScroller = null;
 // Read by the scroller's fetcher so each page uses the CURRENT query — the
 // closure is created once but the search text changes on every keystroke.
 let searchQuery = '';
-async function doSearch(query) {
+let searchRun = 0;
+// The sort the API's order is left alone for. Under it, results are re-ranked
+// so the title you typed comes first (rankSearchResults); a sort you picked
+// yourself is the order you get.
+const DEFAULT_SEARCH_SORT = 'POPULARITY_DESC';
+
+// opts.commit: the user said this is the search (Enter) — remember it now.
+async function doSearch(query, opts = {}) {
+  clearTimeout(searchTimer);
+  searchTimer = null;
+  clearTimeout(recentTimer);
+  searchHeld = false;
+  const run = ++searchRun;
   searchQuery = query;
+  // A new query (or filter set) starts at the top: below the fold, the best
+  // matches and the count were out of sight, and the extra pages it pulled in
+  // cost requests.
+  if (!opts.keepScroll) document.getElementById('content').scrollTop = 0;
 
   if (!searchScroller) {
     // Search lives in the main tab area, so #content is the scroll root
     // (unlike the Genre/Studio/Staff overlays, which scroll .overlay-body).
     const scrollEl = document.getElementById('content');
     searchScroller = setupInfiniteScroll(searchGrid, scrollEl, async (page, ctx) => {
-      const f = mediaFilterArgs();
+      const term = searchQuery;
+      const sort = searchFilters.sort;
+      const f = mediaFilterArgs(searchFilters, term);
       const q = `query ($page: Int${f.defs.length ? ', ' + f.defs.join(', ') : ''}) {
         Page(page: $page, perPage: 30) {
           pageInfo { hasNextPage total }
-          media(type: ANIME, isAdult: false, sort: [${searchFilters.sort}]${f.args.length ? ', ' + f.args.join(', ') : ''}) {
+          media(type: ANIME, isAdult: false, sort: [${sort}]${f.args.length ? ', ' + f.args.join(', ') : ''}) {
             ${MEDIA_FRAGMENT}
           }
         }
       }`;
       const data = await anilist(q, { page, ...f.vars }, ctx);
+      // Superseded by newer text: whatever came back belongs to that, and the
+      // scroller drops it — so must the count.
+      if (ctx.signal?.aborted) return null;
       // null means the request failed; returning an empty page here would
       // render as "no results" instead of an error the user can retry.
-      if (!data) return null;
+      if (!data) {
+        if (page === 1) showResultTotal(null);
+        return null;
+      }
       // The total rides along on the query that was happening anyway, so the
       // count on the bar costs nothing extra.
       if (page === 1) showResultTotal(data.Page?.pageInfo?.total);
+      const items = data.Page?.media || [];
       return {
-        items: rankSearchResults(data.Page?.media || [], searchQuery),
+        items: sort === DEFAULT_SEARCH_SORT ? rankSearchResults(items, term) : items,
         hasMore: data?.Page?.pageInfo?.hasNextPage || false,
       };
-    }, null, null, (el) => skeletonFill(el, 9), 'No results.');
+    }, null, null, (el) => skeletonFill(el, 12), 'No results.');
   }
 
+  showResultTotal(null);
   await searchScroller.reload();
   // A newer keystroke may have started another search while we awaited.
-  if (searchQuery !== query) return;
-  if (query && searchGrid.querySelector('.card')) saveRecentSearch(query);
+  if (run !== searchRun) return;
+  if (!query || !searchGrid.querySelector('.card[data-media-id]')) return;
+  // Recent keeps what you searched for, not every prefix on the way there
+  // ("nar" on the way to "naruto" filled the eight slots). Enter or opening
+  // a result keeps it at once; otherwise it has to sit unchanged a while.
+  if (opts.commit) saveRecentSearch(query);
+  else recentTimer = setTimeout(() => saveRecentSearch(query), RECENT_SETTLE_MS);
 }
+
+// Opening a result is the surest sign the query was the one you meant.
+searchGrid.addEventListener('click', (e) => {
+  if (e.target.closest('.card[data-media-id]')) commitRecentSearch();
+});
 
 // ============ SEARCH FILTERS ============
 // One trigger and a row of removable chips, rather than a row of per-facet
@@ -694,35 +773,53 @@ async function doSearch(query) {
 // filters fail by being forgotten, and a forgotten filter is indistinguishable
 // from a broken app.
 //
+// The sheet edits a draft. The bar, its count and the results only ever show
+// what was applied: "Show results" applies the draft, and every other way out
+// (the backdrop, Escape, Back) drops it. Live edits used to fill in the bar
+// for a selection whose results never ran.
+//
 // Deliberately not persisted. A filter still set from last week would be the
 // same bug wearing a hat.
-const searchFilters = {
-  genres: [], tags: [], formats: [],
-  year: null, season: null, status: null, minScore: 0,
-  sort: 'POPULARITY_DESC',
-};
+function blankFilters() {
+  return {
+    genres: [], tags: [], formats: [],
+    year: null, season: null, status: null, minScore: 0,
+    sort: DEFAULT_SEARCH_SORT,
+  };
+}
+function copyFilters(f) {
+  return { ...f, genres: [...f.genres], tags: [...f.tags], formats: [...f.formats] };
+}
+// Applied. Mutated in place (Profile's statistics set one before applying).
+const searchFilters = blankFilters();
+// The sheet's working copy while it's open; null otherwise.
+let filterDraft = null;
 
-function filterCount() {
-  return searchFilters.genres.length + searchFilters.tags.length + searchFilters.formats.length
-    + (searchFilters.year ? 1 : 0) + (searchFilters.season ? 1 : 0)
-    + (searchFilters.status ? 1 : 0) + (searchFilters.minScore ? 1 : 0);
+// A sort you picked counts: with no text and no other filter it's still a
+// browse (everything, by that order), and the bar has to say it's on.
+function filterCount(f = searchFilters) {
+  return f.genres.length + f.tags.length + f.formats.length
+    + (f.year ? 1 : 0) + (f.season ? 1 : 0)
+    + (f.status ? 1 : 0) + (f.minScore ? 1 : 0)
+    + (f.sort !== DEFAULT_SEARCH_SORT ? 1 : 0);
 }
 
 // Builds the variable definitions, the media() arguments and the variables for
 // whatever is set. Everything goes through GraphQL variables rather than being
 // interpolated, so a genre or tag name can't reach the query text.
-function mediaFilterArgs() {
+function mediaFilterArgs(f, text) {
   const defs = [], args = [], vars = {};
   const add = (def, arg, name, value) => { defs.push(def); args.push(arg); vars[name] = value; };
-  const q = (searchQuery || '').trim();
+  const q = (text || '').trim();
   if (q) add('$s: String', 'search: $s', 's', q);
-  if (searchFilters.genres.length) add('$genres: [String]', 'genre_in: $genres', 'genres', searchFilters.genres);
-  if (searchFilters.tags.length) add('$tags: [String]', 'tag_in: $tags', 'tags', searchFilters.tags);
-  if (searchFilters.formats.length) add('$formats: [MediaFormat]', 'format_in: $formats', 'formats', searchFilters.formats);
-  if (searchFilters.year) add('$year: Int', 'seasonYear: $year', 'year', searchFilters.year);
-  if (searchFilters.season) add('$season: MediaSeason', 'season: $season', 'season', searchFilters.season);
-  if (searchFilters.status) add('$status: MediaStatus', 'status: $status', 'status', searchFilters.status);
-  if (searchFilters.minScore) add('$minScore: Int', 'averageScore_greater: $minScore', 'minScore', searchFilters.minScore);
+  if (f.genres.length) add('$genres: [String]', 'genre_in: $genres', 'genres', f.genres);
+  if (f.tags.length) add('$tags: [String]', 'tag_in: $tags', 'tags', f.tags);
+  if (f.formats.length) add('$formats: [MediaFormat]', 'format_in: $formats', 'formats', f.formats);
+  if (f.year) add('$year: Int', 'seasonYear: $year', 'year', f.year);
+  if (f.season) add('$season: MediaSeason', 'season: $season', 'season', f.season);
+  if (f.status) add('$status: MediaStatus', 'status: $status', 'status', f.status);
+  // averageScore_greater is strict, so "60+" asks for more than 59.
+  if (f.minScore) add('$minScore: Int', 'averageScore_greater: $minScore', 'minScore', f.minScore - 1);
   return { defs, args, vars };
 }
 
@@ -753,7 +850,7 @@ function filterFacets() {
       options: MIN_SCORE_OPTIONS },
     { key: 'tags',    label: 'Tags',      multi: true, scroll: true, search: true,
       options: null },   // filled from MediaTagCollection on first open
-    { key: 'sort',     label: 'Sort',     multi: false, blank: 'POPULARITY_DESC',
+    { key: 'sort',     label: 'Sort',     multi: false, blank: DEFAULT_SEARCH_SORT, chipPrefix: 'Sort: ',
       options: MEDIA_SORT_OPTIONS },
   ];
 }
@@ -764,14 +861,16 @@ function filterYears() {
   return years;
 }
 
-function facetIsSet(f) {
-  const v = searchFilters[f.key];
+const facetBlank = (f) => (Object.prototype.hasOwnProperty.call(f, 'blank') ? f.blank : null);
+function facetIsSet(f, filters = searchFilters) {
+  const v = filters[f.key];
   if (f.multi) return v.length > 0;
-  const blank = Object.prototype.hasOwnProperty.call(f, 'blank') ? f.blank : null;
-  return v !== blank;
+  return v !== facetBlank(f);
 }
 
 // ---- The bar ----
+const CHIP_X_SVG = '<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+
 function renderFilterBar() {
   const n = filterCount();
   const btn = document.getElementById('filter-btn');
@@ -779,28 +878,27 @@ function renderFilterBar() {
   const active = document.getElementById('filter-active');
   if (!btn || !count || !active) return;
   btn.classList.toggle('on', n > 0);
+  // The badge is drawn for the eye; the label carries the same number.
+  btn.setAttribute('aria-label', n ? `Filters (${n} active)` : 'Filters');
   count.hidden = n === 0;
   count.textContent = n ? String(n) : '';
 
-  // Chips for what's set, each removable. Same component as the recent
-  // searches below so the two blocks read as one idea.
+  // Chips for what's set, each a button that removes itself. Same component
+  // as the recent searches so the two read as one idea.
   const chips = [];
   filterFacets().forEach((f) => {
-    if (f.key === 'sort' || !facetIsSet(f)) return;
+    if (!facetIsSet(f)) return;
     const values = f.multi ? searchFilters[f.key] : [searchFilters[f.key]];
     values.forEach((v) => {
-      const label = f.options?.find(o => String(o.value) === String(v))?.label ?? String(v);
-      chips.push(`<div class="recent-chip" data-facet="${f.key}" data-value="${escapeHtml(String(v))}">
-        ${escapeHtml(String(label))}
-        <span class="recent-chip-x">
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-        </span>
-      </div>`);
+      const label = (f.chipPrefix || '')
+        + (f.options?.find(o => String(o.value) === String(v))?.label ?? String(v));
+      chips.push(`<button type="button" class="recent-chip" data-facet="${f.key}" data-value="${escapeHtml(String(v))}"
+        aria-label="Remove filter: ${escapeHtml(label)}"><span class="recent-chip-label">${escapeHtml(label)}</span><span class="recent-chip-x">${CHIP_X_SVG}</span></button>`);
     });
   });
   active.hidden = chips.length === 0;
   active.innerHTML = chips.length
-    ? chips.join('') + '<a class="recent-clear" id="filter-chip-clear">Clear all</a>'
+    ? chips.join('') + '<button type="button" class="recent-clear" id="filter-chip-clear">Clear all</button>'
     : '';
 }
 
@@ -813,65 +911,60 @@ document.getElementById('filter-active')?.addEventListener('click', (e) => {
   if (f.multi) {
     searchFilters[f.key] = searchFilters[f.key].filter(v => String(v) !== chip.dataset.value);
   } else {
-    searchFilters[f.key] = Object.prototype.hasOwnProperty.call(f, 'blank') ? f.blank : null;
+    searchFilters[f.key] = facetBlank(f);
   }
   applyFilters();
 });
 
 function clearFilters() {
-  searchFilters.genres = [];
-  searchFilters.tags = [];
-  searchFilters.formats = [];
-  searchFilters.year = null;
-  searchFilters.season = null;
-  searchFilters.status = null;
-  searchFilters.minScore = 0;
-  searchFilters.sort = 'POPULARITY_DESC';
+  Object.assign(searchFilters, blankFilters());
   applyFilters();
 }
 
-// Decides which of the two search screens is showing. Filters work with or
-// without text: set a filter and no query and the carousels give way to a
-// browse of everything that matches.
+// Shows what's applied: the bar, then whichever screen it calls for.
 function applyFilters() {
   renderFilterBar();
-  renderFilterSheet();
   const text = searchInput.value.trim();
-  if (!text && filterCount() === 0) {
-    searchPre.classList.remove('hidden');
-    searchResults.classList.remove('visible');
-    showResultTotal(null);
-    renderRecentSearches();
-    return;
-  }
-  searchPre.classList.add('hidden');
-  searchResults.classList.add('visible');
-  renderRecentSearches();
-  if (!searchGrid.querySelector('.card')) skeletonFill(searchGrid, 9);
+  if (!text && filterCount() === 0) { showSearchScreen(false); return; }
+  showSearchScreen(true);
   doSearch(text);
+}
+
+// The language toggle: titles are picked at render time, so everything on
+// screen is redrawn — from cache, keeping the place on the page.
+function refreshSearchTitles() {
+  loadSearchTab();
+  if (searchResults.classList.contains('visible') && !searchHeld) doSearch(searchQuery, { keepScroll: true });
 }
 
 // ---- The sheet ----
 let filterTagsLoaded = false;
 let filterTagSearch = '';
 
+function filterChipHtml(f, o, on) {
+  return `<button class="chip${on ? ' active' : ''}" type="button" aria-pressed="${on}"
+    data-facet="${f.key}" data-value="${escapeHtml(String(o.value))}">${escapeHtml(o.label)}</button>`;
+}
+function facetHas(f, value, filters) {
+  return f.multi
+    ? filters[f.key].some(v => String(v) === String(value))
+    : String(filters[f.key]) === String(value);
+}
+
+// Built once per opening (and on Clear all). A tap changes the chips it
+// affects in place: rebuilding the lot reset the Year list to the top and
+// took focus — and a phone's keyboard — away from the tag search.
 function renderFilterSheet() {
   const sheet = document.getElementById('filter-sheet');
-  if (!sheet || !document.getElementById('filter-modal').classList.contains('visible')) return;
+  if (!sheet || !filterDraft) return;
   sheet.innerHTML = filterFacets().map((f) => {
     const opts = f.key === 'tags' ? visibleTagOptions() : f.options;
-    const chips = (opts || []).map((o) => {
-      const on = f.multi
-        ? searchFilters[f.key].some(v => String(v) === String(o.value))
-        : String(searchFilters[f.key]) === String(o.value);
-      return `<button class="chip${on ? ' active' : ''}" type="button"
-        data-facet="${f.key}" data-value="${escapeHtml(String(o.value))}">${escapeHtml(o.label)}</button>`;
-    }).join('');
+    const chips = (opts || []).map((o) => filterChipHtml(f, o, facetHas(f, o.value, filterDraft))).join('');
     return `
-      <div class="filter-section">
+      <div class="filter-section" data-section="${f.key}">
         <span class="field-label">${escapeHtml(f.label)}</span>
-        ${f.search ? `<input class="filter-search" id="filter-tag-search" type="text"
-            placeholder="Search tags…" value="${escapeHtml(filterTagSearch)}">` : ''}
+        ${f.search ? `<input class="filter-search" id="filter-tag-search" type="search"
+            placeholder="Search tags…" aria-label="Search tags" value="${escapeHtml(filterTagSearch)}">` : ''}
         <div class="filter-chips${f.scroll ? ' scroll' : ''}">${
           chips || '<span class="muted-note">Nothing to show.</span>'
         }</div>
@@ -887,14 +980,24 @@ const FILTER_TAG_PREVIEW = 36;
 let filterTags = [];
 
 function visibleTagOptions() {
+  const chosenTags = filterDraft ? filterDraft.tags : searchFilters.tags;
   const term = filterTagSearch.trim().toLowerCase();
-  const chosen = searchFilters.tags.map(t => ({ value: t, label: t }));
+  const chosen = chosenTags.map(t => ({ value: t, label: t }));
   const pool = filterTags
-    .filter(t => !searchFilters.tags.includes(t))
+    .filter(t => !chosenTags.includes(t))
     .filter(t => !term || t.toLowerCase().includes(term))
     .slice(0, term ? 60 : FILTER_TAG_PREVIEW)
     .map(t => ({ value: t, label: t }));
   return [...chosen, ...pool];
+}
+
+// Repaints only the tag chips, so the search field keeps focus.
+function renderTagChips() {
+  const box = document.querySelector('#filter-sheet [data-section="tags"] .filter-chips');
+  if (!box || !filterDraft) return;
+  const f = filterFacets().find(x => x.key === 'tags');
+  box.innerHTML = visibleTagOptions().map((o) => filterChipHtml(f, o, filterDraft.tags.includes(o.value))).join('')
+    || `<span class="muted-note">${filterTagSearch.trim() ? 'No matching tags.' : 'Nothing to show.'}</span>`;
 }
 
 async function loadFilterTags() {
@@ -910,55 +1013,53 @@ async function loadFilterTags() {
     .filter(t => t && !t.isAdult && !t.isGeneralSpoiler && t.name)
     .map(t => t.name)
     .sort((a, b) => a.localeCompare(b));
-  renderFilterSheet();
+  renderTagChips();
 }
 
 document.getElementById('filter-sheet')?.addEventListener('click', (e) => {
   const chip = e.target.closest('.chip');
-  if (!chip) return;
+  if (!chip || !filterDraft) return;
   const f = filterFacets().find(x => x.key === chip.dataset.facet);
   if (!f) return;
   const raw = chip.dataset.value;
   if (f.multi) {
-    const list = searchFilters[f.key];
+    const list = filterDraft[f.key];
     const i = list.findIndex(v => String(v) === raw);
     if (i >= 0) list.splice(i, 1); else list.push(raw);
   } else {
     // Tapping the current value clears it, so every single-choice row can be
     // undone without hunting for an "Any" chip that only some rows have.
-    const blank = Object.prototype.hasOwnProperty.call(f, 'blank') ? f.blank : null;
     const next = f.key === 'year' || f.key === 'minScore' ? parseInt(raw, 10) : raw;
-    searchFilters[f.key] = String(searchFilters[f.key]) === raw ? blank : next;
+    filterDraft[f.key] = String(filterDraft[f.key]) === raw ? facetBlank(f) : next;
   }
-  renderFilterSheet();
-  renderFilterBar();
+  chip.closest('.filter-chips')?.querySelectorAll('.chip').forEach((c) => {
+    const on = facetHas(f, c.dataset.value, filterDraft);
+    c.classList.toggle('active', on);
+    c.setAttribute('aria-pressed', String(on));
+  });
   queueFilterPreview();
 });
 
 document.getElementById('filter-sheet')?.addEventListener('input', (e) => {
   if (e.target.id !== 'filter-tag-search') return;
   filterTagSearch = e.target.value;
-  const section = e.target.closest('.filter-section');
-  const box = section?.querySelector('.filter-chips');
-  if (!box) return;
-  // Repaints only the tag chips, so the field doesn't lose focus mid-typing.
-  box.innerHTML = visibleTagOptions().map((o) => {
-    const on = searchFilters.tags.includes(o.value);
-    return `<button class="chip${on ? ' active' : ''}" type="button"
-      data-facet="tags" data-value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</button>`;
-  }).join('') || '<span class="muted-note">No matching tags.</span>';
+  renderTagChips();
 });
 
 // The live count on the apply button. This is what makes the sheet feel
 // answerable instead of blind — and it's one perPage:1 request on the low
-// priority lane, debounced, so a run of chip taps costs one call.
+// priority lane, debounced, so a run of chip taps costs one call. It counts
+// the draft with the text that's in the box now.
 let filterPreviewTimer = null;
 // The preview still waiting for budget when the selection changes again is
 // cancelled, so a run of taps never queues a run of counts.
 let filterPreviewCtrl = null;
-function queueFilterPreview() {
+function stopFilterPreview() {
   clearTimeout(filterPreviewTimer);
   if (filterPreviewCtrl) { filterPreviewCtrl.abort(); filterPreviewCtrl = null; }
+}
+function queueFilterPreview() {
+  stopFilterPreview();
   const btn = document.getElementById('filter-apply-btn');
   if (btn) btn.textContent = 'Show results';
   filterPreviewTimer = setTimeout(previewFilterCount, 420);
@@ -966,8 +1067,8 @@ function queueFilterPreview() {
 
 async function previewFilterCount() {
   const btn = document.getElementById('filter-apply-btn');
-  if (!btn) return;
-  const f = mediaFilterArgs();
+  if (!btn || !filterDraft) return;
+  const f = mediaFilterArgs(filterDraft, searchInput.value);
   const q = `query (${['$page: Int', ...f.defs].join(', ')}) {
     Page(page: $page, perPage: 1) {
       pageInfo { total }
@@ -977,10 +1078,9 @@ async function previewFilterCount() {
   if (filterPreviewCtrl) filterPreviewCtrl.abort();
   const ctrl = filterPreviewCtrl = new AbortController();
   const data = await anilist(q, { page: 1, ...f.vars }, { priority: 'low', signal: ctrl.signal });
-  if (ctrl.signal.aborted) return;   // superseded by a later tap
+  // Superseded by a later tap, or the sheet was closed meanwhile.
+  if (ctrl.signal.aborted || !filterDraft) return;
   const total = data?.Page?.pageInfo?.total;
-  // Still the current selection? A later tap may have started another preview.
-  if (!document.getElementById('filter-modal').classList.contains('visible')) return;
   btn.textContent = Number.isFinite(total)
     ? `Show ${formatNum(total)} ${total === 1 ? 'result' : 'results'}`
     : 'Show results';
@@ -988,23 +1088,31 @@ async function previewFilterCount() {
 
 
 function openFilterModal() {
+  filterDraft = copyFilters(searchFilters);
   document.getElementById('filter-modal').classList.add('visible');
   renderFilterSheet();
   loadFilterTags();
   queueFilterPreview();
 }
+// Every way out except "Show results": the draft goes, nothing changes.
 function closeFilterModal() {
   document.getElementById('filter-modal').classList.remove('visible');
+  filterDraft = null;
+  stopFilterPreview();
 }
 window.closeFilterModal = closeFilterModal;
 
 document.getElementById('filter-btn')?.addEventListener('click', openFilterModal);
+// Clears the draft; "Show results" applies it like any other change.
 document.getElementById('filter-clear-btn')?.addEventListener('click', () => {
-  clearFilters();
+  if (!filterDraft) return;
+  filterDraft = blankFilters();
+  filterTagSearch = '';
   renderFilterSheet();
   queueFilterPreview();
 });
 document.getElementById('filter-apply-btn')?.addEventListener('click', () => {
+  if (filterDraft) Object.assign(searchFilters, copyFilters(filterDraft));
   closeFilterModal();
   applyFilters();
 });
@@ -1013,7 +1121,8 @@ document.getElementById('filter-apply-btn')?.addEventListener('click', () => {
 // show matching only its romaji title can outrank one whose English title is
 // what you actually typed. Re-rank each page so English matches surface
 // first. Sort is stable in every engine we target, so within a tier the
-// API's popularity order is preserved.
+// API's popularity order is preserved. Only under the default sort — see
+// DEFAULT_SEARCH_SORT.
 function rankSearchResults(items, term) {
   const t = (term || '').trim().toLowerCase();
   if (!t) return items;
@@ -1035,47 +1144,66 @@ function rankSearchResults(items, term) {
 }
 
 // ============ RECENT SEARCHES ============
+// How long a search has to stand, unchanged and with results, before it's
+// kept without an Enter or a tap on a result.
+const RECENT_SETTLE_MS = 2500;
+let recentTimer = null;
+const RECENT_MAX = 8;
+const RECENT_MAX_LEN = 100;   // past this it's a paste, not a search
+
 function saveRecentSearch(query) {
-  if (!query || query.length < 3) return;
-  const q = query.trim();
-  if (!q) return;
-  state.recentSearches = [q, ...(state.recentSearches || []).filter(s => s.toLowerCase() !== q.toLowerCase())].slice(0, 8);
+  clearTimeout(recentTimer);
+  const q = (query || '').trim();
+  if (q.length < 2 || q.length > RECENT_MAX_LEN) return;
+  state.recentSearches = [q, ...(state.recentSearches || []).filter(s => s.toLowerCase() !== q.toLowerCase())].slice(0, RECENT_MAX);
   savePrefs();
   renderRecentSearches();
 }
 
+// Keep the search on screen now, if it has results.
+function commitRecentSearch() {
+  if (searchQuery && searchGrid.querySelector('.card[data-media-id]')) saveRecentSearch(searchQuery);
+}
+
+// Only on the carousel screen. Over results they were a second block of chips
+// with a second "Clear all" under the filter chips' own.
 function renderRecentSearches() {
   const wrap = document.getElementById('recent-searches');
   const chipsWrap = document.getElementById('recent-chips');
   const recent = state.recentSearches || [];
-  const hasQuery = searchInput.value.trim().length > 0;
-  if (recent.length === 0 || hasQuery) {
+  const busy = searchInput.value.trim().length > 0 || searchResults.classList.contains('visible');
+  if (recent.length === 0 || busy) {
     wrap.hidden = true;
     return;
   }
   wrap.hidden = false;
+  // Two buttons per chip: the query, and its remove. Not one nested in the
+  // other, which is invalid and unreachable by keyboard.
   chipsWrap.innerHTML = recent.map((q, idx) => `
-    <div class="recent-chip" data-query="${escapeHtml(q)}" data-idx="${idx}">
-      ${escapeHtml(q)}
-      <span class="recent-chip-x" data-idx="${idx}">
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-      </span>
-    </div>
+    <span class="recent-chip">
+      <button type="button" class="recent-chip-label" data-query="${escapeHtml(q)}">${escapeHtml(q)}</button>
+      <button type="button" class="recent-chip-x" data-idx="${idx}" aria-label="Remove ${escapeHtml(q)} from recent searches">${CHIP_X_SVG}</button>
+    </span>
   `).join('');
-  chipsWrap.querySelectorAll('.recent-chip').forEach(chip => {
-    chip.addEventListener('click', (e) => {
-      if (e.target.closest('.recent-chip-x')) {
-        const idx = parseInt(e.target.closest('.recent-chip-x').dataset.idx, 10);
-        state.recentSearches.splice(idx, 1);
-        savePrefs();
-        renderRecentSearches();
-        return;
-      }
-      searchInput.value = chip.dataset.query;
-      searchInput.dispatchEvent(new Event('input'));
-    });
-  });
 }
+
+document.getElementById('recent-chips').addEventListener('click', (e) => {
+  const x = e.target.closest('.recent-chip-x');
+  if (x) {
+    state.recentSearches.splice(parseInt(x.dataset.idx, 10), 1);
+    savePrefs();
+    renderRecentSearches();
+    // The chip under focus is gone; keep the keyboard in the block.
+    (document.querySelector('#recent-chips .recent-chip-label') || searchInput).focus();
+    return;
+  }
+  const label = e.target.closest('.recent-chip-label');
+  if (!label) return;
+  searchInput.value = label.dataset.query;
+  searchInput.dispatchEvent(new Event('input'));
+  // A query picked from Recent was meant: run it now and keep it on top.
+  doSearch(label.dataset.query, { commit: true });
+});
 
 document.getElementById('recent-clear-all').addEventListener('click', () => {
   state.recentSearches = [];
@@ -1087,72 +1215,122 @@ document.getElementById('recent-clear-all').addEventListener('click', () => {
 renderRecentSearches();
 renderFilterBar();
 
+// ============ CARD KEYS ============
+// Show cards (renderCard) are role="button" divs: Enter and Space open them,
+// as they would a real button. Skipped when something else already handled
+// the key.
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || (e.key !== 'Enter' && e.key !== ' ')) return;
+  const card = e.target.closest?.('.card[role="button"]');
+  if (!card || card !== e.target) return;
+  e.preventDefault();
+  card.click();
+});
+
 // ============ SEASONAL TAB ============
-// The season the seasonal tab is currently displaying (resets to current on reload)
-let seasonalView = { season: state.season, year: state.seasonYear };
+// The season the grid shows. Not to be confused with state.seasonalView,
+// which is WHICH of the tab's two views is up (grid or schedule). Starts at
+// the current season on every launch; only the view and sort persist.
+const shownSeason = { season: state.season, year: state.seasonYear };
+
+// AniList has scattered entries earlier than this, but seasonYear only
+// became meaningful once seasonal broadcasting was tracked properly; a list
+// stretching to 1917 would be mostly empty results to scroll past.
+const SEASON_PICKER_MIN_YEAR = 1960;
+
+// Seasons as one number, so stepping and bounds are arithmetic. The arrows
+// and the picker share the range: from Winter of the first picker year to
+// Fall of next year (autumn is when the following winter gets announced). The
+// arrows used to walk on forever in both directions, to seasons the picker
+// couldn't show.
+const seasonIndex = (season, year) => year * 4 + SEASONS_ORDER.indexOf(season);
+function seasonBounds() {
+  return { min: seasonIndex('WINTER', SEASON_PICKER_MIN_YEAR), max: seasonIndex('FALL', state.seasonYear + 1) };
+}
 
 function shiftSeason(direction) {
-  const idx = SEASONS_ORDER.indexOf(seasonalView.season);
-  if (direction === 'next') {
-    if (idx === 3) { seasonalView.season = 'WINTER'; seasonalView.year += 1; }
-    else seasonalView.season = SEASONS_ORDER[idx + 1];
-  } else {
-    if (idx === 0) { seasonalView.season = 'FALL'; seasonalView.year -= 1; }
-    else seasonalView.season = SEASONS_ORDER[idx - 1];
-  }
+  const { min, max } = seasonBounds();
+  const i = seasonIndex(shownSeason.season, shownSeason.year) + (direction === 'next' ? 1 : -1);
+  const at = Math.min(max, Math.max(min, i));
+  shownSeason.year = Math.floor(at / 4);
+  shownSeason.season = SEASONS_ORDER[at % 4];
 }
 
 function updateSeasonalHeader() {
   const sub = document.getElementById('seasonal-sub');
   const picker = document.getElementById('seasonal-picker-btn');
   const caret = picker?.querySelector('.seasonal-title-caret');
+  const pickHint = picker?.querySelector('.sr-only');
+  const prev = document.getElementById('season-prev');
+  const next = document.getElementById('season-next');
   const inSchedule = state.seasonalView === 'schedule';
 
   // The season controls are hidden rather than disabled in schedule mode: a
   // rolling seven-day window has no season to step through, and leaving two
   // dead arrows and a dead caret on screen would just invite taps.
-  document.getElementById('season-prev').hidden = inSchedule;
-  document.getElementById('season-next').hidden = inSchedule;
+  prev.hidden = inSchedule;
+  next.hidden = inSchedule;
   // toggleAttribute, not .hidden: `hidden` is an HTMLElement property and the
   // caret is an <svg>, so assigning to it sets a JS expando and leaves the
   // caret on screen. The [hidden] rule matches the ATTRIBUTE, so this works
   // for both kinds of element.
   if (caret) caret.toggleAttribute('hidden', inSchedule);
+  if (pickHint) pickHint.hidden = inSchedule;
   if (picker) picker.disabled = inSchedule;
 
   if (inSchedule) {
     document.getElementById('seasonal-title').textContent = 'This Week';
-    // The title says what the window is; two segmented controls already fill
-    // the row this would sit on.
-    sub.textContent = '';
+    // A guest sees everything airing (see scheduleScope); the line at the end
+    // of the row is the way to their own list instead.
+    sub.innerHTML = state.accessToken ? ''
+      : '<button type="button" class="back-to-current" data-action="signin">Sign in for your list</button>';
     return;
   }
 
-  document.getElementById('seasonal-title').textContent = `${capitalize(seasonalView.season)} ${seasonalView.year}`;
-  const isCurrent = seasonalView.season === state.season && seasonalView.year === state.seasonYear;
-  if (isCurrent) {
-    sub.textContent = '';
-  } else {
-    sub.innerHTML = `<button type="button" class="back-to-current">Back to current</button>`;
-    sub.querySelector('.back-to-current').addEventListener('click', () => {
-      seasonalView.season = state.season;
-      seasonalView.year = state.seasonYear;
-      updateSeasonalHeader();
-      loadSeasonal();
-    });
-  }
+  document.getElementById('seasonal-title').textContent = `${capitalize(shownSeason.season)} ${shownSeason.year}`;
+  const at = seasonIndex(shownSeason.season, shownSeason.year);
+  const { min, max } = seasonBounds();
+  prev.disabled = at <= min;
+  next.disabled = at >= max;
+  const isCurrent = shownSeason.season === state.season && shownSeason.year === state.seasonYear;
+  sub.innerHTML = isCurrent ? ''
+    : '<button type="button" class="back-to-current" data-action="current">Back to current</button>';
 }
+
+document.getElementById('seasonal-sub')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  if (btn.dataset.action === 'signin') { openSignInModal(); return; }
+  shownSeason.season = state.season;
+  shownSeason.year = state.seasonYear;
+  loadSeasonal();
+});
 
 let seasonalScroller = null;
 let seasonStepTimer = null;   // see stepSeason
+// What the grid on screen was loaded for. Coming back to the tab used to
+// rebuild it from page 1 every time — from cache, so no request, but the
+// pages past the first were dropped and the scroll position went with them.
+// It reloads only when this changes: another season, sort or title language.
+let seasonalGridKey = '';
+const seasonalKey = () => [shownSeason.season, shownSeason.year, state.seasonalSort,
+  state.preferEnglish ? 'en' : 'native'].join('|');
 
 // opts.priority 'low': the idle preload, which is a guess and must not take
-// budget from anything the user is waiting on.
+// budget from anything the user is waiting on. opts.force: reload even if
+// nothing changed.
 async function loadSeasonal(opts = {}) {
   clearTimeout(seasonStepTimer);
+  checkCalendarRollover({ redraw: false });
   updateSeasonalHeader();
   applySeasonalView();
-  if (state.seasonalView === 'schedule') return loadSchedule();
+  if (state.seasonalView === 'schedule') return loadSchedule(opts);
+  // A speculative load doesn't count as the grid being shown: the first real
+  // visit loads again (from cache, normally instantly) at normal priority,
+  // rather than waiting on a request the budget may have parked.
+  const key = seasonalKey() + (opts.priority ? '|speculative' : '');
+  if (!opts.force && seasonalScroller && key === seasonalGridKey && !seasonalScroller.failed) return;
+  seasonalGridKey = key;
   if (!seasonalScroller) {
     const grid = document.getElementById('seasonal-grid');
     const scrollEl = document.getElementById('content');
@@ -1165,8 +1343,8 @@ async function loadSeasonal(opts = {}) {
       }`;
       const data = await anilist(q, {
         page,
-        season: seasonalView.season,
-        year: seasonalView.year,
+        season: shownSeason.season,
+        year: shownSeason.year,
         sort: [state.seasonalSort],
       }, ctx);
       // null means the request failed; returning an empty page here would
@@ -1176,8 +1354,11 @@ async function loadSeasonal(opts = {}) {
         items: data?.Page?.media || [],
         hasMore: data?.Page?.pageInfo?.hasNextPage || false,
       };
-    }, null, null, (el) => skeletonFill(el, 12));
+    }, null, null, (el) => skeletonFill(el, 12),
+    () => `Nothing listed for ${capitalize(shownSeason.season)} ${shownSeason.year}.`);
   }
+  // Another season or order starts at its top.
+  if (!opts.priority && state.activeTab === 'seasonal') document.getElementById('content').scrollTop = 0;
   await seasonalScroller.reload(opts.priority ? { priority: opts.priority } : undefined);
 }
 
@@ -1191,11 +1372,46 @@ function stepSeason(direction) {
   shiftSeason(direction);
   updateSeasonalHeader();
   if (seasonalScroller) seasonalScroller.cancel();
+  seasonalGridKey = '';   // the grid is placeholders now, whatever season lands
   clearTimeout(seasonStepTimer);
   seasonStepTimer = setTimeout(() => { seasonStepTimer = null; loadSeasonal(); }, SEASON_STEP_DEBOUNCE_MS);
 }
 document.getElementById('season-prev').addEventListener('click', () => stepSeason('prev'));
 document.getElementById('season-next').addEventListener('click', () => stepSeason('next'));
+
+// ---- The date moving under an open app ----
+// state.js works out the current season at launch, and the schedule's "Today"
+// when it paints. An installed app stays open for days: resumed the next
+// morning it still said "Today · Thursday" on a Friday and listed last night's
+// episodes as coming up, and resumed into January it still called Fall the
+// current season. Checked on the way back to the foreground, at local
+// midnight, and on entering the tab.
+let calendarDay = new Date().toDateString();
+// opts.redraw false: the caller is about to draw the tab anyway.
+function checkCalendarRollover(opts = {}) {
+  const today = new Date().toDateString();
+  if (today === calendarDay) return false;
+  calendarDay = today;
+  const was = { season: state.season, year: state.seasonYear };
+  setCurrentSeason();
+  // Someone looking at "the current season" keeps looking at it; someone who
+  // stepped to another one stays where they went.
+  if (shownSeason.season === was.season && shownSeason.year === was.year) {
+    shownSeason.season = state.season;
+    shownSeason.year = state.seasonYear;
+  }
+  if (opts.redraw !== false && state.activeTab === 'seasonal') loadSeasonal();
+  return true;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkCalendarRollover();
+});
+(function armMidnight() {
+  const now = new Date();
+  const next = new Date(now);
+  next.setHours(24, 0, 1, 0);
+  setTimeout(() => { checkCalendarRollover(); armMidnight(); }, next - now);
+})();
 
 // ============ WEEKLY SCHEDULE ============
 // Lives on the Seasonal tab rather than in a sixth nav slot: that tab's icon
@@ -1209,17 +1425,25 @@ document.getElementById('season-next').addEventListener('click', () => stepSeaso
 // its own — "My List" reuses the Up Next response, and "All airing" is one
 // request for the currently-releasing shows.
 //
-// A consequence worth being explicit about: nextAiringEpisode is always in the
-// future, so Today holds what is still to come today, not what already went
-// out. The header says so.
+// Today holds what is still to come today, not what already went out:
+// nextAiringEpisode is in the future when it's fetched, and a copy served
+// from cache is trimmed to the same rule (airingItemsFrom).
+
+// Whose shows. A guest has no list, so "My List" would offer a choice between
+// nothing and everything: they get All airing, without the switch, and a way
+// to sign in at the end of the row.
+function scheduleScope() {
+  return state.accessToken ? (state.scheduleScope || 'mine') : 'all';
+}
+
 function applySeasonalView() {
   const inSchedule = state.seasonalView === 'schedule';
   document.getElementById('seasonal-grid').hidden = inSchedule;
   document.getElementById('seasonal-schedule').hidden = !inSchedule;
   document.getElementById('seasonal-sort-btn').hidden = inSchedule;
-  document.getElementById('schedule-scope-seg').hidden = !inSchedule;
+  document.getElementById('schedule-scope-seg').hidden = !inSchedule || !state.accessToken;
   syncSegState('seasonal-view-seg', 'sview', inSchedule ? 'schedule' : 'grid');
-  syncSegState('schedule-scope-seg', 'scope', state.scheduleScope || 'mine');
+  syncSegState('schedule-scope-seg', 'scope', scheduleScope());
 }
 
 document.getElementById('seasonal-view-seg')?.addEventListener('click', (e) => {
@@ -1228,6 +1452,8 @@ document.getElementById('seasonal-view-seg')?.addEventListener('click', (e) => {
   state.seasonalView = btn.dataset.sview;
   savePrefs();
   document.getElementById('content').scrollTop = 0;
+  // Back to a grid that was never left half-loaded: it's kept as it was, at
+  // the top.
   loadSeasonal();
 });
 
@@ -1237,14 +1463,17 @@ document.getElementById('schedule-scope-seg')?.addEventListener('click', (e) => 
   state.scheduleScope = btn.dataset.scope;
   savePrefs();
   syncSegState('schedule-scope-seg', 'scope', state.scheduleScope);
+  document.getElementById('content').scrollTop = 0;
   loadSchedule();
 });
 
 // Normalises both sources into the same shape: an airing slot with the media,
-// the viewer's entry for it when there is one, and when it goes out.
+// the viewer's entry for it when there is one, and when it goes out. Anything
+// already aired is dropped — a cached copy (the 15-minute cache, the offline
+// copy) still carries episodes that went out since it was fetched.
 function airingItemsFrom(mediaList, entryFor) {
   const days = scheduleWindow();
-  const from = days[0].from;
+  const from = Math.max(days[0].from, Math.floor(Date.now() / 1000));
   const to = days[6].to;
   const seen = new Set();
   const out = [];
@@ -1266,7 +1495,9 @@ function airingItemsFrom(mediaList, entryFor) {
 // The 100 most popular currently-releasing anime, as two aliased pages in one
 // round trip. No season filter: long-runners like One Piece carry the
 // seasonYear they started in, so filtering by season would drop exactly the
-// shows people most expect on a schedule.
+// shows people most expect on a schedule. Signed in, your own Watching list
+// is merged in: a less popular show you follow is "airing" too, and All
+// airing listed fewer of your shows than My List.
 const ALL_AIRING_QUERY = `query {
   ${[1, 2].map(p => `p${p}: Page(page: ${p}, perPage: 50) {
     media(status: RELEASING, type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ${SCHEDULE_MEDIA_FIELDS} }
@@ -1274,20 +1505,42 @@ const ALL_AIRING_QUERY = `query {
 }`;
 
 let scheduleReqId = 0;
+// Which account state the schedule on screen was drawn for; see
+// syncScheduleAuth.
+let scheduleAuth = '';
+function scheduleAuthState() {
+  if (!state.accessToken) return 'guest';
+  if (state.user) return `user:${state.user.id}`;
+  return window.__anilogViewerFailed ? 'offline' : 'waiting';
+}
 
+// opts.fresh: past the cache (Retry). opts.priority: 'low' from the idle
+// preload, carried to every request.
 async function loadSchedule(opts = {}) {
   const myReq = ++scheduleReqId;
-  const fresh = !!opts.fresh;
   const body = document.getElementById('schedule-days');
   const rail = document.getElementById('day-rail');
   if (!body || !rail) return;
-  const scope = state.scheduleScope || 'mine';
+  const scope = scheduleScope();
+  scheduleAuth = scheduleAuthState();
+  const reqOpts = (extra) => ({ fresh: !!opts.fresh, ...(opts.priority ? { priority: opts.priority } : {}), ...extra });
 
-  // Signed out there is no list to schedule, so the scope switch would offer
-  // a choice between "nothing" and "everything". Fall through to All airing.
   if (scope === 'mine' && !state.user) {
     rail.innerHTML = '';
-    body.innerHTML = `<div class="no-results">Sign in to see what's airing from your list.</div>`;
+    // A token whose account didn't load is a connection problem, not a
+    // signed-out user: telling them to sign in sent them to redo OAuth,
+    // which can't fix an unreachable API.
+    if (scheduleAuth === 'offline') {
+      body.innerHTML = `<div class="state-panel" role="status">
+        <p class="state-panel-text">Couldn't reach AniList to load your list.</p>
+        <button class="retry-btn" type="button">Retry</button>
+      </div>`;
+      body.querySelector('.retry-btn').addEventListener('click', () => fetchViewer({ fresh: true }));
+      return;
+    }
+    // Still finding out who you are: placeholders, and syncScheduleAuth
+    // draws the schedule when the account arrives.
+    skeletonFillRows(body, 5);
     return;
   }
 
@@ -1297,39 +1550,51 @@ async function loadSchedule(opts = {}) {
     paintApiWait();
   }
 
-  const paint = (result) => {
-    if (scheduleReqId !== myReq) return;
-    if (result === null) return paintSchedule(null);
-    if (scope === 'mine') {
+  if (scope === 'mine') {
+    const paint = (result) => {
+      if (scheduleReqId !== myReq) return;
+      if (!result?.MediaListCollection) return paintSchedule(null);
       // Index once. Walking the list per media turned this into an O(n²) pass
       // over a few hundred entries for no reason.
       const byId = new Map(watchingEntries(result).map(e => [e.media.id, e]));
-      return paintSchedule(airingItemsFrom(
-        [...byId.values()].map(e => e.media),
-        (m) => byId.get(m.id) || null,
-      ));
-    }
-    paintSchedule(airingItemsFrom(
-      [...(result.p1?.media || []), ...(result.p2?.media || [])],
-      (m) => (m.mediaListEntry?.id ? { ...m.mediaListEntry, media: m } : null),
-    ));
-  };
-
-  if (scope === 'mine') {
-    const data = await anilist(WATCHING_QUERY, { userId: state.user.id }, {
-      fresh,
-      onFresh: (fresh) => paint(fresh?.MediaListCollection ? fresh : null),
-    });
-    if (scheduleReqId !== myReq) return;
-    paint(data?.MediaListCollection ? data : null);
+      paintSchedule(airingItemsFrom([...byId.values()].map(e => e.media), (m) => byId.get(m.id) || null));
+    };
+    const data = await anilist(WATCHING_QUERY, { userId: state.user.id }, reqOpts({ onFresh: paint }));
+    paint(data);
     return;
   }
-  const data = await anilist(ALL_AIRING_QUERY, {}, {
-    fresh,
-    onFresh: (fresh) => paint(fresh?.p1 ? fresh : null),
-  });
-  if (scheduleReqId !== myReq) return;
-  paint(data?.p1 ? data : null);
+
+  let all = null;
+  let mine = null;
+  const paint = () => {
+    if (scheduleReqId !== myReq) return;
+    if (!all?.p1) return paintSchedule(null);
+    const mineById = new Map(watchingEntries(mine).map(e => [e.media.id, e]));
+    paintSchedule(airingItemsFrom(
+      [...(all.p1?.media || []), ...(all.p2?.media || []), ...[...mineById.values()].map(e => e.media)],
+      (m) => mineById.get(m.id) || (m.mediaListEntry?.id ? { ...m.mediaListEntry, media: m } : null),
+    ));
+  };
+  const [a, w] = await Promise.all([
+    anilist(ALL_AIRING_QUERY, {}, reqOpts({ onFresh: (d) => { if (d?.p1) { all = d; paint(); } } })),
+    state.user
+      ? anilist(WATCHING_QUERY, { userId: state.user.id }, reqOpts({ onFresh: (d) => { if (d) { mine = d; paint(); } } }))
+      : null,
+  ]);
+  all = a;
+  mine = w;
+  paint();
+}
+
+// The account arriving (or leaving) while the schedule is up. On a first
+// launch after sign-in there's a token but no account yet; the schedule drew
+// its placeholders and nothing ever redrew it. Called from updateAuthUI.
+function syncScheduleAuth() {
+  if (state.activeTab !== 'seasonal' || state.seasonalView !== 'schedule') return;
+  if (scheduleAuthState() === scheduleAuth) return;
+  updateSeasonalHeader();
+  applySeasonalView();
+  loadSchedule();
 }
 
 let scheduleItems = [];
@@ -1343,9 +1608,9 @@ function paintSchedule(items) {
   // A failed request is not an empty week.
   if (items === null) {
     rail.innerHTML = '';
-    body.innerHTML = `<div class="no-results">
-      Couldn't load the schedule.
-      <button class="retry-btn" type="button" style="margin-top: 10px;">Retry</button>
+    body.innerHTML = `<div class="state-panel" role="status">
+      <p class="state-panel-text">Couldn't load the schedule.</p>
+      <button class="retry-btn" type="button">Retry</button>
     </div>`;
     body.querySelector('.retry-btn')?.addEventListener('click', () => loadSchedule({ fresh: true }));
     return;
@@ -1361,23 +1626,24 @@ function paintSchedule(items) {
   const busy = days.map((d, i) => i).filter(i => byDay[i].length);
 
   rail.innerHTML = busy.map((i, n) => `
-    <button class="chip day-chip${n === 0 ? ' active' : ''}" data-day="${i}">
-      ${escapeHtml(days[i].chip)}<span class="chip-n">${byDay[i].length}</span>
+    <button type="button" class="chip day-chip${n === 0 ? ' active' : ''}" data-day="${i}"${n === 0 ? ' aria-current="true"' : ''}
+      aria-label="${escapeHtml(days[i].title)}, ${byDay[i].length} ${byDay[i].length === 1 ? 'episode' : 'episodes'}">
+      ${escapeHtml(days[i].chip)}<span class="chip-n" aria-hidden="true">${byDay[i].length}</span>
     </button>`).join('');
 
   if (!items.length) {
-    body.innerHTML = `<div class="no-results">${
-      (state.scheduleScope || 'mine') === 'mine'
+    body.innerHTML = `<div class="state-panel" role="status"><p class="state-panel-text">${
+      scheduleScope() === 'mine'
         ? 'Nothing from your list airs in the next 7 days.'
         : 'Nothing airing in the next 7 days.'
-    }</div>`;
+    }</p></div>`;
     return;
   }
 
   body.innerHTML = busy.map((i) => `
     <div class="sched-day" id="sched-day-${i}" data-day="${i}">
       <div class="section-header">
-        <div class="section-title">${escapeHtml(days[i].title)}</div>
+        <h2 class="section-title">${escapeHtml(days[i].title)}</h2>
         <span class="section-count">${byDay[i].length} ${byDay[i].length === 1 ? 'episode' : 'episodes'}</span>
       </div>
       <div class="list-rows">${byDay[i].map(renderScheduleRow).join('')}</div>
@@ -1417,6 +1683,31 @@ function wireScheduleRows(body) {
   });
 }
 
+// One chip is the day you're looking at: highlighted, aria-current, and
+// scrolled into the rail. At 360px the rail is wider than the screen, and the
+// highlight used to move off its edge while the rail stayed put.
+//
+// The rail is scrolled by hand rather than with scrollIntoView, which scrolls
+// every scrollable ancestor — the document too — and drags the whole .app
+// frame out from under the layout.
+function setActiveDay(day) {
+  const rail = document.getElementById('day-rail');
+  if (!rail) return;
+  let chip = null;
+  rail.querySelectorAll('.day-chip').forEach((c) => {
+    const on = c.dataset.day === day;
+    c.classList.toggle('active', on);
+    if (on) { c.setAttribute('aria-current', 'true'); chip = c; } else c.removeAttribute('aria-current');
+  });
+  if (chip && rail.scrollWidth > rail.clientWidth) {
+    rail.scrollTo({ left: chip.offsetLeft - (rail.clientWidth - chip.offsetWidth) / 2, behavior: scrollBehavior() });
+  }
+}
+
+// While a tapped chip's smooth scroll is under way, the days it passes are
+// not "the one you're looking at"; the tapped one is already lit.
+let dayJumping = false;
+
 // The rail tracks what you're looking at. An IntersectionObserver on the seven
 // day headings rather than a scroll listener: the listener would have to
 // measure all seven on every frame of a scroll, which is exactly the kind of
@@ -1428,30 +1719,41 @@ function observeScheduleDays(body) {
   // The active day is the LAST section whose heading has passed under the
   // rail, not the first one intersecting a band — the first one crossing a
   // band can be a day further down while you're plainly looking at the top.
-  // With none passed yet, it's the first day shown.
+  // With none passed yet, it's the first day shown. Scrolled to the very
+  // bottom, it's the last day: a short last day never reaches the rail, and
+  // could never be chosen.
   //
   // Reading seven rects inside the observer is fine: it only runs when a
-  // section enters or leaves, not on every scroll frame, which is the whole
-  // reason this isn't a scroll listener.
+  // section enters, leaves or is fully shown, not on every scroll frame.
   const markActive = () => {
+    if (dayJumping) return;
     const rail = document.getElementById('day-rail');
+    const sections = body.querySelectorAll('.sched-day');
     const line = content.getBoundingClientRect().top + (rail?.offsetHeight || 0) + 4;
-    let active = body.querySelector('.sched-day')?.dataset.day;
-    body.querySelectorAll('.sched-day').forEach((el) => {
+    let active = sections[0]?.dataset.day;
+    sections.forEach((el) => {
       if (el.getBoundingClientRect().top <= line) active = el.dataset.day;
     });
-    document.querySelectorAll('.day-chip').forEach((c) => {
-      c.classList.toggle('active', c.dataset.day === active);
-    });
+    if (content.scrollTop > 0 && content.scrollTop + content.clientHeight >= content.scrollHeight - 2) {
+      active = sections[sections.length - 1]?.dataset.day;
+    }
+    if (active !== undefined) setActiveDay(active);
   };
-  dayObserver = new IntersectionObserver(markActive, { root: content, threshold: 0 });
+  dayObserver = new IntersectionObserver(markActive, { root: content, threshold: [0, 1] });
   body.querySelectorAll('.sched-day').forEach(el => dayObserver.observe(el));
+  dayObserver.markActive = markActive;
 }
+// Reaching the bottom crosses no section edge when the last days are already
+// in full view, so the observer stays quiet; the end of a scroll settles it.
+// One event per gesture, not per frame.
+document.getElementById('content')?.addEventListener('scrollend', () => {
+  if (state.activeTab === 'seasonal' && state.seasonalView === 'schedule') dayObserver?.markActive?.();
+}, { passive: true });
 
 // Jump to a day. Sets scrollTop by hand rather than calling scrollIntoView,
-// for the same reason the season picker does: scrollIntoView scrolls every
-// scrollable ancestor, the document included, and drags the whole .app frame
-// out from under the layout.
+// for the reason setActiveDay gives. The tapped chip lights up at once: the
+// observer only fires as sections cross the edge mid-animation, never when it
+// ends, so the highlight used to trail one day behind the tap.
 document.getElementById('day-rail')?.addEventListener('click', (e) => {
   const chip = e.target.closest('.day-chip');
   if (!chip) return;
@@ -1459,10 +1761,29 @@ document.getElementById('day-rail')?.addEventListener('click', (e) => {
   const content = document.getElementById('content');
   const rail = document.getElementById('day-rail');
   if (!target || !content) return;
+  setActiveDay(chip.dataset.day);
   const offset = target.getBoundingClientRect().top
     - content.getBoundingClientRect().top
     - (rail?.offsetHeight || 0);
-  content.scrollTo({ top: content.scrollTop + offset, behavior: 'smooth' });
+  const top = Math.max(0, Math.min(content.scrollTop + offset, content.scrollHeight - content.clientHeight));
+  if (Math.abs(top - content.scrollTop) < 1) return;
+  dayJumping = true;
+  let done = false;
+  const settle = () => {
+    if (done) return;
+    done = true;
+    dayJumping = false;
+    content.removeEventListener('scrollend', settle);
+    // Where it landed decides, except that the tapped day stays lit when it
+    // is too short to reach the rail (the last one, at the bottom).
+    const at = chip.dataset.day;
+    dayObserver?.markActive?.();
+    if (target.getBoundingClientRect().top <= content.getBoundingClientRect().top + (rail?.offsetHeight || 0) + 4
+      || content.scrollTop + content.clientHeight >= content.scrollHeight - 2) setActiveDay(at);
+  };
+  content.addEventListener('scrollend', settle);
+  setTimeout(settle, 1200);   // no scrollend in some engines
+  content.scrollTo({ top, behavior: scrollBehavior() });
 });
 
 // ============ SEASON / YEAR JUMP PICKER ============
@@ -1476,38 +1797,34 @@ document.getElementById('day-rail')?.addEventListener('click', (e) => {
 // single tap. The heading tracks the pending pair so it's always clear what
 // tapping a year will actually load.
 
-// AniList has scattered entries earlier than this, but seasonYear only
-// became meaningful once seasonal broadcasting was tracked properly; a list
-// stretching to 1917 would be mostly empty results to scroll past.
-const SEASON_PICKER_MIN_YEAR = 1960;
-
 let seasonPickSeason = null;
 
+// The same range the arrows keep to (seasonBounds).
 function seasonPickerYears() {
-  // Next year included: autumn is when the following winter gets announced.
-  const newest = Math.max(state.seasonYear + 1, seasonalView.year);
   const years = [];
-  for (let y = newest; y >= SEASON_PICKER_MIN_YEAR; y--) years.push(y);
+  for (let y = state.seasonYear + 1; y >= SEASON_PICKER_MIN_YEAR; y--) years.push(y);
   return years;
 }
 
 function renderSeasonPicker() {
   document.getElementById('season-modal-title').textContent =
-    `${capitalize(seasonPickSeason)} ${seasonalView.year}`;
+    `${capitalize(seasonPickSeason)} ${shownSeason.year}`;
+  syncSeasonChips();
+  document.getElementById('season-years').innerHTML = seasonPickerYears().map((y) => {
+    const on = y === shownSeason.year;
+    return `<button type="button" class="season-year${on ? ' active' : ''}" aria-pressed="${on}" data-year="${y}">${y}</button>`;
+  }).join('');
+}
 
-  document.getElementById('season-chips').innerHTML = SEASONS_ORDER.map((s) => `
-    <button class="season-chip${s === seasonPickSeason ? ' active' : ''}" data-season="${s}">
-      ${capitalize(s)}
-    </button>
-  `).join('');
-
-  document.getElementById('season-years').innerHTML = seasonPickerYears().map((y) => `
-    <button class="season-year${y === seasonalView.year ? ' active' : ''}" data-year="${y}">${y}</button>
-  `).join('');
+function syncSeasonChips() {
+  document.getElementById('season-chips').innerHTML = SEASONS_ORDER.map((s) => {
+    const on = s === seasonPickSeason;
+    return `<button type="button" class="season-chip${on ? ' active' : ''}" aria-pressed="${on}" data-season="${s}">${capitalize(s)}</button>`;
+  }).join('');
 }
 
 function openSeasonModal() {
-  seasonPickSeason = seasonalView.season;
+  seasonPickSeason = shownSeason.season;
   renderSeasonPicker();
   document.getElementById('season-modal').classList.add('visible');
   centreActiveYear();
@@ -1539,12 +1856,16 @@ window.closeSeasonModal = closeSeasonModal;
 
 document.getElementById('seasonal-picker-btn')?.addEventListener('click', openSeasonModal);
 
-// Delegated: both lists are re-rendered on every chip tap.
+// A season chip changes the heading and the chips; the year list (and where
+// it's scrolled to) stays as it is.
 document.getElementById('season-chips')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.season-chip');
   if (!btn) return;
   seasonPickSeason = btn.dataset.season;
-  renderSeasonPicker();
+  document.getElementById('season-modal-title').textContent =
+    `${capitalize(seasonPickSeason)} ${shownSeason.year}`;
+  syncSeasonChips();
+  document.querySelector(`#season-chips [data-season="${seasonPickSeason}"]`)?.focus();
 });
 
 document.getElementById('season-years')?.addEventListener('click', (e) => {
@@ -1552,43 +1873,45 @@ document.getElementById('season-years')?.addEventListener('click', (e) => {
   if (!btn) return;
   const year = parseInt(btn.dataset.year, 10);
   if (!year) return;
-  seasonalView.season = seasonPickSeason;
-  seasonalView.year = year;
+  shownSeason.season = seasonPickSeason;
+  shownSeason.year = year;
   closeSeasonModal();
   loadSeasonal();
 });
 
 // ============ SORT PICKER MODAL (shared) ============
-
-
 let _sortOnSelect = null;
 function openSortModal(currentValue, onSelect, title, options) {
   _sortOnSelect = onSelect;
   document.getElementById('sort-modal-title').textContent = title || 'Sort By';
   const list = document.getElementById('sort-list');
-  const check = '<svg class="sort-option-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+  const check = '<svg class="sort-option-check" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
   const opts = options || MEDIA_SORT_OPTIONS;
   // An option may carry a count — My List's lists do — shown before the tick.
   // null means "not known yet", which shows nothing rather than a zero.
+  // Buttons, so the sheet works from a keyboard; aria-pressed says which one
+  // is current, which the tick only showed.
   list.innerHTML = opts.map(o => `
-    <div class="sort-option" data-value="${o.value}">
-      <div class="sort-option-name">${escapeHtml(o.label)}</div>
+    <button type="button" class="sort-option" data-value="${escapeHtml(String(o.value))}" aria-pressed="${o.value === currentValue}">
+      <span class="sort-option-name">${escapeHtml(o.label)}</span>
       ${o.count !== undefined && o.count !== null ? `<span class="sort-option-count">${formatNum(o.count)}</span>` : ''}
       ${o.value === currentValue ? check : ''}
-    </div>
+    </button>
   `).join('');
-  list.querySelectorAll('.sort-option').forEach(el => {
-    el.addEventListener('click', () => {
-      const v = el.dataset.value;
-      closeSortModal();
-      if (_sortOnSelect) _sortOnSelect(v);
-    });
-  });
   document.getElementById('sort-modal').classList.add('visible');
 }
 function closeSortModal() {
   document.getElementById('sort-modal').classList.remove('visible');
 }
+// Delegated: the list is rebuilt on every opening.
+document.getElementById('sort-list')?.addEventListener('click', (e) => {
+  const el = e.target.closest('.sort-option');
+  if (!el) return;
+  const v = el.dataset.value;
+  const fn = _sortOnSelect;
+  closeSortModal();
+  if (fn) fn(v);
+});
 
 // Wire seasonal sort button (after openSortModal & labelForSort exist)
 // An icon button, as on List; its label keeps the current sort for a screen reader.
@@ -1597,6 +1920,9 @@ const syncSeasonalSortLabel = () => document.getElementById('seasonal-sort-btn')
 syncSeasonalSortLabel();
 document.getElementById('seasonal-sort-btn').addEventListener('click', () => {
   openSortModal(state.seasonalSort, (newSort) => {
+    // The ticked one again: nothing to change, and reloading would drop the
+    // pages past the first and the place on the page.
+    if (newSort === state.seasonalSort) return;
     state.seasonalSort = newSort;
     syncSeasonalSortLabel();
     savePrefs();
@@ -1758,6 +2084,7 @@ function updateAuthUI() {
   if (homeEmpty) homeEmpty.hidden = signedIn || hasToken;
   if (homeOffline) homeOffline.hidden = !knownOffline;
   if (myGrid) myGrid.hidden = !signedIn;
+  syncScheduleAuth();
   // The bar's sort and view controls and the status rail act on a list a
   // guest doesn't have.
   const listActions = document.getElementById('list-actions');
@@ -2978,11 +3305,13 @@ async function submitReply(form) {
 
 // ============ CATEGORY OVERLAY ("See all") ============
 
+// opts.noSort: the entry IS the sort (Trending, Top, Popular), so no sort UI.
+// opts.limit: stop after this many — "Top 100" ran on to 260 and beyond.
 async function openCategory(sort, type, title, opts = {}) {
   openPage('category-overlay', `${sort}:${type}:${title}`);
   categoryState.sort = sort;
   categoryState.type = type;
-  categoryState.isSeasonal = !!opts.season;
+  categoryState.limit = opts.limit || 0;
   document.getElementById('category-title').textContent = title;
   document.getElementById('category-sort-label').textContent = labelForSort(sort);
   // Hide the sort dropdown for categories that ARE the sort (Trending / Top / Popular)
@@ -3000,31 +3329,41 @@ async function loadCategory() {
   if (!categoryScroller) {
     const grid = document.getElementById('category-grid');
     const scrollEl = document.querySelector('#category-overlay .overlay-body');
+    const PER_PAGE = 25;
     categoryScroller = setupInfiniteScroll(grid, scrollEl, async (page, ctx) => {
-      const seasonClause = categoryState.isSeasonal ? `season: ${state.season}, seasonYear: ${state.seasonYear},` : '';
-      const q = `query ($page: Int) {
-        Page(page: $page, perPage: 25) {
+      // Sort and type go in as variables, like every other browse query.
+      const q = `query ($page: Int, $sort: [MediaSort], $type: MediaType) {
+        Page(page: $page, perPage: ${PER_PAGE}) {
           pageInfo { hasNextPage }
-          media(${seasonClause} sort: ${categoryState.sort}, type: ${categoryState.type}, isAdult: false) { ${MEDIA_FRAGMENT} }
+          media(sort: $sort, type: $type, isAdult: false) { ${MEDIA_FRAGMENT} }
         }
       }`;
-      const data = await anilist(q, { page }, ctx);
+      const data = await anilist(q, { page, sort: [categoryState.sort], type: categoryState.type }, ctx);
       // null means the request failed; returning an empty page here would
       // render as "no results" instead of an error the user can retry.
       if (!data) return null;
+      const limit = categoryState.limit;
+      const room = limit ? Math.max(0, limit - (page - 1) * PER_PAGE) : Infinity;
       return {
-        items: data?.Page?.media || [],
-        hasMore: data?.Page?.pageInfo?.hasNextPage || false,
+        items: (data?.Page?.media || []).slice(0, room),
+        hasMore: !!data?.Page?.pageInfo?.hasNextPage && room > PER_PAGE,
       };
-    }, null, null, (el) => skeletonFill(el, 12));
+    }, null, null, (el) => skeletonFill(el, 12), 'Nothing here yet.');
   }
   await categoryScroller.reload();
 }
 
+// A browse overlay's grid scroller, on the body it has now (a page set aside
+// took the old one with it).
+const overlayBody = (id) => document.querySelector(`#${id} .overlay-body`);
+
 onPageClick('category-overlay', '#category-sort-btn', () => {
   openSortModal(categoryState.sort, (newSort) => {
+    if (newSort === categoryState.sort) return;
     categoryState.sort = newSort;
     document.getElementById('category-sort-label').textContent = labelForSort(newSort);
+    // A new order starts at its top; at 4000px down it opened mid-list.
+    overlayBody('category-overlay').scrollTop = 0;
     loadCategory();
   });
 });
@@ -3223,6 +3562,8 @@ const LAYER_CLOSERS = {
   'list-edit-modal': () => closeListEditSheet(),
   'rate-modal':      () => closeRateModal(),
   'signin-modal':    () => closeSignInModal(),
+  'filter-modal':    () => closeFilterModal(),
+  'season-modal':    () => closeSeasonModal(),
 };
 const LAYER_SELECTOR = '.modal-backdrop, .overlay, .lightbox';
 
@@ -3385,8 +3726,10 @@ async function loadGenre() {
 
 onPageClick('genre-overlay', '#genre-sort-btn', () => {
   openSortModal(genreState.sort, (newSort) => {
+    if (newSort === genreState.sort) return;
     genreState.sort = newSort;
     document.getElementById('genre-sort-label').textContent = labelForSort(newSort);
+    overlayBody('genre-overlay').scrollTop = 0;
     loadGenre();
   });
 });
@@ -3447,28 +3790,9 @@ async function loadStudio() {
       // "Couldn't load" with a Retry instead of "No animation works found".
       const media = data?.Studio?.media;
       if (!media) return null;
-
-      // Dedup against what's actually on screen rather than a shared Set.
-      // A Set mutated inside this fetcher gets poisoned by stale requests:
-      // switching sort resets it, but an in-flight fetch from the PREVIOUS
-      // sort then resolves, marks all its ids as seen, and only afterwards
-      // gets discarded by the reqId guard — so the new sort's first page was
-      // deduped down to nothing and the overlay claimed "No works found".
-      // The DOM can't be poisoned that way; stale results never reach it.
-      const seen = new Set(
-        Array.from(grid.querySelectorAll('.card[data-media-id]'), (el) => el.dataset.mediaId)
-      );
-      // Adding to `seen` as we go also covers duplicates WITHIN one page —
-      // AniList can credit the same studio twice on one title.
-      const items = (media.nodes || []).filter((m) => {
-        if (!m?.id) return false;
-        const key = String(m.id);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-
-      return { items, hasMore: !!media.pageInfo?.hasNextPage };
+      // Repeats — across pages, and within one when AniList credits the same
+      // studio twice on a title — are dropped by the scroller itself.
+      return { items: media.nodes || [], hasMore: !!media.pageInfo?.hasNextPage };
     }, null, null, (el) => skeletonFill(el, 12), 'No animation works found.');
   }
 
@@ -3477,11 +3801,22 @@ async function loadStudio() {
 
 onPageClick('studio-overlay', '#studio-sort-btn', () => {
   openSortModal(studioState.sort, (newSort) => {
+    if (newSort === studioState.sort) return;
     studioState.sort = newSort;
     document.getElementById('studio-sort-label').textContent = studioSortLabel(newSort);
+    overlayBody('studio-overlay').scrollTop = 0;
     loadStudio();
   }, 'Sort Studio Works', STUDIO_SORT_OPTIONS);
 });
+
+// The title language changed: the browse grids that are up redraw in it. A
+// page set aside under another keeps its old titles until it's reopened.
+function refreshBrowseOverlays() {
+  const up = (id) => document.getElementById(id)?.classList.contains('visible');
+  if (up('category-overlay') && categoryScroller) loadCategory();
+  if (up('genre-overlay') && genreScroller) loadGenre();
+  if (up('studio-overlay') && studioScroller) loadStudio();
+}
 
 
 // ============ CHARACTER OVERLAY ============
@@ -4386,13 +4721,11 @@ document.querySelectorAll('#lang-seg .seg-btn').forEach(b => {
     syncSegState('lang-seg', 'lang', b.dataset.lang);
     state.preferEnglish = b.dataset.lang === 'english';
     savePrefs();
-    // Re-render current tab — cached data already includes all title variants
-    if (state.activeTab === 'search') {
-      loadSearchTab();
-      const v = document.getElementById('search-input').value.trim();
-      if (v) doSearch(v);
-    }
+    // Re-render what's showing — cached data already includes all title
+    // variants. Seasonal notices the change itself when next shown.
+    if (state.activeTab === 'search') refreshSearchTitles();
     if (state.activeTab === 'seasonal') loadSeasonal();
+    refreshBrowseOverlays();
   });
 });
 

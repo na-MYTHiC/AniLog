@@ -64,10 +64,14 @@
   scrollbar-width: none;
 }
 .sort-list::-webkit-scrollbar { display: none; }
+/* A <button>: reset to a plain full-width row. */
 .sort-option {
   display: flex; align-items: center;
+  width: 100%;
   gap: 12px;
   padding: 13px 14px;
+  background: none; border: 0;
+  font: inherit; color: inherit; text-align: left;
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
@@ -310,6 +314,17 @@
   contain-intrinsic-size: auto var(--card-est-h);
 }
 .card:active { transform: scale(0.96); }
+/* Cards are focusable (role=button). The ring goes on the cover, inside the
+   card: the card's paint containment would clip one drawn outside it. */
+.card:focus-visible { outline: none; }
+.card:focus-visible .card-image::after {
+  content: '';
+  position: absolute; inset: 0;
+  border: 2px solid var(--accent-text);
+  border-radius: inherit;
+  z-index: 3;
+  pointer-events: none;
+}
 
 .card-image {
   width: var(--card-w);
@@ -1802,15 +1817,18 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
 .state-panel.is-inline .retry-btn { margin: 0; }
 
 /* The infinite-scroll caption under a grid or list: "Loading…", "— end of
-   list —", or a failed page with its Retry. render.js still sets this inline
-   (sentinel.style.cssText); these are the same values, so that line can go. */
+   list —", an empty list's state panel, or a failed page with its Retry. */
+/* Never the scroll anchor: anchored to it, Chrome held it in view as a page
+   was added above it, the observer saw no change, and the list stopped. */
 .scroll-sentinel {
+  overflow-anchor: none;
   grid-column: 1 / -1;
   padding: 18px;
   text-align: center;
   color: var(--text-dim);
   font-size: var(--fs-sm);
 }
+.scroll-sentinel > .state-panel.is-inline { padding: 0; }
 
 /* Recent searches */
 .recent-searches { padding: 10px var(--gutter) 0; }
@@ -1848,19 +1866,38 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
   display: flex; gap: 8px;
   flex-wrap: wrap;
 }
+/* A recent search is a <span> holding two buttons (the query, its remove);
+   a filter chip is one <button> that removes itself. Both draw the same pill.
+   One line, ellipsised: a pasted 100-character query wrapped to three. */
 .recent-chip {
   display: inline-flex; align-items: center;
   gap: 6px;
+  max-width: 100%;
   min-height: var(--tap-sm);
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
   padding: 0 7px 0 13px;
   border-radius: var(--radius-pill);
+  font-family: inherit;
   font-size: var(--fs-sm);
   font-weight: 500;
   cursor: pointer;
   transition: background 0.15s ease;
+}
+.recent-chip-label {
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The query button fills the pill up to the remove button, so the whole
+   pill is still the target. */
+button.recent-chip-label {
+  align-self: stretch;
+  margin-left: -13px; padding: 0 0 0 13px;
+  background: none; border: 0;
+  font: inherit; color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
 }
 @media (hover: hover) {
   .recent-chip:hover { background: var(--surface-2); }
@@ -1874,9 +1911,11 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
   background-clip: content-box;
   border-radius: 50%;
   flex-shrink: 0;
+  border: 0;
   background-color: var(--surface-2);
   display: flex; align-items: center; justify-content: center;
   color: var(--text-dim);
+  cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
 @media (hover: hover) {
@@ -3093,6 +3132,9 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
 .icon-btn > svg,
 .back-btn > svg { width: 20px; height: 20px; flex-shrink: 0; }
 .icon-btn:active { transform: scale(0.94); }
+/* The season arrows at either end of the range the picker offers. */
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+.icon-btn:disabled:active { transform: none; }
 @media (hover: hover) {
   .icon-btn:hover { background: color-mix(in srgb, var(--surface-2) 80%, var(--text)); }
 }
