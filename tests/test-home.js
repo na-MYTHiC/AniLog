@@ -509,12 +509,12 @@ const truth = (S) => {
     const rows = await page.evaluate(() => ({
       style: !!document.querySelector('#list-style-seg'),
       tint: !!document.querySelector('#list-tint-seg'),
-      // Both live in Appearance, after Card Density.
+      // Both live in Appearance, after Density.
       order: [...document.querySelectorAll('#settings-overlay .settings-label')].map(e => e.textContent.trim()),
     }));
-    const iStyle = rows.order.indexOf('List Style');
-    check('List Style and Cover Colours sit together in Settings',
-      rows.style && rows.tint && iStyle >= 0 && rows.order[iStyle + 1] === 'Cover Colours',
+    const iStyle = rows.order.indexOf('List style');
+    check('List style and Cover colours sit together in Settings',
+      rows.style && rows.tint && iStyle >= 0 && rows.order[iStyle + 1] === 'Cover colours',
       rows.order.join(' → '));
     await page.evaluate(() => document.querySelector('#list-style-seg [data-style="editorial"]').click());
     await page.waitForTimeout(800);

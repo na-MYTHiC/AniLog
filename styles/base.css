@@ -3,30 +3,65 @@
      contrast on Android, scrollbars, and default form controls. Without it a
      light theme can get light-on-light nav icons. Overridden per theme below. */
   color-scheme: dark;
-  --accent: #7c5cff;
-  --accent-soft: rgba(124, 92, 255, 0.15);
-  /* Text color paired with accent backgrounds. White works for every colored
-     theme; applyTheme() flips this to near-black for pale accents (Snow). */
+  /* Accent tokens. applyTheme() overwrites all four from the chosen theme,
+     measuring each against the surfaces below; these are Iris on Dark, for
+     the frame before it runs.
+       --accent       fills: buttons, active segments, bars, rings
+       --accent-on    text on an --accent fill
+       --accent-text  the accent used AS text or an icon on a surface
+     Text never uses --accent directly: a fill only has to carry its own
+     label, text has to read against every surface it can land on. */
+  --accent: #7758f5;
+  --accent-soft: rgba(119, 88, 245, 0.15);
   --accent-on: #ffffff;
+  --accent-text: #9b83ff;
+  --bg: #0d0d12;
+  --surface: #16161f;
+  --surface-2: #1f1f2b;
+  --border: rgba(255, 255, 255, 0.06);
+  --text: #f4f4f7;
+  /* Three greys, each with a job. --text-dim and --text-faint are both real
+     text and clear WCAG AA (4.5:1) on --surface-2, the lightest surface they
+     sit on; faint is the quieter of the two. --text-decor is for things that
+     aren't read — separators, chevrons, the sheet grip — and only has to
+     clear the 3:1 asked of graphics. Faint used to be that decorative grey
+     and was carrying airing countdowns and stat labels at 2.1-2.9:1. */
+  --text-dim: #9797a6;
+  --text-faint: #878796;
+  --text-decor: #696978;
+  /* Meaning colours. Text-safe on every surface of the theme (4.5:1); Light
+     redefines them darker. --badge is a fill under white text, so it is one
+     red that works on every theme. */
+  --success: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
+  --badge: #dc2626;
   /* The one status palette in the app. The six list statuses are drawn by the
      friend-avatar rings on a detail page and by the status bar on Profile;
      those were two separate copies of the same six hues, which is one edit
      away from disagreeing. Watching follows the accent so the user's own
-     theme owns the status they look at most; the other five are fixed, since
-     they have to stay distinguishable under all eleven accents. */
+     theme owns the status they look at most; the other five are fixed per
+     theme, since they have to stay distinguishable under all eleven accents.
+     They are graphics (bars, dots, rings), so they're held to 3:1. */
   --st-current: var(--accent);
   --st-completed: #10b981;
   --st-planning: #6b7280;
   --st-paused: #f59e0b;
   --st-dropped: #ef4444;
   --st-repeating: #a78bfa;
-  --bg: #0d0d12;
-  --surface: #16161f;
-  --surface-2: #1f1f2b;
-  --border: rgba(255, 255, 255, 0.06);
-  --text: #f4f4f7;
-  --text-dim: #8a8a99;
-  --text-faint: #5a5a68;
+  /* Type scale. Seventeen loose sizes between 9px and 22px became these ten;
+     the density tokens below (--row-*, --card-*, --mini-*) still scale their
+     own text, and those are the only other sizes in the app. */
+  --fs-micro: 10px;   /* uppercase labels, nav labels, tags */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;      /* chips, buttons in rows, secondary copy */
+  --fs-body: 14px;
+  --fs-lg: 15px;
+  --fs-xl: 16px;      /* text fields: Safari zooms the page in on focus below 16px */
+  --fs-title: 17px;   /* overlay titles, the big numbers */
+  --fs-2xl: 18px;     /* sheet titles, the show title */
+  --fs-3xl: 20px;     /* tab titles */
   /* Corner scale. These were fifteen loose values between 4px and 20px, which
      is most of what made components from different weeks look like they came
      from different apps. The rule the app follows now: a chip in a wrapping or
@@ -137,12 +172,12 @@
   --card-est-h: 310px;
 }
 
-[data-density="compact"] {
+:root[data-density="compact"] {
   --card-w: 90px;
   --card-h: 132px;
   --card-gap: 7px;
   --card-title-size: 11px;
-  --card-meta-size: 9px;
+  --card-meta-size: 10px;
   --card-title-mt: 5px;
   --card-radius: 8px;
   --section-title-size: 15px;
@@ -190,7 +225,7 @@
   --card-est-h: 218px;
 }
 
-[data-density="spacious"] {
+:root[data-density="spacious"] {
   --card-w: 180px;
   --card-h: 264px;
   --card-gap: 18px;
@@ -243,28 +278,45 @@
   --card-est-h: 590px;
 }
 
-[data-theme="light"] {
+/* Themes and densities are scoped to :root. Unscoped, [data-theme="light"]
+   also matched the Settings button that carries data-theme="light", so that
+   one button repainted itself in Light's palette inside a Dark screen — each
+   segment of the theme and density controls came out a different grey. */
+:root[data-theme="light"] {
   color-scheme: light;
   --bg: #f7f7fa;
   --surface: #ffffff;
   --surface-2: #f0f0f5;
   --border: rgba(0, 0, 0, 0.06);
   --text: #14141c;
-  --text-dim: #65657a;
-  --text-faint: #a0a0b0;
+  --text-dim: #5e5e6d;
+  --text-faint: #6b6b7a;
+  --text-decor: #898998;
+  --success: #047857;
+  --warn: #92400e;
+  --danger: #b91c1c;
+  --st-completed: #059669;
+  --st-planning: #6b7280;
+  --st-paused: #b45309;
+  --st-dropped: #dc2626;
+  --st-repeating: #7c3aed;
+  --accent: #5a40d7;
+  --accent-soft: rgba(90, 64, 215, 0.15);
+  --accent-text: #5a40d7;
   --body-bg: radial-gradient(ellipse at center, #e0e0e8 0%, #b8b8c0 70%);
 }
 
 /* AMOLED — true black background, near-black surfaces. Saves power on OLED screens. */
-[data-theme="amoled"] {
+:root[data-theme="amoled"] {
   color-scheme: dark;
   --bg: #000000;
   --surface: #0a0a0d;
   --surface-2: #15151c;
   --border: rgba(255, 255, 255, 0.07);
   --text: #f4f4f7;
-  --text-dim: #888894;
-  --text-faint: #4a4a52;
+  --text-dim: #8e8e9d;
+  --text-faint: #7f7f8e;
+  --text-decor: #626271;
   --body-bg: #000000;
 }
 
@@ -302,6 +354,12 @@ button,
   -webkit-touch-callout: none;
 }
 
+/* Form controls take the page's typeface. Browsers give them their own
+   (system-ui or Arial), so every button that didn't say otherwise — Save,
+   Remove from list, Cancel — was set in a different face from the text
+   around it. Size stays with each component. */
+button, input, textarea, select { font-family: inherit; }
+
 /* The `hidden` attribute only sets display:none through the UA stylesheet, so
    any author rule with its own display wins — and most of what this app hides
    has one (.seg and .sort-trigger are inline-flex, .season-nav-btn is flex,
@@ -309,6 +367,42 @@ button,
    left it on screen, and the hidden season grid went on reserving its padding.
    One rule, rather than a parallel .is-hidden class to remember to use. */
 [hidden] { display: none !important; }
+
+/* Keyboard focus, for every control. :focus-visible only, so a tap never
+   leaves a ring behind. The ring is --accent-text, which is already held to
+   4.5:1 on every surface. Things that sit inside a clipping container — list
+   rows, settings rows, sheet options — draw it inset, or the container would
+   cut it off. Text fields keep their own accent border instead (app.css). */
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.list-row:focus-visible,
+.settings-row:focus-visible,
+.sort-option:focus-visible,
+.theme-option:focus-visible,
+.notif-item:focus-visible,
+.follow-row:focus-visible,
+.va-row:focus-visible,
+.va-role-row:focus-visible,
+.stat-bar-row:focus-visible,
+.stat-more:focus-visible,
+.activity-card :focus-visible {
+  outline-offset: -2px;
+}
+
+/* Text for screen readers only — a label's missing half, where the visible
+   text alone would be ambiguous (the season title says "Fall 2026", the
+   reader also hears "choose season"). */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 html, body {
   margin: 0; padding: 0;
@@ -436,20 +530,20 @@ html, body {
     height: min(1000px, 100dvh);
     max-height: 1000px;
   }
-  :root {
+  /* :root[data-density] as well as :root, so this outranks the density
+     blocks above (they're :root[data-density="…"]) at every density.
+     The list grid keeps its one-column lead over the browse grids. */
+  :root, :root[data-density] {
     --grid-cols: 3;
+    --list-grid-cols: 4;
     /* Was --grid-pad-x, which only widened grid gutters. That token is gone
        (it was a pure alias of --gutter), so widen the gutter itself — the
        extra room on a 720px frame should apply to rows and headers too, not
        just grids. */
     --gutter: 24px;
   }
-  [data-density="compact"] { --grid-cols: 4; }
-  [data-density="spacious"] { --grid-cols: 3; }
-  /* The list grid keeps its one-column lead over the browse grids. */
-  :root { --list-grid-cols: 4; }
-  [data-density="compact"] { --list-grid-cols: 5; }
-  [data-density="spacious"] { --list-grid-cols: 4; }
+  :root[data-density="compact"] { --grid-cols: 4; --list-grid-cols: 5; }
+  :root[data-density="spacious"] { --grid-cols: 3; --list-grid-cols: 4; }
 }
 
 /* Respect the OS "Reduce Motion" toggle (iOS Settings → Accessibility →
@@ -459,10 +553,15 @@ html, body {
    swipe-row transform since that's direct manipulation the user drives
    with their finger, not decoration. */
 @media (prefers-reduced-motion: reduce) {
+  /* !important is the point here: this has to beat every component's own
+     transition, whatever its specificity. */
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* A one-shot 0.01ms shimmer still ends on a flash; a placeholder can just
+     be a flat block. */
+  .skeleton::after { animation: none !important; }
 }

@@ -2,21 +2,26 @@
 // Everything here is read-only configuration; no app state lives in this file.
 
 // ============ THEMES ============
-// Themes list — `color` is the accent used in dark / AMOLED modes. A few
-// bright themes (Snow) need a darker swap for light mode so the accent
-// doesn't disappear on a white surface — those specify `lightColor`.
+// Accent themes. `color` is the accent on Dark and AMOLED, and the swatch in
+// the picker. `lightColor` is its Light-theme twin: a deeper shade of the
+// same hue, because the bright originals read at 2-3:1 on a white surface —
+// as text and as a button behind white text. Each one is picked to clear
+// WCAG AA (4.5:1) on every Light surface; applyTheme() measures and nudges
+// anything that doesn't, so a new theme can't ship illegible.
+// Snow is an icy blue rather than white: as near-white it was the same colour
+// as body text on Dark, and its Light twin was the Planning status grey.
 const THEMES = [
-  { id: 'iris',     name: 'Iris',     color: '#7c5cff' },
-  { id: 'sakura',   name: 'Sakura',   color: '#ff6b9d' },
-  { id: 'midnight', name: 'Midnight', color: '#4f46e5' },
-  { id: 'forest',   name: 'Forest',   color: '#10b981' },
-  { id: 'sunset',   name: 'Sunset',   color: '#f97316' },
-  { id: 'ember',    name: 'Ember',    color: '#ef4444' },
-  { id: 'solstice', name: 'Solstice', color: '#f59e0b' },
-  { id: 'lavender', name: 'Lavender', color: '#a78bfa' },
-  { id: 'ocean',    name: 'Ocean',    color: '#06b6d4' },
-  { id: 'crimson',  name: 'Crimson',  color: '#e11d48' },
-  { id: 'snow',     name: 'Snow',     color: '#eef2ff', lightColor: '#6b7280' },
+  { id: 'iris',     name: 'Iris',     color: '#7c5cff', lightColor: '#5a40d7' },
+  { id: 'sakura',   name: 'Sakura',   color: '#ff6b9d', lightColor: '#ad1457' },
+  { id: 'midnight', name: 'Midnight', color: '#4f46e5', lightColor: '#4338ca' },
+  { id: 'forest',   name: 'Forest',   color: '#10b981', lightColor: '#046c4e' },
+  { id: 'sunset',   name: 'Sunset',   color: '#f97316', lightColor: '#a8380b' },
+  { id: 'ember',    name: 'Ember',    color: '#ef4444', lightColor: '#b31b1b' },
+  { id: 'solstice', name: 'Solstice', color: '#f59e0b', lightColor: '#8f4806' },
+  { id: 'lavender', name: 'Lavender', color: '#a78bfa', lightColor: '#6a47b3' },
+  { id: 'ocean',    name: 'Ocean',    color: '#06b6d4', lightColor: '#0b6580' },
+  { id: 'crimson',  name: 'Crimson',  color: '#e11d48', lightColor: '#b0103a' },
+  { id: 'snow',     name: 'Snow',     color: '#a8c7fa', lightColor: '#3b5577' },
 ];
 
 

@@ -73,38 +73,38 @@
                 aria-haspopup="dialog">
           <span class="list-title-label" id="list-status-label">Watching</span>
           <span class="list-title-count" id="list-status-count"></span>
-          <svg class="list-title-caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          <svg class="list-title-caret" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="list-bar-actions" id="list-actions" hidden>
           <button class="icon-btn" id="list-sort-btn" type="button" aria-label="Sort">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
           </button>
         </div>
-        <button class="notif-bell" id="notif-bell" aria-label="Notifications" onclick="onNotifBellTap()">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span class="notif-count-badge" id="notif-count-badge" hidden>0</span>
+        <button class="icon-btn notif-bell" id="notif-bell" type="button" aria-label="Notifications" onclick="onNotifBellTap()">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="notif-count-badge" id="notif-count-badge" aria-hidden="true" hidden>0</span>
         </button>
       </div>
 
 
       <div class="empty empty-tall" id="home-empty">
         <div class="empty-icon">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         </div>
         <div class="empty-title">Sign in to see your list</div>
         <div class="empty-text">Connect your AniList account to track episodes, scores, and progress — synced across devices.</div>
-        <button class="btn-primary" onclick="signIn()">Sign in with AniList</button>
+        <button class="btn-primary" type="button" onclick="signIn()">Sign in with AniList</button>
       </div>
       <!-- Shown instead of the sign-in CTA when a token exists but AniList
            couldn't be reached. Telling a signed-in user to sign in sends them
            through a pointless OAuth round, and hides the real cause. -->
       <div class="empty empty-tall" id="home-offline" hidden>
         <div class="empty-icon">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l22 22"/><path d="M16.7 13.7a5 5 0 0 0-7.4 0"/><path d="M5 10.5a10 10 0 0 1 3-2"/><path d="M19.6 10.5a10 10 0 0 0-4.3-2.6"/><path d="M12 20h.01"/></svg>
+          <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l22 22"/><path d="M16.7 13.7a5 5 0 0 0-7.4 0"/><path d="M5 10.5a10 10 0 0 1 3-2"/><path d="M19.6 10.5a10 10 0 0 0-4.3-2.6"/><path d="M12 20h.01"/></svg>
         </div>
         <div class="empty-title">Couldn't reach AniList</div>
         <div class="empty-text">You're still signed in — AniList didn't answer. This usually clears on its own.</div>
-        <button class="btn-primary" id="home-retry-btn">Try again</button>
+        <button class="btn-primary" type="button" id="home-retry-btn">Try again</button>
       </div>
       <div class="list-rows" id="my-list-grid" hidden></div>
     </section>
@@ -118,14 +118,15 @@
            of its own under the field. -->
       <div class="search-wrap">
         <div class="search-field">
-          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-          <input type="text" class="search-input" id="search-input" placeholder="Search anime…">
-          <button class="search-clear" id="search-clear" aria-label="Clear">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input type="search" class="search-input" id="search-input" placeholder="Search anime…" aria-label="Search anime"
+                 enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button class="search-clear" id="search-clear" type="button" aria-label="Clear search">
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
         </div>
         <button class="icon-btn filter-btn" id="filter-btn" type="button" aria-label="Filters">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.6" fill="var(--bg)"/><circle cx="15" cy="17" r="2.6" fill="var(--bg)"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.6" fill="var(--bg)"/><circle cx="15" cy="17" r="2.6" fill="var(--bg)"/></svg>
           <strong class="filter-count" id="filter-count" hidden></strong>
         </button>
       </div>
@@ -140,7 +141,7 @@
       <div class="recent-searches" id="recent-searches" hidden>
         <div class="recent-header">
           <span>Recent</span>
-          <a class="recent-clear" id="recent-clear-all">Clear all</a>
+          <button class="recent-clear" id="recent-clear-all" type="button">Clear all</button>
         </div>
         <div class="recent-chips" id="recent-chips"></div>
       </div>
@@ -148,24 +149,24 @@
       <div class="search-pre" id="search-pre">
         <div class="section">
           <div class="section-header">
-            <div class="section-title">Trending Now</div>
-            <a class="section-link" id="search-trending-link">See all</a>
+            <h2 class="section-title">Trending Now</h2>
+            <button class="section-link" id="search-trending-link" type="button">See all</button>
           </div>
           <div class="carousel" id="trending-row"></div>
         </div>
 
         <div class="section">
           <div class="section-header">
-            <div class="section-title">Top 100</div>
-            <a class="section-link" id="search-top-link">See all</a>
+            <h2 class="section-title">Top 100</h2>
+            <button class="section-link" id="search-top-link" type="button">See all</button>
           </div>
           <div class="carousel" id="top-row"></div>
         </div>
 
         <div class="section">
           <div class="section-header">
-            <div class="section-title">All-Time Popular</div>
-            <a class="section-link" id="search-popular-link">See all</a>
+            <h2 class="section-title">All-Time Popular</h2>
+            <button class="section-link" id="search-popular-link" type="button">See all</button>
           </div>
           <div class="carousel" id="popular-row"></div>
         </div>
@@ -173,43 +174,43 @@
         <!-- Popular genres — each links to the full genre browser on "See all" -->
         <div class="section">
           <div class="section-header">
-            <div class="section-title">Action</div>
-            <a class="section-link" data-genre-link="Action">See all</a>
+            <h2 class="section-title">Action</h2>
+            <button class="section-link" data-genre-link="Action" type="button">See all</button>
           </div>
           <div class="carousel" data-genre-row="Action"></div>
         </div>
         <div class="section">
           <div class="section-header">
-            <div class="section-title">Romance</div>
-            <a class="section-link" data-genre-link="Romance">See all</a>
+            <h2 class="section-title">Romance</h2>
+            <button class="section-link" data-genre-link="Romance" type="button">See all</button>
           </div>
           <div class="carousel" data-genre-row="Romance"></div>
         </div>
         <div class="section">
           <div class="section-header">
-            <div class="section-title">Comedy</div>
-            <a class="section-link" data-genre-link="Comedy">See all</a>
+            <h2 class="section-title">Comedy</h2>
+            <button class="section-link" data-genre-link="Comedy" type="button">See all</button>
           </div>
           <div class="carousel" data-genre-row="Comedy"></div>
         </div>
         <div class="section">
           <div class="section-header">
-            <div class="section-title">Drama</div>
-            <a class="section-link" data-genre-link="Drama">See all</a>
+            <h2 class="section-title">Drama</h2>
+            <button class="section-link" data-genre-link="Drama" type="button">See all</button>
           </div>
           <div class="carousel" data-genre-row="Drama"></div>
         </div>
         <div class="section">
           <div class="section-header">
-            <div class="section-title">Fantasy</div>
-            <a class="section-link" data-genre-link="Fantasy">See all</a>
+            <h2 class="section-title">Fantasy</h2>
+            <button class="section-link" data-genre-link="Fantasy" type="button">See all</button>
           </div>
           <div class="carousel" data-genre-row="Fantasy"></div>
         </div>
         <div class="section">
           <div class="section-header">
-            <div class="section-title">Slice of Life</div>
-            <a class="section-link" data-genre-link="Slice of Life">See all</a>
+            <h2 class="section-title">Slice of Life</h2>
+            <button class="section-link" data-genre-link="Slice of Life" type="button">See all</button>
           </div>
           <div class="carousel" data-genre-row="Slice of Life"></div>
         </div>
@@ -227,19 +228,19 @@
            It was a centred title between two round arrows, the one tab that
            didn't start like the others. -->
       <div class="list-bar seasonal-bar">
-        <button class="list-bar-title list-title-btn" id="seasonal-picker-btn" type="button" aria-label="Choose season and year">
-          <span class="list-title-label" id="seasonal-title">Spring 2026</span>
-          <svg class="list-title-caret seasonal-title-caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        <button class="list-bar-title list-title-btn" id="seasonal-picker-btn" type="button" aria-haspopup="dialog">
+          <span class="list-title-label" id="seasonal-title">Seasonal</span><span class="sr-only">, choose season</span>
+          <svg class="list-title-caret seasonal-title-caret" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="list-bar-actions">
           <button class="icon-btn" id="seasonal-sort-btn" type="button" aria-label="Sort">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
           </button>
           <button class="icon-btn season-nav-btn" id="season-prev" type="button" aria-label="Previous season">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
           <button class="icon-btn season-nav-btn" id="season-next" type="button" aria-label="Next season">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6" transform="translate(24 0) scale(-1 1)"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6" transform="translate(24 0) scale(-1 1)"/></svg>
           </button>
         </div>
       </div>
@@ -248,19 +249,19 @@
            sits at its far end: what the schedule covers, or the way back to
            the current season. -->
       <div class="sort-trigger-bar seasonal-controls">
-        <div class="seg" id="seasonal-view-seg">
-          <button class="seg-btn active" data-sview="grid">Grid</button>
-          <button class="seg-btn" data-sview="schedule">Schedule</button>
+        <div class="seg" id="seasonal-view-seg" role="group" aria-label="View">
+          <button class="seg-btn active" type="button" data-sview="grid">Grid</button>
+          <button class="seg-btn" type="button" data-sview="schedule">Schedule</button>
         </div>
-        <div class="seg" id="schedule-scope-seg" hidden>
-          <button class="seg-btn active" data-scope="mine">My List</button>
-          <button class="seg-btn" data-scope="all">All airing</button>
+        <div class="seg" id="schedule-scope-seg" role="group" aria-label="Shows" hidden>
+          <button class="seg-btn active" type="button" data-scope="mine">My List</button>
+          <button class="seg-btn" type="button" data-scope="all">All airing</button>
         </div>
         <div class="seasonal-sub" id="seasonal-sub"></div>
       </div>
       <div class="grid" id="seasonal-grid"></div>
       <div class="schedule" id="seasonal-schedule" hidden>
-        <div class="day-rail" id="day-rail"></div>
+        <div class="day-rail" id="day-rail" role="group" aria-label="Days"></div>
         <div id="schedule-days"></div>
       </div>
     </section>
@@ -282,17 +283,17 @@
       <div class="list-bar profile-bar">
         <div class="list-bar-title">Profile</div>
         <button class="icon-btn" id="settings-btn" type="button" aria-label="Settings">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
       </div>
 
       <div class="empty profile-card" id="profile-card">
         <div class="empty-icon profile-avatar">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
+          <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
         </div>
         <div class="empty-title">Guest</div>
         <div class="empty-text">Sign in with AniList to sync your library across devices.</div>
-        <button class="btn-primary" onclick="signIn()">Sign in with AniList</button>
+        <button class="btn-primary" type="button" onclick="signIn()">Sign in with AniList</button>
       </div>
 
       <!-- Only visible when edits were made offline and haven't synced yet. -->
@@ -328,37 +329,37 @@
       <strong>Update available</strong>
       <span>Tap reload to apply it.</span>
     </div>
-    <button class="btn-primary update-banner-btn" id="update-banner-reload">Reload</button>
-    <button class="update-banner-close" id="update-banner-dismiss" aria-label="Dismiss update banner">&times;</button>
+    <button class="btn-primary update-banner-btn" type="button" id="update-banner-reload">Reload</button>
+    <button class="update-banner-close" type="button" id="update-banner-dismiss" aria-label="Dismiss update banner">&times;</button>
   </div>
 
   <nav class="bottombar">
     <!-- Bulleted lines: the list itself. Bullets keep it apart from the plain
          three lines of the list/grid switch on the same screen. -->
-    <button class="nav-btn active" data-tab="home" aria-label="List">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12"/><path d="M9 12h12"/><path d="M9 18h12"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/></svg>
+    <button class="nav-btn active" type="button" data-tab="home" aria-label="List">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12"/><path d="M9 12h12"/><path d="M9 18h12"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/></svg>
       <span>List</span>
     </button>
-    <button class="nav-btn" data-tab="search" aria-label="Search">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    <button class="nav-btn" type="button" data-tab="search" aria-label="Search">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
       <span>Search</span>
     </button>
-    <button class="nav-btn" data-tab="seasonal" aria-label="Seasonal">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>
+    <button class="nav-btn" type="button" data-tab="seasonal" aria-label="Seasonal">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>
       <span>Seasonal</span>
     </button>
-    <button class="nav-btn" data-tab="social" aria-label="Social">
+    <button class="nav-btn" type="button" data-tab="social" aria-label="Social">
       <!-- Two figures (a group) — deliberately distinct from Profile's
            single figure enclosed in a circle, so the two don't blur
            together at 24px. -->
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       <span>Social</span>
     </button>
-    <button class="nav-btn" data-tab="profile" aria-label="Profile">
+    <button class="nav-btn" type="button" data-tab="profile" aria-label="Profile">
       <!-- Single figure inside a circle (avatar framing) — the enclosing
            circle is what separates it at a glance from Social's two
            un-enclosed figures. -->
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.8 18.2a6.5 6.5 0 0 1 10.4 0"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.8 18.2a6.5 6.5 0 0 1 10.4 0"/></svg>
       <span>Profile</span>
     </button>
   </nav>
@@ -366,12 +367,12 @@
   <!-- Settings. Every preference, grouped by what it changes, behind the
        gear on Profile. A plain overlay, so back and Escape close it like any
        other page. -->
-  <div class="overlay" role="dialog" aria-modal="true" id="settings-overlay">
+  <div class="overlay" role="dialog" aria-modal="true" id="settings-overlay" aria-labelledby="settings-title">
     <header class="overlay-header">
-      <button class="back-btn" onclick="closeOverlay('settings-overlay')" aria-label="Back">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="back-btn" type="button" onclick="closeOverlay('settings-overlay')" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="overlay-title">Settings</div>
+      <h2 class="overlay-title" id="settings-title">Settings</h2>
     </header>
     <div class="overlay-body settings-body">
       <div class="section-header section-header-spaced">
@@ -381,33 +382,33 @@
         <div class="settings-row">
           <div>
             <div class="settings-label">Theme</div>
-            <div class="settings-sub">Light or dark interface</div>
+            <div class="settings-sub">Light, dark, or true black for OLED screens</div>
           </div>
-          <div class="seg" id="theme-seg">
-            <button class="seg-btn" data-theme="light">Light</button>
-            <button class="seg-btn active" data-theme="dark">Dark</button>
-            <button class="seg-btn" data-theme="amoled">AMOLED</button>
-          </div>
-        </div>
-        <div class="settings-row settings-row-tappable" id="theme-picker-row">
-          <div>
-            <div class="settings-label">Accent Theme</div>
-            <div class="settings-sub" id="theme-name">Iris</div>
-          </div>
-          <div class="theme-trigger">
-            <div class="theme-trigger-swatch" id="theme-trigger-swatch"></div>
-            <svg class="theme-trigger-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          <div class="seg" id="theme-seg" role="group" aria-label="Theme">
+            <button class="seg-btn" type="button" data-theme="light">Light</button>
+            <button class="seg-btn active" type="button" data-theme="dark">Dark</button>
+            <button class="seg-btn" type="button" data-theme="amoled">AMOLED</button>
           </div>
         </div>
+        <button class="settings-row settings-row-tappable settings-row-btn" id="theme-picker-row" type="button" aria-haspopup="dialog">
+          <span class="settings-row-text">
+            <span class="settings-label">Accent theme</span>
+            <span class="settings-sub" id="theme-name">Iris</span>
+          </span>
+          <span class="theme-trigger">
+            <span class="theme-trigger-swatch" id="theme-trigger-swatch"></span>
+            <svg class="theme-trigger-chevron" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </span>
+        </button>
         <div class="settings-row">
           <div>
-            <div class="settings-label">Card Density</div>
-            <div class="settings-sub">How tightly grids are packed</div>
+            <div class="settings-label">Density</div>
+            <div class="settings-sub">How much fits on screen</div>
           </div>
-          <div class="seg" id="density-seg">
-            <button class="seg-btn" data-density="compact">Compact</button>
-            <button class="seg-btn active" data-density="comfortable">Cozy</button>
-            <button class="seg-btn" data-density="spacious">Spacious</button>
+          <div class="seg" id="density-seg" role="group" aria-label="Density">
+            <button class="seg-btn" type="button" data-density="compact">Compact</button>
+            <button class="seg-btn active" type="button" data-density="comfortable">Cozy</button>
+            <button class="seg-btn" type="button" data-density="spacious">Spacious</button>
           </div>
         </div>
       </div>
@@ -415,30 +416,30 @@
       <!-- How your list is drawn. Its own card: these two change one screen,
            where the ones above change the whole app. -->
       <div class="section-header">
-        <div class="section-title">Your List</div>
+        <div class="section-title">Your list</div>
       </div>
       <div class="settings-group">
         <div class="settings-row">
           <div>
-            <div class="settings-label">List Style</div>
+            <div class="settings-label">List style</div>
             <div class="settings-sub" id="list-style-sub">How My List draws each show</div>
           </div>
-          <div class="seg" id="list-style-seg">
-            <button class="seg-btn active" data-style="classic">Classic</button>
-            <button class="seg-btn" data-style="cards">Cards</button>
-            <button class="seg-btn" data-style="ring">Ring</button>
-            <button class="seg-btn" data-style="editorial">Editorial</button>
-            <button class="seg-btn" data-style="grid">Grid</button>
+          <div class="seg" id="list-style-seg" role="group" aria-label="List style">
+            <button class="seg-btn active" type="button" data-style="classic">Classic</button>
+            <button class="seg-btn" type="button" data-style="cards">Cards</button>
+            <button class="seg-btn" type="button" data-style="ring">Ring</button>
+            <button class="seg-btn" type="button" data-style="editorial">Editorial</button>
+            <button class="seg-btn" type="button" data-style="grid">Grid</button>
           </div>
         </div>
         <div class="settings-row">
           <div>
-            <div class="settings-label">Cover Colours</div>
+            <div class="settings-label">Cover colours</div>
             <div class="settings-sub">Tint each show with its own artwork's colour</div>
           </div>
-          <div class="seg" id="list-tint-seg">
-            <button class="seg-btn active" data-tint="off">Off</button>
-            <button class="seg-btn" data-tint="on">On</button>
+          <div class="seg" id="list-tint-seg" role="group" aria-label="Cover colours">
+            <button class="seg-btn" type="button" data-tint="on">On</button>
+            <button class="seg-btn active" type="button" data-tint="off">Off</button>
           </div>
         </div>
       </div>
@@ -449,43 +450,43 @@
       <div class="settings-group">
         <div class="settings-row">
           <div>
-            <div class="settings-label">English Titles</div>
+            <div class="settings-label">English titles</div>
             <div class="settings-sub">Prefer English names where available</div>
           </div>
-          <div class="seg" id="lang-seg">
-            <button class="seg-btn active" data-lang="english">English</button>
-            <button class="seg-btn" data-lang="default">Romaji</button>
+          <div class="seg" id="lang-seg" role="group" aria-label="Titles">
+            <button class="seg-btn active" type="button" data-lang="english">English</button>
+            <button class="seg-btn" type="button" data-lang="default">Romaji</button>
           </div>
         </div>
         <div class="settings-row">
           <div>
-            <div class="settings-label">Relation Filter</div>
+            <div class="settings-label">Relation filter</div>
             <div class="settings-sub">Strict = prequels & sequels only</div>
           </div>
-          <div class="seg" id="relations-seg">
-            <button class="seg-btn active" data-relations="strict">Strict</button>
-            <button class="seg-btn" data-relations="all">All</button>
+          <div class="seg" id="relations-seg" role="group" aria-label="Relation filter">
+            <button class="seg-btn active" type="button" data-relations="strict">Strict</button>
+            <button class="seg-btn" type="button" data-relations="all">All</button>
           </div>
         </div>
         <div class="settings-row">
           <div>
-            <div class="settings-label">Landing Tab</div>
+            <div class="settings-label">Landing tab</div>
             <div class="settings-sub">First screen on launch</div>
           </div>
-          <div class="seg" id="landing-seg">
-            <button class="seg-btn active" data-landing="home">List</button>
-            <button class="seg-btn" data-landing="search">Search</button>
-            <button class="seg-btn" data-landing="seasonal">Seasonal</button>
+          <div class="seg" id="landing-seg" role="group" aria-label="Landing tab">
+            <button class="seg-btn active" type="button" data-landing="home">List</button>
+            <button class="seg-btn" type="button" data-landing="search">Search</button>
+            <button class="seg-btn" type="button" data-landing="seasonal">Seasonal</button>
           </div>
         </div>
         <div class="settings-row">
           <div>
-            <div class="settings-label">Screen Rotation</div>
+            <div class="settings-label">Screen rotation</div>
             <div class="settings-sub" id="rotation-sub">Keep the app upright</div>
           </div>
-          <div class="seg" id="rotation-seg">
-            <button class="seg-btn active" data-rotation="locked">Locked</button>
-            <button class="seg-btn" data-rotation="auto">Auto</button>
+          <div class="seg" id="rotation-seg" role="group" aria-label="Screen rotation">
+            <button class="seg-btn active" type="button" data-rotation="locked">Locked</button>
+            <button class="seg-btn" type="button" data-rotation="auto">Auto</button>
           </div>
         </div>
       </div>
@@ -515,20 +516,20 @@
             notifications won't arrive. Open the setup codes below and copy the
             subscription into <strong>PUSH_SUBSCRIPTION</strong> again.
           </div>
-          <button class="btn-primary" id="push-enable-btn">Enable push notifications</button>
+          <button class="btn-primary" type="button" id="push-enable-btn">Enable push notifications</button>
           <!-- Both GitHub secrets live behind one disclosure, collapsed on
                every load. They're long opaque blobs that matter exactly once
                during setup, and two textareas sitting open made the whole
                screen look like a debug panel. -->
-          <button class="btn-secondary" id="setup-codes-toggle" hidden>Show setup codes</button>
+          <button class="btn-secondary" type="button" id="setup-codes-toggle" hidden>Show setup codes</button>
           <div id="setup-codes" hidden>
             <div id="push-subscription-wrap" hidden>
               <div class="settings-sub settings-hint">
                 Copy into the <strong>PUSH_SUBSCRIPTION</strong> GitHub secret:
               </div>
               <textarea id="push-subscription" class="signin-token-input" rows="4" readonly></textarea>
-              <button class="btn-primary stacked-btn" id="push-github-btn">Copy &amp; open GitHub secret</button>
-              <button class="btn-secondary stacked-btn" id="push-copy-btn">Copy only</button>
+              <button class="btn-primary stacked-btn" type="button" id="push-github-btn">Copy &amp; open GitHub secret</button>
+              <button class="btn-secondary stacked-btn" type="button" id="push-copy-btn">Copy only</button>
               <!-- The escape hatch for a subscription the push service has
                    revoked. The browser keeps handing back its local copy, so
                    the code above can look perfectly fine while every send
@@ -538,7 +539,7 @@
                 Notifications stopped arriving even though this code is filled in?
                 The subscription was probably cancelled by the phone. Get a new one:
               </div>
-              <button class="btn-secondary stacked-btn" id="push-reset-btn">Generate a new code</button>
+              <button class="btn-secondary stacked-btn" type="button" id="push-reset-btn">Generate a new code</button>
             </div>
             <div id="token-reveal-wrap" class="setup-block" hidden>
               <div class="settings-sub settings-hint">
@@ -546,8 +547,8 @@
                 full access to your AniList account — treat it like a password.
               </div>
               <textarea id="token-value" class="signin-token-input" rows="3" readonly></textarea>
-              <button class="btn-primary stacked-btn" id="token-github-btn">Copy &amp; open GitHub secret</button>
-              <button class="btn-secondary stacked-btn" id="token-copy-btn">Copy only</button>
+              <button class="btn-primary stacked-btn" type="button" id="token-github-btn">Copy &amp; open GitHub secret</button>
+              <button class="btn-secondary stacked-btn" type="button" id="token-copy-btn">Copy only</button>
             </div>
           </div>
         </div>
@@ -559,21 +560,21 @@
             <div class="settings-label">New episode aired</div>
             <div class="settings-sub">For shows you're watching</div>
           </div>
-          <div class="seg" data-notif="episode"><button class="seg-btn active" data-on="true">On</button><button class="seg-btn" data-on="false">Off</button></div>
+          <div class="seg" data-notif="episode" role="group" aria-label="New episode aired"><button class="seg-btn active" type="button" data-on="true">On</button><button class="seg-btn" type="button" data-on="false">Off</button></div>
         </div>
         <div class="settings-row">
           <div>
             <div class="settings-label">Friend replied</div>
             <div class="settings-sub">Comments on your activity</div>
           </div>
-          <div class="seg" data-notif="reply"><button class="seg-btn active" data-on="true">On</button><button class="seg-btn" data-on="false">Off</button></div>
+          <div class="seg" data-notif="reply" role="group" aria-label="Friend replied"><button class="seg-btn active" type="button" data-on="true">On</button><button class="seg-btn" type="button" data-on="false">Off</button></div>
         </div>
         <div class="settings-row">
           <div>
             <div class="settings-label">Friend liked your post</div>
             <div class="settings-sub">Likes on your activity</div>
           </div>
-          <div class="seg" data-notif="like"><button class="seg-btn active" data-on="true">On</button><button class="seg-btn" data-on="false">Off</button></div>
+          <div class="seg" data-notif="like" role="group" aria-label="Friend liked your post"><button class="seg-btn active" type="button" data-on="true">On</button><button class="seg-btn" type="button" data-on="false">Off</button></div>
         </div>
       </div>
 
@@ -586,7 +587,7 @@
             <div class="settings-label">App version</div>
             <div class="settings-sub" id="update-status">v5.09</div>
           </div>
-          <button class="btn-secondary" id="update-check-btn">Check for updates</button>
+          <button class="btn-secondary" type="button" id="update-check-btn">Check for updates</button>
         </div>
         <div class="settings-row settings-row-stack">
           <div>
@@ -597,19 +598,19 @@
               push setup is left alone — unlike reinstalling, which breaks both.
             </div>
           </div>
-          <button class="btn-secondary" id="repair-btn">Clear cache &amp; reload</button>
+          <button class="btn-secondary" type="button" id="repair-btn">Clear cache &amp; reload</button>
         </div>
       </div>
 
       <!-- Signed in only: signing out is an account action, so it sits at
            the very end rather than under your avatar on Profile. -->
       <div class="settings-group" id="account-group" hidden>
-        <div class="settings-row settings-row-tappable" id="signout-row" role="button" tabindex="0">
-          <div>
-            <div class="settings-label signout-label">Sign out</div>
-            <div class="settings-sub" id="signout-sub"></div>
-          </div>
-        </div>
+        <button class="settings-row settings-row-tappable settings-row-btn" id="signout-row" type="button">
+          <span class="settings-row-text">
+            <span class="settings-label signout-label">Sign out</span>
+            <span class="settings-sub" id="signout-sub"></span>
+          </span>
+        </button>
       </div>
 
       <div class="app-footer">
@@ -621,16 +622,16 @@
   <!-- Following / Followers, opened from the two counts under your name on
        Profile. A full list of people rather than a card at the bottom of the
        tab; the switch at the top flips between the two. -->
-  <div class="overlay" role="dialog" aria-modal="true" id="follow-overlay">
+  <div class="overlay" role="dialog" aria-modal="true" id="follow-overlay" aria-labelledby="follow-title">
     <header class="overlay-header">
-      <button class="back-btn" onclick="closeOverlay('follow-overlay')" aria-label="Back">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="back-btn" type="button" onclick="closeOverlay('follow-overlay')" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="overlay-title" id="follow-title">Following</div>
+      <h2 class="overlay-title" id="follow-title">Following</h2>
     </header>
     <div class="overlay-body">
       <div class="follow-switch">
-        <div class="seg follow-seg" id="follow-seg">
+        <div class="seg follow-seg" id="follow-seg" role="group" aria-label="Following or followers">
           <button class="seg-btn active" type="button" data-follow="following">Following <span class="seg-n" id="following-count"></span></button>
           <button class="seg-btn" type="button" data-follow="followers">Followers <span class="seg-n" id="followers-count"></span></button>
         </div>
@@ -640,19 +641,19 @@
   </div>
 
   <!-- Category overlay -->
-  <div class="overlay" role="dialog" aria-modal="true" id="category-overlay">
+  <div class="overlay" role="dialog" aria-modal="true" id="category-overlay" aria-labelledby="category-title">
     <header class="overlay-header">
-      <button class="back-btn" onclick="closeOverlay('category-overlay')">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="back-btn" type="button" onclick="closeOverlay('category-overlay')" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="overlay-title" id="category-title">Category</div>
+      <h2 class="overlay-title" id="category-title">Category</h2>
     </header>
     <div class="overlay-body">
       <div class="sort-trigger-bar">
-        <button class="sort-trigger" id="category-sort-btn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+        <button class="sort-trigger" type="button" id="category-sort-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
           <span>Sort: <strong id="category-sort-label">Popular</strong></span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
       </div>
       <div class="grid" id="category-grid"></div>
@@ -660,30 +661,30 @@
   </div>
 
   <!-- Detail overlay -->
-  <div class="overlay" role="dialog" aria-modal="true" id="detail-overlay">
+  <div class="overlay" role="dialog" aria-modal="true" id="detail-overlay" aria-labelledby="detail-title">
     <header class="overlay-header">
-      <button class="back-btn" onclick="closeOverlay('detail-overlay')">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="back-btn" type="button" onclick="closeOverlay('detail-overlay')" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="overlay-title" id="detail-title">Loading…</div>
+      <h2 class="overlay-title" id="detail-title">Loading…</h2>
     </header>
     <div class="overlay-body" id="detail-body"></div>
   </div>
 
   <!-- Genre overlay -->
-  <div class="overlay" role="dialog" aria-modal="true" id="genre-overlay">
+  <div class="overlay" role="dialog" aria-modal="true" id="genre-overlay" aria-labelledby="genre-title">
     <header class="overlay-header">
-      <button class="back-btn" onclick="closeOverlay('genre-overlay')">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="back-btn" type="button" onclick="closeOverlay('genre-overlay')" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="overlay-title" id="genre-title">Genre</div>
+      <h2 class="overlay-title" id="genre-title">Genre</h2>
     </header>
     <div class="overlay-body">
       <div class="sort-trigger-bar">
-        <button class="sort-trigger" id="genre-sort-btn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+        <button class="sort-trigger" type="button" id="genre-sort-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
           <span>Sort: <strong id="genre-sort-label">Popular</strong></span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
       </div>
       <div class="grid" id="genre-grid"></div>
@@ -691,19 +692,19 @@
   </div>
 
   <!-- Studio overlay -->
-  <div class="overlay" role="dialog" aria-modal="true" id="studio-overlay">
+  <div class="overlay" role="dialog" aria-modal="true" id="studio-overlay" aria-labelledby="studio-title">
     <header class="overlay-header">
-      <button class="back-btn" onclick="closeOverlay('studio-overlay')">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="back-btn" type="button" onclick="closeOverlay('studio-overlay')" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="overlay-title" id="studio-title">Studio</div>
+      <h2 class="overlay-title" id="studio-title">Studio</h2>
     </header>
     <div class="overlay-body">
       <div class="sort-trigger-bar">
-        <button class="sort-trigger" id="studio-sort-btn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+        <button class="sort-trigger" type="button" id="studio-sort-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
           <span>Sort: <strong id="studio-sort-label">Popular</strong></span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
       </div>
       <div class="grid" id="studio-grid"></div>
@@ -711,31 +712,31 @@
   </div>
 
   <!-- Character overlay -->
-  <div class="overlay" role="dialog" aria-modal="true" id="character-overlay">
+  <div class="overlay" role="dialog" aria-modal="true" id="character-overlay" aria-labelledby="character-title">
     <header class="overlay-header">
-      <button class="back-btn" onclick="closeOverlay('character-overlay')">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="back-btn" type="button" onclick="closeOverlay('character-overlay')" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="overlay-title" id="character-title">Character</div>
+      <h2 class="overlay-title" id="character-title">Character</h2>
     </header>
     <div class="overlay-body" id="character-body"></div>
   </div>
 
   <!-- Staff (Voice Actor) overlay -->
-  <div class="overlay" role="dialog" aria-modal="true" id="staff-overlay">
+  <div class="overlay" role="dialog" aria-modal="true" id="staff-overlay" aria-labelledby="staff-title">
     <header class="overlay-header">
-      <button class="back-btn" onclick="closeOverlay('staff-overlay')">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="back-btn" type="button" onclick="closeOverlay('staff-overlay')" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="overlay-title" id="staff-title">Voice Actor</div>
+      <h2 class="overlay-title" id="staff-title">Voice Actor</h2>
     </header>
     <div class="overlay-body">
       <div id="staff-hero"></div>
       <div class="sort-trigger-bar">
-        <button class="sort-trigger" id="staff-sort-btn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+        <button class="sort-trigger" type="button" id="staff-sort-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
           <span>Sort: <strong id="staff-sort-label">Popular</strong></span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
       </div>
       <div class="va-role-list" id="staff-grid"></div>
@@ -743,19 +744,19 @@
   </div>
 
   <!-- Generic sort picker modal -->
-  <div class="modal-backdrop" role="dialog" aria-modal="true" id="sort-modal" onclick="if(event.target===this)closeSortModal()">
+  <div class="modal-backdrop" role="dialog" aria-modal="true" id="sort-modal" aria-labelledby="sort-modal-title" onclick="if(event.target===this)closeSortModal()">
     <div class="modal">
-      <div class="modal-grip"></div>
-      <h3 id="sort-modal-title">Sort By</h3>
+      <div class="modal-grip" aria-hidden="true"></div>
+      <h3 id="sort-modal-title">Sort by</h3>
       <div class="sort-list" id="sort-list"></div>
     </div>
   </div>
 
   <!-- Season / year jump picker -->
-  <div class="modal-backdrop" role="dialog" aria-modal="true" id="season-modal" onclick="if(event.target===this)closeSeasonModal()">
+  <div class="modal-backdrop" role="dialog" aria-modal="true" id="season-modal" aria-labelledby="season-modal-title" onclick="if(event.target===this)closeSeasonModal()">
     <div class="modal">
-      <div class="modal-grip"></div>
-      <h3 id="season-modal-title">Jump to Season</h3>
+      <div class="modal-grip" aria-hidden="true"></div>
+      <h3 id="season-modal-title">Jump to season</h3>
       <div class="season-chips" id="season-chips"></div>
       <div class="season-years" id="season-years"></div>
     </div>
@@ -763,39 +764,39 @@
 
   <!-- Search filters. Sections are built by renderFilterSheet() so the chip
        rows stay in step with the option lists in config.js. -->
-  <div class="modal-backdrop" role="dialog" aria-modal="true" id="filter-modal" onclick="if(event.target===this)closeFilterModal()">
+  <div class="modal-backdrop" role="dialog" aria-modal="true" id="filter-modal" aria-labelledby="filter-modal-title" onclick="if(event.target===this)closeFilterModal()">
     <div class="modal">
-      <div class="modal-grip"></div>
-      <h3>Filters</h3>
+      <div class="modal-grip" aria-hidden="true"></div>
+      <h3 id="filter-modal-title">Filters</h3>
       <div class="filter-sheet" id="filter-sheet"></div>
       <div class="filter-actions">
-        <button class="btn-secondary" id="filter-clear-btn">Clear all</button>
-        <button class="btn-primary" id="filter-apply-btn">Show results</button>
+        <button class="btn-secondary" type="button" id="filter-clear-btn">Clear all</button>
+        <button class="btn-primary" type="button" id="filter-apply-btn">Show results</button>
       </div>
     </div>
   </div>
 
   <!-- Theme picker modal -->
-  <div class="modal-backdrop" role="dialog" aria-modal="true" id="theme-modal" onclick="if(event.target===this)closeThemeModal()">
+  <div class="modal-backdrop" role="dialog" aria-modal="true" id="theme-modal" aria-labelledby="theme-modal-title" onclick="if(event.target===this)closeThemeModal()">
     <div class="modal">
-      <div class="modal-grip"></div>
-      <h3>Accent Theme</h3>
+      <div class="modal-grip" aria-hidden="true"></div>
+      <h3 id="theme-modal-title">Accent theme</h3>
       <div class="theme-list" id="theme-list"></div>
     </div>
   </div>
 
   <!-- List entry edit modal (status switcher + remove) -->
-  <div class="modal-backdrop" role="dialog" aria-modal="true" id="list-edit-modal" onclick="if(event.target===this)closeListEditSheet()">
+  <div class="modal-backdrop" role="dialog" aria-modal="true" id="list-edit-modal" aria-labelledby="list-edit-title" onclick="if(event.target===this)closeListEditSheet()">
     <div class="modal">
-      <div class="modal-grip"></div>
-      <h3 id="list-edit-title">Edit Entry</h3>
+      <div class="modal-grip" aria-hidden="true"></div>
+      <h3 id="list-edit-title">Edit entry</h3>
       <!-- Which anime, rather than boilerplate about what the sheet does -->
       <p class="modal-sub" id="list-edit-sub"></p>
 
       <!-- Direct episode entry. Swiping a row is +/-1, so jumping to episode
            47 used to mean 47 swipes. -->
       <div class="progress-editor">
-        <button class="progress-step" id="progress-minus" aria-label="One episode back">−</button>
+        <button class="progress-step" type="button" id="progress-minus" aria-label="One episode back">−</button>
         <div class="progress-field">
           <span class="progress-label">Episodes</span>
           <span class="progress-value">
@@ -804,13 +805,13 @@
             <span class="progress-total" id="list-edit-progress-total"></span>
           </span>
         </div>
-        <button class="progress-step" id="progress-plus" aria-label="One episode forward">+</button>
+        <button class="progress-step" type="button" id="progress-plus" aria-label="One episode forward">+</button>
       </div>
 
       <!-- Your score, in the same sheet as progress and status, so one Save
            covers all three. It used to be reachable only from the show's page. -->
       <div class="progress-editor">
-        <button class="progress-step" id="score-minus" type="button" aria-label="Lower score">−</button>
+        <button class="progress-step" type="button" id="score-minus" type="button" aria-label="Lower score">−</button>
         <div class="progress-field">
           <span class="progress-label">Your score</span>
           <span class="progress-value">
@@ -818,53 +819,53 @@
             <span class="progress-total">/ 10</span>
           </span>
         </div>
-        <button class="progress-step" id="score-plus" type="button" aria-label="Raise score">+</button>
+        <button class="progress-step" type="button" id="score-plus" type="button" aria-label="Raise score">+</button>
       </div>
 
-      <div class="status-grid" id="list-edit-status">
-        <div class="chip" data-status="CURRENT">Watching</div>
-        <div class="chip" data-status="PLANNING">Planning</div>
-        <div class="chip" data-status="COMPLETED">Completed</div>
-        <div class="chip" data-status="PAUSED">Paused</div>
-        <div class="chip" data-status="DROPPED">Dropped</div>
-        <div class="chip" data-status="REPEATING">Rewatching</div>
+      <div class="status-grid" id="list-edit-status" role="group" aria-label="Status">
+        <button class="chip" type="button" data-status="CURRENT">Watching</button>
+        <button class="chip" type="button" data-status="PLANNING">Planning</button>
+        <button class="chip" type="button" data-status="COMPLETED">Completed</button>
+        <button class="chip" type="button" data-status="PAUSED">Paused</button>
+        <button class="chip" type="button" data-status="DROPPED">Dropped</button>
+        <button class="chip" type="button" data-status="REPEATING">Rewatching</button>
       </div>
       <div class="modal-actions">
-        <button class="btn-primary" id="list-edit-save-btn">Save</button>
-        <button class="btn-secondary btn-danger" id="list-edit-remove-btn">Remove from list</button>
-        <button class="btn-secondary" onclick="closeListEditSheet()">Cancel</button>
+        <button class="btn-primary" type="button" id="list-edit-save-btn">Save</button>
+        <button class="btn-secondary btn-danger" type="button" id="list-edit-remove-btn">Remove from list</button>
+        <button class="btn-secondary" type="button" onclick="closeListEditSheet()">Cancel</button>
       </div>
     </div>
   </div>
 
   <!-- Rate anime modal -->
-  <div class="modal-backdrop" role="dialog" aria-modal="true" id="rate-modal" onclick="if(event.target===this)closeRateModal()">
+  <div class="modal-backdrop" role="dialog" aria-modal="true" id="rate-modal" aria-labelledby="rate-modal-title" onclick="if(event.target===this)closeRateModal()">
     <div class="modal">
-      <div class="modal-grip"></div>
+      <div class="modal-grip" aria-hidden="true"></div>
       <h3 id="rate-modal-title">Rate this anime</h3>
       <p class="modal-p-tight">Tap a score 1–10. Your rating syncs to AniList.</p>
       <div class="rate-grid" id="rate-grid"></div>
       <div class="modal-actions modal-actions-spaced">
-        <button class="btn-secondary" id="rate-clear-btn">Clear score</button>
-        <button class="btn-secondary" onclick="closeRateModal()">Cancel</button>
+        <button class="btn-secondary" type="button" id="rate-clear-btn">Clear score</button>
+        <button class="btn-secondary" type="button" onclick="closeRateModal()">Cancel</button>
       </div>
     </div>
   </div>
 
   <!-- Sign-in modal -->
-  <div class="modal-backdrop" role="dialog" aria-modal="true" id="signin-modal" onclick="if(event.target===this)closeSignInModal()">
+  <div class="modal-backdrop" role="dialog" aria-modal="true" id="signin-modal" aria-labelledby="signin-modal-title" onclick="if(event.target===this)closeSignInModal()">
     <div class="modal">
-      <div class="modal-grip"></div>
-      <h3>Sign in with AniList</h3>
+      <div class="modal-grip" aria-hidden="true"></div>
+      <h3 id="signin-modal-title">Sign in with AniList</h3>
       <p>Connect your AniList account to track shows, sync progress across devices, and interact with friends.</p>
 
       <!-- Surfaces the last OAuth error from the callback URL — only visible when set -->
       <div class="signin-error" id="signin-error" hidden></div>
 
       <div class="modal-actions">
-        <button class="btn-primary" onclick="signIn()">Continue with AniList</button>
-        <button class="btn-secondary" id="signin-advanced-toggle">Use a token instead</button>
-        <button class="btn-secondary" onclick="closeSignInModal()">Maybe later</button>
+        <button class="btn-primary" type="button" onclick="signIn()">Continue with AniList</button>
+        <button class="btn-secondary" type="button" id="signin-advanced-toggle">Use a token instead</button>
+        <button class="btn-secondary" type="button" onclick="closeSignInModal()">Maybe later</button>
       </div>
 
       <!-- Manual access-token paste — escape hatch when the OAuth redirect fails -->
@@ -876,7 +877,7 @@
         </p>
         <textarea id="signin-token-input" class="signin-token-input" placeholder="Paste your access_token here" rows="3"></textarea>
         <div class="modal-actions">
-          <button class="btn-primary" id="signin-token-submit">Use this token</button>
+          <button class="btn-primary" type="button" id="signin-token-submit">Use this token</button>
         </div>
       </div>
     </div>
@@ -885,46 +886,46 @@
 </div>
 
 <!-- Toast container — stacks transient messages above the bottom nav -->
-<div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
+<div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
 <!-- Fullscreen image viewer — opened when a cover on the detail page is tapped -->
-<div class="lightbox" id="lightbox" role="dialog" aria-label="Cover preview" aria-hidden="true">
-  <button class="lightbox-close" id="lightbox-close" aria-label="Close">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Cover preview" aria-hidden="true">
+  <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close">
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
   </button>
   <img class="lightbox-img" id="lightbox-img" alt="">
 </div>
 
 <!-- User profile overlay — opens from Social when tapping a username / avatar.
      Shows their profile card + a status-filtered list view (like Home). -->
-<div class="overlay" role="dialog" aria-modal="true" id="notif-overlay">
+<div class="overlay" role="dialog" aria-modal="true" id="notif-overlay" aria-labelledby="notif-title">
   <header class="overlay-header">
-    <button class="back-btn" onclick="closeOverlay('notif-overlay')">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <button class="back-btn" type="button" onclick="closeOverlay('notif-overlay')" aria-label="Back">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
     </button>
-    <div class="overlay-title">Notifications</div>
+    <h2 class="overlay-title" id="notif-title">Notifications</h2>
   </header>
   <div class="overlay-body" id="notif-body"></div>
 </div>
 
-<div class="overlay" role="dialog" aria-modal="true" id="user-overlay">
+<div class="overlay" role="dialog" aria-modal="true" id="user-overlay" aria-labelledby="user-title">
   <header class="overlay-header">
-    <button class="back-btn" onclick="closeOverlay('user-overlay')">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <button class="back-btn" type="button" onclick="closeOverlay('user-overlay')" aria-label="Back">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
     </button>
-    <div class="overlay-title" id="user-title">Profile</div>
+    <h2 class="overlay-title" id="user-title">Profile</h2>
   </header>
   <div class="overlay-body" id="user-body"></div>
 </div>
 
 <!-- A single activity, opened from an activity notification. z-index above
      the profile overlay so it can be opened from a card inside one. -->
-<div class="overlay" role="dialog" aria-modal="true" id="activity-overlay">
+<div class="overlay" role="dialog" aria-modal="true" id="activity-overlay" aria-labelledby="activity-title">
   <header class="overlay-header">
-    <button class="back-btn" onclick="closeOverlay('activity-overlay')">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <button class="back-btn" type="button" onclick="closeOverlay('activity-overlay')" aria-label="Back">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
     </button>
-    <div class="overlay-title">Activity</div>
+    <h2 class="overlay-title" id="activity-title">Activity</h2>
   </header>
   <div class="overlay-body"><div id="activity-body" class="social-feed"></div></div>
 </div>

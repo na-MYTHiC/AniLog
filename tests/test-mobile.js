@@ -211,7 +211,7 @@ const VIEWS = [
     await page.waitForTimeout(1200);
 
     const fields = await page.evaluate(() =>
-      [...document.querySelectorAll('input[type="text"], input:not([type]), input[type="number"], textarea')]
+      [...document.querySelectorAll('input[type="text"], input[type="search"], input:not([type]), input[type="number"], textarea')]
         .map(el => ({
           id: el.id || el.className,
           size: parseFloat(getComputedStyle(el).fontSize),
