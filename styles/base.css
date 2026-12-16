@@ -360,6 +360,26 @@ button,
    around it. Size stays with each component. */
 button, input, textarea, select { font-family: inherit; }
 
+/* A button that looks like the content it is — an avatar, a row, a pill, a
+   cover — rather than like a button. Zero specificity, so the component's own
+   rules (background, padding, size) always win; this only takes away what the
+   browser adds. Rows that should span their container say width: 100%, since
+   a button shrinks to fit where a div would stretch. */
+:where(.btn-bare) {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
 /* The `hidden` attribute only sets display:none through the UA stylesheet, so
    any author rule with its own display wins — and most of what this app hides
    has one (.seg and .sort-trigger are inline-flex, .season-nav-btn is flex,

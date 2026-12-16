@@ -41,27 +41,30 @@ window.showToast = showToast;
 
 // ============ SHARE ============
 // Opens the OS native share sheet with the AniList anime URL where available.
-// Falls back to copying the URL to the clipboard on desktop browsers that
-// don't support Web Share.
+// Falls back to copying the URL to the clipboard where there's no Web Share,
+// and where the share sheet refuses (anything but the user dismissing it).
 function shareMedia(mediaId, title) {
-  const url = `https://anilist.co/anime/${mediaId}`;
+  const url = `https://anilist.co/anime/${safeId(mediaId)}`;
   const label = title || 'this anime';
+  const copy = () => {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).then(
+        () => showToast('Link copied to clipboard'),
+        () => prompt('Copy this link:', url)
+      );
+      return;
+    }
+    prompt('Copy this link:', url);
+  };
   if (navigator.share) {
     navigator.share({
       title: label,
       text: `Check out ${label} on AniList`,
       url,
-    }).catch(() => { /* user cancelled / dismissed */ });
+    }).catch((e) => { if (e?.name !== 'AbortError') copy(); });
     return;
   }
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(url).then(
-      () => showToast('Link copied to clipboard'),
-      () => prompt('Copy this link:', url)
-    );
-    return;
-  }
-  prompt('Copy this link:', url);
+  copy();
 }
 window.shareMedia = shareMedia;
 
@@ -84,17 +87,22 @@ let userProfileState = {
 const SORT_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>';
 const CARET_ICON = '<svg class="list-title-caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 
+// userName may be missing (a push tapped from a cold start carries only the
+// id): the page says "Profile" and their scores say "theirs" until the
+// profile request brings the name.
 async function openUser(userId, userName) {
+  userId = safeId(userId);
+  if (!userId) return;
   // A new page above whatever opened it (see PAGE STACK). Before anything
   // below touches #user-body: a new page gets a fresh one.
   if (!openPage('user-overlay', userId)) document.getElementById('user-body').scrollTop = 0;
   userProfileState.id = userId;
-  userProfileState.name = userName;
+  userProfileState.name = userName || '';
   userProfileState.status = 'CURRENT';
   userProfileState.sort = 'MEDIA_AVERAGE_SCORE_DESC';
   userProfileState.counts = null;
   const body = document.getElementById('user-body');
-  document.getElementById('user-title').textContent = userName;
+  document.getElementById('user-title').textContent = userName || 'Profile';
 
   // The list bar goes up straight away; only the hero and stats wait on the
   // profile request, and the list loads alongside it rather than after.
@@ -106,7 +114,10 @@ async function openUser(userId, userName) {
         <div class="skeleton skel-line-sm"></div>
       </div>
     </div>
-    <div class="settings-group stats-group user-stats" id="ustats-body">${statsSkeleton()}</div>
+    <div id="ustats-section">
+      <div class="section-header section-header-spaced"><h3 class="section-title">Statistics</h3></div>
+      <div class="settings-group stats-group user-stats" id="ustats-body">${statsSkeleton()}</div>
+    </div>
     <div class="list-bar user-list-bar">
       <button class="list-bar-title list-title-btn" id="user-status-btn" type="button" aria-haspopup="dialog">
         <span class="list-title-label" id="user-status-label">${escapeHtml(listStatusLabel(userProfileState.status))}</span>
@@ -127,20 +138,25 @@ async function openUser(userId, userName) {
       userProfileState.status = v;
       renderUserListTitle();
       loadUserList();
-    }, `${userProfileState.name}'s List`, options);
+    }, userListTitle('List'), options);
   });
   document.getElementById('user-sort-btn').addEventListener('click', () => {
     openSortModal(userProfileState.sort, (v) => {
       userProfileState.sort = v;
       document.getElementById('user-sort-btn')?.setAttribute('aria-label', `Sort: ${listSortLabel(v)}`);
       loadUserList();
-    }, `Sort ${userProfileState.name}'s List`, LIST_SORT_OPTIONS);
+    }, `Sort ${userListTitle('List')}`, LIST_SORT_OPTIONS);
   });
   document.getElementById('ustats-body').addEventListener('click', onStatRowClick);
 
   loadUserProfile();
   loadUserCounts();
   loadUserList();
+}
+
+// "haru's List", or just "List" while the name is still unknown.
+function userListTitle(what) {
+  return userProfileState.name ? `${userProfileState.name}'s ${what}` : what;
 }
 
 function renderUserListTitle() {
@@ -175,14 +191,17 @@ async function loadUserProfile(opts = {}) {
   const u = data?.User;
   const hero = document.getElementById('user-hero');
   const stats = document.getElementById('ustats-body');
+  const statsSection = document.getElementById('ustats-section');
   if (!hero || !stats) return;
   if (!u) {
-    hero.innerHTML = `<div class="user-list-empty">Couldn't load this profile.
+    hero.innerHTML = `<div class="state-panel" role="status">
+      <p class="state-panel-text">Couldn't load this profile.</p>
       <button class="retry-btn" type="button">Retry</button></div>`;
     hero.querySelector('.retry-btn')?.addEventListener('click', () => loadUserProfile({ fresh: true }));
-    stats.hidden = true;
+    if (statsSection) statsSection.hidden = true;
     return;
   }
+  if (u.name && u.name !== userProfileState.name) learnUserName(u.name);
   const s = u.statistics?.anime;
   const avatar = u.avatar?.large || u.avatar?.medium || '';
   hero.innerHTML = `
@@ -193,11 +212,30 @@ async function loadUserProfile(opts = {}) {
         <strong>${formatNum(s?.count || 0)}</strong> anime · <strong>${formatWatchTime(s?.minutesWatched)}</strong> watched
       </div>
     </div>`;
-  stats.hidden = !s;
+  if (statsSection) statsSection.hidden = !s;
   if (s) {
     stats.innerHTML = statsHtml(s, 'Scores');
   }
 }
+
+// The profile arrived with a name the page didn't have (see openUser).
+function learnUserName(name) {
+  userProfileState.name = name;
+  document.getElementById('user-title').textContent = name;
+  document.querySelectorAll('#user-list-rows .row-score-user').forEach((el) => {
+    el.textContent = el.textContent.replace(/ theirs$/, ` ${name}`);
+  });
+}
+
+const _dateNum = (d) => (d?.year || 0) * 10000 + (d?.month || 0) * 100 + (d?.day || 0);
+const USER_ALL_SORTS = {
+  MEDIA_TITLE_ROMAJI: (a, b) => (a.media?.title?.romaji || '').localeCompare(b.media?.title?.romaji || ''),
+  PROGRESS_DESC: (a, b) => (b.progress || 0) - (a.progress || 0),
+  UPDATED_TIME_DESC: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
+  ADDED_TIME_DESC: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+  STARTED_ON_DESC: (a, b) => _dateNum(b.startedAt) - _dateNum(a.startedAt),
+  MEDIA_POPULARITY_DESC: (a, b) => (b.media?.popularity || 0) - (a.media?.popularity || 0),
+};
 
 async function loadUserList(opts = {}) {
   const myReq = ++userProfileState.listReqId;
@@ -219,10 +257,13 @@ async function loadUserList(opts = {}) {
     nextAiringEpisode { airingAt episode timeUntilAiring }
   `;
   const isAll = userProfileState.status === 'ALL';
+  // "All" comes back as one list per status, each sorted on its own; the
+  // fields here let the merged list be sorted as one (USER_ALL_SORTS).
   const q = isAll
     ? `query ($userId: Int, $sort: [MediaListSort]) {
         MediaListCollection(userId: $userId, type: ANIME, sort: $sort) {
-          lists { isCustomList entries { id status score(format: POINT_10) progress media { ${mediaShape} } } }
+          lists { isCustomList entries { id status score(format: POINT_10) progress updatedAt createdAt
+            startedAt { year month day } media { ${mediaShape} popularity } } }
         }
       }`
     : `query ($userId: Int, $status: MediaListStatus, $sort: [MediaListSort]) {
@@ -240,8 +281,8 @@ async function loadUserList(opts = {}) {
   if (myReq !== userProfileState.listReqId) return;
   // Same distinction loadMyList needed: a failed request is not an empty list.
   if (!data || !data.MediaListCollection) {
-    rows.innerHTML = `<div class="no-results">
-      Couldn't load this list.
+    rows.innerHTML = `<div class="state-panel" role="status">
+      <p class="state-panel-text">Couldn't load this list.</p>
       <button class="retry-btn" type="button">Retry</button>
     </div>`;
     rows.querySelector('.retry-btn')?.addEventListener('click', () => loadUserList({ fresh: true }));
@@ -254,18 +295,21 @@ async function loadUserList(opts = {}) {
     .flatMap(l => l.entries || []);
   if (isClientScoreSort) {
     entries = entries.slice().sort((a, b) => (b.media?.averageScore || 0) - (a.media?.averageScore || 0));
+  } else if (isAll && USER_ALL_SORTS[apiSort]) {
+    entries = entries.slice().sort(USER_ALL_SORTS[apiSort]);
   }
   if (!entries.length) {
-    rows.innerHTML = `<div class="no-results">
-      ${escapeHtml(userProfileState.name)}'s <strong>${escapeHtml(listStatusLabel(userProfileState.status))}</strong> list is empty.
-    </div>`;
+    const whose = userProfileState.name ? `${escapeHtml(userProfileState.name)}'s` : 'This';
+    rows.innerHTML = `<div class="state-panel" role="status"><p class="state-panel-text">
+      ${whose} <strong>${escapeHtml(listStatusLabel(userProfileState.status))}</strong> list is empty.
+    </p></div>`;
     return;
   }
   if (asGrid) {
     rows.innerHTML = entries.map((e) => renderListCard(e)).join('');
     return;
   }
-  const o = { ...myListOpts(), readonly: true, scoreBy: userProfileState.name };
+  const o = { ...myListOpts(), readonly: true, scoreBy: userProfileState.name || 'theirs' };
   rows.innerHTML = entries.map((e) => renderListEntryRow(e, o)).join('');
   Array.from(rows.children).forEach((wrap) => {
     const mediaId = parseInt(wrap.dataset.mediaId, 10);
@@ -394,7 +438,7 @@ function renderTrailerSection(trailer) {
       <h4>Trailer</h4>
       <div class="trailer-frame" data-trailer-site="${site}" data-trailer-id="${id}">
         <div class="trailer-thumb"${bgImageAttr(thumb)}></div>
-        <button class="trailer-play" aria-label="Play trailer">
+        <button class="trailer-play" type="button" aria-label="Play trailer">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
         </button>
       </div>
@@ -404,22 +448,19 @@ function renderTrailerSection(trailer) {
 
 // Lazy-load the YouTube/Dailymotion iframe on first click so the page itself
 // doesn't drag in 100+ KB of player chrome just because the user opened a
-// detail page they may scroll past.
-function wireTrailerFrame(body) {
-  const frame = body.querySelector('.trailer-frame');
-  if (!frame) return;
-  const open = () => {
-    // Re-validated here: dataset hands back the decoded value, whatever the
-    // markup said.
-    const src = trailerEmbedUrl(frame.dataset.trailerSite, frame.dataset.trailerId);
-    if (!src) return;
-    const iframe = document.createElement('iframe');
-    iframe.src = src;
-    iframe.title = 'Trailer';
-    iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    frame.replaceChildren(iframe);
-  };
-  frame.addEventListener('click', open, { once: true });
+// detail page they may scroll past. Wired once, on the overlay (see the
+// detail page's onPageClick handlers).
+function playTrailer(frame) {
+  if (frame.querySelector('iframe')) return;
+  // Re-validated here: dataset hands back the decoded value, whatever the
+  // markup said.
+  const src = trailerEmbedUrl(frame.dataset.trailerSite, frame.dataset.trailerId);
+  if (!src) return;
+  const iframe = document.createElement('iframe');
+  iframe.src = src;
+  iframe.title = 'Trailer';
+  iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  frame.replaceChildren(iframe);
 }
 
 // ============ THEME PICKER (dropdown row + modal list) ============
@@ -1805,28 +1846,41 @@ let followingReqId = 0;
 // until the first request succeeds.
 let followData = null;
 let followTab = 'following';
+// The last load failed and there's nothing to show: the page says so, with a
+// Retry, instead of skeleton rows forever.
+let followFailed = false;
 
-async function loadFollowing() {
+// opts.fresh: from a Retry tap — skip the cache, go to the network.
+async function loadFollowing(opts = {}) {
   if (!state.user) return;
   const myReq = ++followingReqId;
+  followFailed = false;
+  if (opts.fresh) renderFollowListIfOpen();
   const data = await anilist(FOLLOW_QUERY, { id: state.user.id }, {
-    priority: 'low',
+    priority: opts.fresh ? undefined : 'low',
+    fresh: !!opts.fresh,
     onFresh: (fresh) => { if (followingReqId === myReq) paintFollow(fresh); },
   });
   if (followingReqId !== myReq) return;
+  followFailed = !(data?.following && data?.followers) && !followData;
   paintFollow(data);
 }
 
 function paintFollow(data) {
   // A failed request is not "you follow nobody": keep what's up, or say so.
   if (data?.following && data?.followers) {
-    const list = (k) => ({
-      people: (data[k][k] || []).filter(u => u?.id && u?.name),
-      total: data[k].pageInfo?.total ?? (data[k][k] || []).length,
-      hasNext: !!data[k].pageInfo?.hasNextPage,
-      page: 1,
-    });
+    const list = (k) => {
+      const people = (data[k][k] || []).filter(u => u?.id && u?.name);
+      const total = data[k].pageInfo?.total ?? people.length;
+      const had = followData?.[k];
+      // Pages loaded with Load more stay loaded when Profile is revisited and
+      // page 1 comes back the same: rebuilding from page 1 dropped them.
+      if (had && had.page > 1 && had.total === total
+        && people.every((u, i) => had.people[i]?.id === u.id)) return had;
+      return { people, total, hasNext: !!data[k].pageInfo?.hasNextPage, page: 1 };
+    };
     followData = { following: list('following'), followers: list('followers') };
+    followFailed = false;
   }
   ['following', 'followers'].forEach((k) => {
     const n = followData ? formatNum(followData[k].total) : '';
@@ -1835,6 +1889,10 @@ function paintFollow(data) {
     if (seg) seg.textContent = n;
     if (hero) hero.textContent = n;
   });
+  renderFollowListIfOpen();
+}
+
+function renderFollowListIfOpen() {
   if (document.getElementById('follow-overlay')?.classList.contains('visible')) renderFollowList();
 }
 
@@ -1843,8 +1901,9 @@ function openFollowList(tab) {
   openPage('follow-overlay');
   document.querySelector('#follow-overlay .overlay-body').scrollTop = 0;
   renderFollowList();
-  // Opened before the counts landed (or after they failed): ask now.
-  if (!followData) loadFollowing();
+  // Opened before the counts landed (or after they failed): ask now, past
+  // the cache if the last try failed.
+  if (!followData) loadFollowing({ fresh: followFailed });
 }
 
 function renderFollowList() {
@@ -1854,6 +1913,14 @@ function renderFollowList() {
   syncSegState('follow-seg', 'follow', followTab);
   if (title) title.textContent = followTab === 'following' ? 'Following' : 'Followers';
   if (!followData) {
+    if (followFailed) {
+      list.innerHTML = `<div class="state-panel" role="status">
+        <p class="state-panel-text">Couldn't load this list.</p>
+        <button class="retry-btn" type="button" id="follow-retry">Retry</button>
+      </div>`;
+      document.getElementById('follow-retry').addEventListener('click', () => loadFollowing({ fresh: true }));
+      return;
+    }
     list.innerHTML = followingReqId
       ? Array(6).fill(`<div class="follow-row"><span class="follow-row-avatar skeleton"></span><span class="skeleton skel-line-sm"></span></div>`).join('')
       : '';
@@ -1861,9 +1928,9 @@ function renderFollowList() {
   }
   const d = followData[followTab];
   if (!d.people.length) {
-    list.innerHTML = `<div class="no-results">${followTab === 'following'
+    list.innerHTML = `<div class="state-panel" role="status"><p class="state-panel-text">${followTab === 'following'
       ? "You're not following anyone yet. Follow people on AniList and they'll show up here."
-      : 'Nobody follows you yet.'}</div>`;
+      : 'Nobody follows you yet.'}</p></div>`;
     return;
   }
   list.innerHTML = d.people.map((u) => `
@@ -2539,9 +2606,16 @@ async function loadMyList(opts = {}) {
 }
 
 // ============ SOCIAL TAB (friends-only activity feed) ============
-let socialReqId = 0;
 let socialScroller = null;
 let socialMode = null;
+// When the feed last loaded, and for whom. Coming back to the tab within
+// SOCIAL_KEEP_MS keeps it exactly as it was left — every page loaded, the
+// scroll, your likes and replies. After that (or on Refresh) it reloads from
+// AniList itself: a 15-minute-old cached feed hid new activity and brought
+// back cards without the likes you'd just made.
+let socialLoadedAt = 0;
+let socialLoadedFor = null;
+const SOCIAL_KEEP_MS = 5 * 60 * 1000;
 
 function formatRelativeTime(unixSeconds) {
   if (!unixSeconds) return '';
@@ -2552,106 +2626,150 @@ function formatRelativeTime(unixSeconds) {
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
   if (diff < 2592000) return `${Math.floor(diff / 604800)}w ago`;
-  return `${Math.floor(diff / 2592000)}mo ago`;
+  if (diff < 31536000) return `${Math.floor(diff / 2592000)}mo ago`;
+  return `${Math.floor(diff / 31536000)}y ago`;
 }
 
+// One selection set for every activity the app renders — the feed, the
+// single-activity page and the re-reads after an uncertain like or reply.
+const ACTIVITY_USER = 'id name avatar { large medium }';
+const ACTIVITY_REPLIES = `replies { id text createdAt user { ${ACTIVITY_USER} } }`;
+const ACTIVITY_FIELDS = `
+  ... on ListActivity {
+    id type status progress createdAt likeCount replyCount isLiked
+    user { ${ACTIVITY_USER} }
+    media { id type title { userPreferred english romaji } coverImage { large color } }
+    ${ACTIVITY_REPLIES}
+  }
+  ... on TextActivity {
+    id type text createdAt likeCount replyCount isLiked
+    user { ${ACTIVITY_USER} }
+    ${ACTIVITY_REPLIES}
+  }
+  ... on MessageActivity {
+    id type message createdAt likeCount replyCount isLiked
+    user: messenger { ${ACTIVITY_USER} }
+    ${ACTIVITY_REPLIES}
+  }`;
+const ACTIVITY_QUERY = `query ($id: Int) { Activity(id: $id) { ${ACTIVITY_FIELDS} } }`;
+
 function activityActionText(act) {
-  if (act.type === 'TEXT') return ''; // text activities render text body separately
   const status = act.status || '';
   // AniList sends this as a ready-made lowercase phrase ("watched episode",
-  // "rewatched episode", "plans to watch", "paused watching", "completed",
+  // "read chapter", "plans to watch", "paused watching", "completed",
   // "dropped") — NOT the MediaListStatus enum (CURRENT/COMPLETED/...) despite
-  // the field being named `status` on both types. Comparing against the enum
-  // here always missed, which is why this used to fall through to echoing
-  // the bare phrase with no episode number.
-  const episodeMatch = status.match(/^(.*?)\s*episode$/i);
-  if (episodeMatch && act.progress) {
+  // the field being named `status` on both types.
+  const unitMatch = status.match(/^(.*?)\s*(episode|chapter)$/i);
+  if (unitMatch) {
+    const verb = escapeHtml(unitMatch[1].charAt(0).toUpperCase() + unitMatch[1].slice(1));
+    // No number to show: "Watched Frieren", not "Watched episode of Frieren".
+    if (!act.progress) return verb;
     // `progress` is a string, and can be a range like "13 - 14" when someone
     // binges several episodes between AniList syncs, not just a single number.
     const raw = String(act.progress).trim();
     const isRange = raw.includes('-');
     const label = raw.replace(/\s*-\s*/g, '-');
-    const verb = escapeHtml(episodeMatch[1].charAt(0).toUpperCase() + episodeMatch[1].slice(1));
-    return `${verb} ${isRange ? 'episodes' : 'episode'} <strong>${escapeHtml(label)}</strong>`;
+    const unit = unitMatch[2].toLowerCase();
+    return `${verb} ${isRange ? unit + 's' : unit} <strong>${escapeHtml(label)}</strong>`;
   }
   return status ? escapeHtml(status.charAt(0).toUpperCase() + status.slice(1)) : '';
 }
 
-function renderReply(r) {
+const HEART_PATH = '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>';
+const REPLY_PATH = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
+
+// opts.pending: a reply on its way to AniList, drawn at once and confirmed
+// (or taken back) when the answer comes.
+function renderReply(r, opts = {}) {
   const ru = r.user;
   const ravatar = ru?.avatar?.large || ru?.avatar?.medium || '';
   return `
-    <div class="activity-reply">
+    <div class="activity-reply${opts.pending ? ' is-pending' : ''}"${r.id ? ` data-reply-id="${safeId(r.id)}"` : ''}>
       <div class="activity-reply-avatar"${bgImageAttr(ravatar)}></div>
       <div class="activity-reply-body">
         <div class="activity-reply-head">
           <span class="activity-reply-user">${escapeHtml(ru?.name || 'unknown')}</span>
-          <span class="activity-reply-time">${formatRelativeTime(r.createdAt)}</span>
+          <span class="activity-reply-time">${opts.pending ? 'Sending…' : formatRelativeTime(r.createdAt)}</span>
         </div>
-        <div class="activity-reply-text">${escapeHtml((r.text || '').slice(0, 600))}</div>
+        <div class="activity-reply-text">${renderAniListText(r.text, { full: opts.full }).html}</div>
       </div>
     </div>
   `;
 }
 
-function renderActivity(act) {
+function likeLabel(n) { return `Like (${formatNum(n)})`; }
+function repliesLabel(n) { return `Replies (${formatNum(n)})`; }
+
+// opts.full: the single-activity page — the whole text (the feed shows the
+// start of a long post, with Show more), images inline, replies open.
+function renderActivity(act, opts = {}) {
   if (!act) return '';
+  const full = !!opts.full;
   const u = act.user;
   const avatar = u?.avatar?.large || u?.avatar?.medium || '';
   const name = u?.name || 'someone';
   const time = formatRelativeTime(act.createdAt);
-  const likes = act.likeCount || 0;
-  const replies = act.replyCount || 0;
+  const likes = Math.max(0, act.likeCount || 0);
+  const replies = Math.max(0, act.replyCount || 0);
   const liked = !!act.isLiked;
-  const isText = act.type === 'TEXT';
+  // A message ("X sent you a message") is a text post with another field name.
+  const isText = act.type === 'TEXT' || act.type === 'MESSAGE';
   const m = act.media;
-  // Carried as JSON and turned into DOM on first expand (see toggleReplyPanel)
-  // rather than rendered up front for every card in the feed.
-  const replyData = escapeHtml(JSON.stringify(act.replies || []));
+  const aid = safeId(act.id);
 
-  // Compact two-line body: action + anime title inline, then reactions.
-  // Anime cover floats on the right as a small thumb so each card stays
-  // ~80px tall instead of the previous ~180px stacked layout.
-  const contentInner = isText
-    ? `<div class="activity-text">${escapeHtml(act.text || '').slice(0, 600)}</div>`
-    : (() => {
-        // "of" reads right after "watched episode 5" but not after
-        // "Completed" / "Dropped" / "Plans to watch" — only insert it for
-        // the episode-progress phrasing.
-        const connector = /episode$/i.test(act.status || '') ? ' of ' : ' ';
-        const title = m ? `${connector}<strong>${escapeHtml(pickTitle(m.title) || 'Unknown')}</strong>` : '';
-        return `<div class="activity-content">${activityActionText(act)}${title}</div>`;
-      })();
+  let contentInner;
+  if (isText) {
+    const raw = (act.type === 'MESSAGE' ? act.message : act.text) || '';
+    const { html, truncated } = full
+      ? renderAniListText(raw, { full: true })
+      : renderAniListText(raw, { limit: 280, maxLines: 6 });
+    contentInner = truncated
+      ? `<div class="activity-text" data-full-text="${escapeHtml(raw)}">${html}</div>
+         <button class="md-more" type="button">Show more</button>`
+      : `<div class="activity-text">${html}</div>`;
+  } else {
+    // "of" reads right after "watched episode 5" but not after "Completed" /
+    // "Dropped" / "Plans to watch", nor after a bare "Watched".
+    const connector = /(episode|chapter)$/i.test(act.status || '') && act.progress ? ' of ' : ' ';
+    const title = m ? `${connector}<strong>${escapeHtml(pickTitle(m.title) || 'Unknown')}</strong>` : '';
+    contentInner = `<div class="activity-content">${activityActionText(act)}${title}</div>`;
+  }
 
-  const thumb = (!isText && m)
-    ? `<div class="activity-thumb" data-media-id="${safeId(m.id)}" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</div>`
+  const thumb = (!isText && m && safeId(m.id))
+    ? `<button type="button" class="activity-thumb btn-bare" data-media-id="${safeId(m.id)}" aria-label="${escapeHtml(pickTitle(m.title) || 'Open show')}" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</button>`
     : '';
 
   const uid = safeId(u?.id);
-  const aid = safeId(act.id);
+  const userAttrs = `data-user-id="${uid}" data-user-name="${escapeHtml(u?.name || '')}"`;
+  // In the feed, replies are carried as JSON and turned into DOM on first
+  // expand (see toggleReplyPanel) rather than rendered for every card.
+  const replyList = full
+    ? `<div class="activity-reply-list" data-rendered="1">${(act.replies || []).map((r) => renderReply(r, { full: true })).join('')}</div>`
+    : '<div class="activity-reply-list"></div>';
+  const replyData = full ? '' : ` data-replies="${escapeHtml(JSON.stringify(act.replies || []))}"`;
   return `
     <div class="activity-card" data-activity-id="${aid}">
-      <div class="activity-avatar user-tap" data-user-id="${uid}" data-user-name="${escapeHtml(name)}">${coverImg(avatar)}</div>
+      <button type="button" class="activity-avatar user-tap btn-bare" ${userAttrs} aria-label="${escapeHtml(name)}">${coverImg(avatar)}</button>
       <div class="activity-body">
         <div class="activity-meta-row">
-          <span class="activity-user user-tap" data-user-id="${uid}" data-user-name="${escapeHtml(name)}">${escapeHtml(name)}</span>
+          <button type="button" class="activity-user user-tap btn-bare" ${userAttrs}>${escapeHtml(name)}</button>
           <span class="activity-time">· ${time}</span>
         </div>
         ${contentInner}
         <div class="activity-footer">
-          <button class="activity-action-btn like-btn${liked ? ' liked' : ''}" data-activity-id="${aid}">
-            <svg viewBox="0 0 24 24" fill="${liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-            <span>${likes}</span>
+          <button type="button" class="activity-action-btn like-btn${liked ? ' liked' : ''}" data-activity-id="${aid}" data-count="${likes}" aria-pressed="${liked}" aria-label="${likeLabel(likes)}">
+            <svg viewBox="0 0 24 24" fill="${liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HEART_PATH}</svg>
+            <span class="like-count">${formatNum(likes)}</span>
           </button>
-          <button class="activity-action-btn reply-toggle" data-activity-id="${aid}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span class="reply-count">${replies}</span>
+          <button type="button" class="activity-action-btn reply-toggle" data-activity-id="${aid}" data-count="${replies}" aria-expanded="${full}" aria-label="${repliesLabel(replies)}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${REPLY_PATH}</svg>
+            <span class="reply-count">${formatNum(replies)}</span>
           </button>
         </div>
-        <div class="activity-replies" data-activity-id="${aid}" data-replies="${replyData}">
-          <div class="activity-reply-list"></div>
+        <div class="activity-replies${full ? ' open' : ''}" data-activity-id="${aid}"${replyData}>
+          ${replyList}
           <form class="activity-reply-form" data-activity-id="${aid}">
-            <input class="activity-reply-input" type="text" placeholder="Reply…" maxlength="500" />
+            <input class="activity-reply-input" type="text" placeholder="Reply…" aria-label="Reply" maxlength="500" enterkeyhint="send" />
             <button class="activity-reply-send" type="submit">Send</button>
           </form>
         </div>
@@ -2661,118 +2779,114 @@ function renderActivity(act) {
   `;
 }
 
-async function loadSocial() {
+const ACTIVITY_SKELETON = `
+  <div class="activity-card">
+    <div class="activity-avatar skeleton"></div>
+    <div class="activity-body">
+      <div class="skeleton skel-act-name"></div>
+      <div class="skeleton skel-act-body"></div>
+    </div>
+  </div>`;
+
+// Prepended to the feed when it shows everyone's activity rather than your
+// friends', so strangers' posts never pass for your friends'. Kept in step
+// from the scroller's own append hook, so a fallback reached by Retry says so
+// too.
+function syncSocialNotice(feed) {
+  const existing = feed.querySelector(':scope > .social-fallback-notice');
+  if (socialMode !== 'global') { existing?.remove(); return; }
+  if (existing) return;
+  const notice = !state.user
+    ? `<strong>Showing everyone's activity.</strong> Sign in to see updates from people you follow on AniList.`
+    : `<strong>You don't have any followed friends with recent activity.</strong> Showing everyone's activity below — follow people on AniList to see them here first.`;
+  feed.insertAdjacentHTML('afterbegin', `<div class="social-fallback-notice" role="note">${notice}</div>`);
+}
+
+// opts.refresh: from the Refresh button — always reload, from AniList.
+async function loadSocial(opts = {}) {
   const feed = document.getElementById('social-feed');
   if (!feed) return;
-  const myReq = ++socialReqId;
-
-  const activityBody = `
-    ... on ListActivity {
-      id type status progress createdAt likeCount replyCount isLiked
-      user { id name avatar { large medium } }
-      media { id title { userPreferred english romaji } coverImage { large color } type }
-      replies { id text createdAt user { id name avatar { large medium } } }
-    }
-    ... on TextActivity {
-      id type text createdAt likeCount replyCount isLiked
-      user { id name avatar { large medium } }
-      replies { id text createdAt user { id name avatar { large medium } } }
-    }`;
 
   // Page 1 picks the mode (friends-first, fall back to global). Pages 2+
   // stick with whatever page 1 decided so the user doesn't see modes
   // interleave as they scroll. socialMode lives at module scope so the
   // scroller's captured closure stays in sync across reloads.
   //
-  // Filter to anime + text at the API level with type_in. Previously we
-  // pulled every activity type (manga, message, etc.) and threw away most
-  // of them client-side, which frequently left the feed looking empty.
+  // Filtered to anime + text at the API level with type_in: pulling every
+  // type and dropping most client-side left the feed looking empty.
   const rawItems = (data) => data?.Page?.activities || [];
-  const friendsQ = () =>
-    `query ($page: Int) { Page(page: $page, perPage: 25) { pageInfo { hasNextPage } activities(isFollowing: true, type_in: [ANIME_LIST, TEXT], sort: ID_DESC) { ${activityBody} } } }`;
-  const globalQ = () =>
-    `query ($page: Int) { Page(page: $page, perPage: 25) { pageInfo { hasNextPage } activities(type_in: [ANIME_LIST, TEXT], sort: ID_DESC) { ${activityBody} } } }`;
+  const pageOf = (data) => ({ items: rawItems(data), hasMore: !!data?.Page?.pageInfo?.hasNextPage });
+  const friendsQ = `query ($page: Int) { Page(page: $page, perPage: 25) { pageInfo { hasNextPage } activities(isFollowing: true, type_in: [ANIME_LIST, TEXT], sort: ID_DESC) { ${ACTIVITY_FIELDS} } } }`;
+  const globalQ = `query ($page: Int) { Page(page: $page, perPage: 25) { pageInfo { hasNextPage } activities(type_in: [ANIME_LIST, TEXT], sort: ID_DESC) { ${ACTIVITY_FIELDS} } } }`;
 
   if (!socialScroller) {
     const scrollEl = document.getElementById('content');
     socialScroller = setupInfiniteScroll(feed, scrollEl, async (page, ctx) => {
       if (page === 1) {
+        // A feed is only worth showing as it is now: page 1 always asks
+        // AniList (a failure still falls back to the saved copy).
+        const ctx1 = { ...ctx, fresh: true };
         // isFollowing needs a valid token — signed-out users skip straight
         // to the global feed so they see something instead of an error.
         if (!state.user) {
           socialMode = 'global';
-          const g = await anilist(globalQ(), { page }, ctx);
-          if (!g) return null;
-          return {
-            items: rawItems(g),
-            hasMore: g.Page?.pageInfo?.hasNextPage || false,
-          };
+          const g = await anilist(globalQ, { page }, ctx1);
+          return g ? pageOf(g) : null;
         }
         socialMode = null;
-        const data = await anilist(friendsQ(), { page }, ctx);
+        const data = await anilist(friendsQ, { page }, ctx1);
         // A failed friends query must not be read as "no friend activity" and
         // silently demote the user to the global feed — that hid the error AND
         // changed what they were looking at.
         if (!data) return null;
-        const items = rawItems(data);
-        if (items.length > 0) {
+        if (rawItems(data).length > 0) {
           socialMode = 'friends';
-          return { items, hasMore: data.Page?.pageInfo?.hasNextPage || false };
+          return pageOf(data);
         }
         // Friends genuinely had nothing — fall back to everyone
         socialMode = 'global';
-        const g = await anilist(globalQ(), { page }, ctx);
-        if (!g) return null;
-        return {
-          items: rawItems(g),
-          hasMore: g.Page?.pageInfo?.hasNextPage || false,
-        };
+        const g = await anilist(globalQ, { page }, ctx1);
+        return g ? pageOf(g) : null;
       }
-      const q = socialMode === 'friends' ? friendsQ() : globalQ();
-      const data = await anilist(q, { page }, ctx);
+      const data = await anilist(socialMode === 'friends' ? friendsQ : globalQ, { page }, ctx);
       // null means the request failed; returning an empty page here would
       // render as "no results" instead of an error the user can retry.
-      if (!data) return null;
-      return {
-        items: rawItems(data),
-        hasMore: data?.Page?.pageInfo?.hasNextPage || false,
-      };
-    }, renderActivity, attachActivityHandlers, (el) => {
-      el.innerHTML = Array(5).fill(`
-        <div class="activity-card">
-          <div class="activity-avatar skeleton"></div>
-          <div class="activity-body">
-            <div class="skeleton" style="height: 14px; width: 40%; border-radius: 4px; margin-bottom: 8px;"></div>
-            <div class="skeleton" style="height: 52px; border-radius: 8px;"></div>
-          </div>
-        </div>
-      `).join('');
-    });
+      return data ? pageOf(data) : null;
+    }, renderActivity, (grid) => {
+      attachActivityHandlers(grid);
+      syncSocialNotice(grid);
+    }, (el) => { el.innerHTML = Array(5).fill(ACTIVITY_SKELETON).join(''); });
   }
 
-  await socialScroller.reload();
-  if (socialReqId !== myReq) return;
-
-  // Different explanations for "signed out → global" vs "signed in but no
-  // followed friends → global". Both prepend a notice so the user knows
-  // what feed they're looking at.
-  if (socialMode === 'global') {
-    const notice = !state.user
-      ? `<strong>Showing everyone's activity.</strong> Sign in to see updates from people you follow on AniList.`
-      : `<strong>You don't have any followed friends with recent activity.</strong> Showing everyone's activity below — follow people on AniList to see them here first.`;
-    feed.insertAdjacentHTML('afterbegin', `<div class="social-fallback-notice">${notice}</div>`);
+  const who = state.user?.id || 0;
+  const loaded = !!feed.querySelector('.activity-card:not(.is-placeholder)');
+  if (!opts.refresh && loaded && socialLoadedFor === who && Date.now() - socialLoadedAt < SOCIAL_KEEP_MS) return;
+  socialLoadedAt = Date.now();
+  socialLoadedFor = who;
+  const btn = document.getElementById('social-refresh-btn');
+  if (btn) btn.disabled = true;
+  try {
+    await socialScroller.reload();
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
+
+document.getElementById('social-refresh-btn')?.addEventListener('click', () => {
+  document.getElementById('content')?.scrollTo({ top: 0 });
+  loadSocial({ refresh: true });
+});
 
 // ============ SINGLE ACTIVITY OVERLAY ============
 // "X liked your activity" used to open X's profile, because there was
 // nowhere else to go. This is the somewhere else: the post itself, rendered
 // by the same renderActivity/attachActivityHandlers pair the Social feed
-// uses, so likes and replies work here exactly as they do there.
+// uses, so likes and replies work here exactly as they do there — with the
+// whole text and the replies open, since this is the post you came to read.
 let activityReqId = 0;
 
 async function openActivity(activityId) {
-  const id = parseInt(activityId, 10);
+  const id = safeId(activityId);
   if (!id) return;
   openPage('activity-overlay', id);
   loadActivity(id);
@@ -2783,57 +2897,31 @@ async function loadActivity(id) {
   const body = document.getElementById('activity-body');
   if (!body) return;
   const myReq = ++activityReqId;
+  body.innerHTML = ACTIVITY_SKELETON;
 
-  body.innerHTML = `
-    <div class="activity-card">
-      <div class="activity-avatar skeleton"></div>
-      <div class="activity-body">
-        <div class="skeleton" style="height: 14px; width: 40%; border-radius: 4px; margin-bottom: 8px;"></div>
-        <div class="skeleton" style="height: 52px; border-radius: 8px;"></div>
-      </div>
-    </div>`;
-
-  // Same selection set as the feed, so renderActivity gets everything it
-  // expects. MessageActivity is included here but not in the feed: it can't
-  // appear in a public list, but you can certainly be notified about one.
-  const q = `query ($id: Int) {
-    Activity(id: $id) {
-      ... on ListActivity {
-        id type status progress createdAt likeCount replyCount isLiked
-        user { id name avatar { large medium } }
-        media { id title { userPreferred english romaji } coverImage { large color } type }
-        replies { id text createdAt user { id name avatar { large medium } } }
-      }
-      ... on TextActivity {
-        id type text createdAt likeCount replyCount isLiked
-        user { id name avatar { large medium } }
-        replies { id text createdAt user { id name avatar { large medium } } }
-      }
-      ... on MessageActivity {
-        id type message createdAt likeCount replyCount isLiked
-        user: messenger { id name avatar { large medium } }
-        replies { id text createdAt user { id name avatar { large medium } } }
-      }
-    }
-  }`;
-
-  let act = null;
-  try {
-    const data = await anilist(q, { id });
-    act = data?.Activity || null;
-  } catch (e) { /* handled by the empty state below */ }
+  // From AniList, not the cache: the likes and replies are the point, and a
+  // cached copy brought them back without your own. A failure still falls
+  // back to a saved copy if there is one.
+  const meta = {};
+  const data = await anilist(ACTIVITY_QUERY, { id }, { fresh: true, meta });
   if (myReq !== activityReqId) return;
+  const act = data?.Activity;
 
-  if (!act) {
+  if (!act?.id) {
+    const gone = meta.kind === 'notfound' || meta.kind === 'permanent';
     body.innerHTML = `
-      <div class="empty" style="padding: 40px 20px;">
-        <div class="empty-title">Couldn’t load this activity</div>
-        <div class="empty-text">It may have been deleted, or belong to a private account.</div>
+      <div class="state-panel" role="status">
+        <p class="state-panel-title">Couldn’t load this activity</p>
+        <p class="state-panel-text">${gone
+          ? 'It may have been deleted, or belong to a private account.'
+          : 'AniList didn’t answer. Check your connection and try again.'}</p>
+        ${gone ? '' : '<button class="retry-btn" type="button">Retry</button>'}
       </div>`;
+    body.querySelector('.retry-btn')?.addEventListener('click', () => loadActivity(id));
     return;
   }
 
-  body.innerHTML = renderActivity(act);
+  body.innerHTML = renderActivity(act, { full: true });
   attachActivityHandlers(body);
 }
 
@@ -2852,19 +2940,37 @@ function attachActivityHandlers(feed) {
   feed.addEventListener('click', (e) => {
     // Order matters: check the most specific targets first, since a tap on
     // the avatar is also inside the card.
+    const spoiler = e.target.closest('.md-spoiler-btn');
+    if (spoiler && feed.contains(spoiler)) {
+      const hidden = spoiler.nextElementSibling;
+      if (hidden) hidden.hidden = false;
+      spoiler.remove();
+      return;
+    }
+
+    const more = e.target.closest('.md-more');
+    if (more && feed.contains(more)) {
+      const textEl = more.previousElementSibling;
+      if (textEl?.dataset.fullText !== undefined) {
+        textEl.innerHTML = renderAniListText(textEl.dataset.fullText, { full: true }).html;
+        delete textEl.dataset.fullText;
+      }
+      more.remove();
+      return;
+    }
+
     const userEl = e.target.closest('.user-tap');
     if (userEl && feed.contains(userEl)) {
       e.stopPropagation();
-      const id = parseInt(userEl.dataset.userId, 10);
-      const name = userEl.dataset.userName;
-      if (id > 0 && name) openUser(id, name);
+      const id = safeId(userEl.dataset.userId);
+      if (id) openUser(id, userEl.dataset.userName);
       return;
     }
 
     const thumb = e.target.closest('.activity-thumb');
     if (thumb && feed.contains(thumb)) {
-      const id = parseInt(thumb.dataset.mediaId, 10);
-      if (!isNaN(id)) openMedia(id);
+      const id = safeId(thumb.dataset.mediaId);
+      if (id) openMedia(id);
       return;
     }
 
@@ -2890,27 +2996,69 @@ function attachActivityHandlers(feed) {
   });
 }
 
+const LIKE_MUTATION = `mutation ($id: Int) {
+  ToggleLikeV2(id: $id, type: ACTIVITY) {
+    ... on ListActivity { id likeCount isLiked }
+    ... on TextActivity { id likeCount isLiked }
+    ... on MessageActivity { id likeCount isLiked }
+  }
+}`;
+
+// Every copy of one activity's like button on screen — the feed and the
+// activity page can both show the same post.
+function paintLike(activityId, liked, count) {
+  document.querySelectorAll(`.like-btn[data-activity-id="${safeId(activityId)}"]`).forEach((btn) => {
+    const n = Math.max(0, count);
+    btn.classList.toggle('liked', liked);
+    btn.dataset.count = String(n);
+    btn.setAttribute('aria-pressed', String(liked));
+    btn.setAttribute('aria-label', likeLabel(n));
+    btn.querySelector('svg')?.setAttribute('fill', liked ? 'currentColor' : 'none');
+    const c = btn.querySelector('.like-count');
+    if (c) c.textContent = formatNum(n);
+  });
+}
+
+// What AniList says now, for when a write's outcome is unknown (it may have
+// landed before the connection dropped). Live, never cached.
+async function readActivity(id) {
+  const data = await anilist(ACTIVITY_QUERY, { id }, { cache: false });
+  return data?.Activity?.id ? data.Activity : null;
+}
+
+// The heart turns over at once and the count moves; AniList's answer then
+// confirms it. A failure puts it back and says so. A like is a toggle, so it
+// is never re-sent blind: when the outcome is unknown, the activity is read
+// back and shown as it really is.
 async function handleLikeTap(btn) {
   if (!state.user) return openSignInModal();
-  const id = parseInt(btn.dataset.activityId, 10);
-  if (isNaN(id)) return;
-  // Guard against double-fire from an impatient double tap — the mutation
-  // is a toggle, so two in flight would cancel each other out.
+  const id = safeId(btn.dataset.activityId);
+  if (!id) return;
+  // A second tap while one is in flight would toggle it straight back.
   if (btn.dataset.busy === '1') return;
   btn.dataset.busy = '1';
-  const mutation = `mutation ($id: Int) {
-    ToggleLikeV2(id: $id, type: ACTIVITY) { ... on ListActivity { id likeCount isLiked } ... on TextActivity { id likeCount isLiked } }
-  }`;
+  const wasLiked = btn.classList.contains('liked');
+  const oldCount = parseInt(btn.dataset.count, 10) || 0;
+  paintLike(id, !wasLiked, oldCount + (wasLiked ? -1 : 1));
   try {
-    const data = await anilist(mutation, { id });
+    const meta = {};
+    const data = await anilist(LIKE_MUTATION, { id }, { meta });
     const updated = data?.ToggleLikeV2;
-    if (updated) {
-      btn.classList.toggle('liked', updated.isLiked);
-      const countEl = btn.querySelector('span');
-      if (countEl) countEl.textContent = updated.likeCount;
-      const svg = btn.querySelector('svg');
-      if (svg) svg.setAttribute('fill', updated.isLiked ? 'currentColor' : 'none');
+    if (typeof updated?.isLiked === 'boolean') {
+      paintLike(id, updated.isLiked, updated.likeCount ?? oldCount);
+      return;
     }
+    // Landed but in a shape we didn't ask for, or may have landed: ask.
+    if (updated || meta.uncertain) {
+      const now = await readActivity(id);
+      if (now && typeof now.isLiked === 'boolean') {
+        paintLike(id, now.isLiked, now.likeCount || 0);
+        if (now.isLiked === wasLiked) showToast(wasLiked ? 'Couldn’t remove your like — try again' : 'Couldn’t like that — try again');
+        return;
+      }
+    }
+    paintLike(id, wasLiked, oldCount);
+    showToast(wasLiked ? 'Couldn’t remove your like — try again' : 'Couldn’t like that — try again');
   } finally {
     delete btn.dataset.busy;
   }
@@ -2918,10 +3066,11 @@ async function handleLikeTap(btn) {
 
 function toggleReplyPanel(feed, btn) {
   const id = btn.dataset.activityId;
-  const panel = feed.querySelector(`.activity-replies[data-activity-id="${id}"]`);
+  const panel = feed.querySelector(`.activity-replies[data-activity-id="${safeId(id)}"]`);
   if (!panel) return;
-  panel.classList.toggle('open');
-  if (!panel.classList.contains('open')) return;
+  const open = panel.classList.toggle('open');
+  btn.setAttribute('aria-expanded', String(open));
+  if (!open) return;
 
   ensureRepliesRendered(panel);
 
@@ -2939,11 +3088,24 @@ function ensureRepliesRendered(panel) {
   list.dataset.rendered = '1';
   let replies = [];
   try { replies = JSON.parse(panel.dataset.replies || '[]'); } catch (err) {}
-  if (replies.length) list.innerHTML = replies.map(renderReply).join('');
+  if (replies.length) list.innerHTML = replies.map((r) => renderReply(r)).join('');
   delete panel.dataset.replies;  // free the payload once it's DOM
   return list;
 }
 
+function bumpReplyCount(activityId, delta) {
+  document.querySelectorAll(`.reply-toggle[data-activity-id="${safeId(activityId)}"]`).forEach((btn) => {
+    const n = Math.max(0, (parseInt(btn.dataset.count, 10) || 0) + delta);
+    btn.dataset.count = String(n);
+    btn.setAttribute('aria-label', repliesLabel(n));
+    const c = btn.querySelector('.reply-count');
+    if (c) c.textContent = formatNum(n);
+  });
+}
+
+// The reply shows at once, marked as sending. A reply is never re-sent
+// blind (it would post twice): when the outcome is unknown, the activity is
+// read back to see whether it landed.
 async function submitReply(form) {
   if (!state.user) return openSignInModal();
   const input = form.querySelector('.activity-reply-input');
@@ -2952,25 +3114,40 @@ async function submitReply(form) {
   const sendBtn = form.querySelector('.activity-reply-send');
   if (sendBtn.disabled) return;
   sendBtn.disabled = true;
-  const activityId = parseInt(form.dataset.activityId, 10);
+  const activityId = safeId(form.dataset.activityId);
+  const list = ensureRepliesRendered(form.closest('.activity-replies'));
+  const me = { id: state.user.id, name: state.user.name, avatar: state.user.avatar };
+  const tmp = document.createElement('div');
+  tmp.innerHTML = renderReply({ text, user: me }, { pending: true });
+  const pending = tmp.firstElementChild;
+  if (list && pending) list.appendChild(pending);
+  input.value = '';
+  bumpReplyCount(activityId, 1);
   const mutation = `mutation ($activityId: Int, $text: String) {
     SaveActivityReply(activityId: $activityId, text: $text) {
-      id text createdAt user { id name avatar { large medium } }
+      id text createdAt user { ${ACTIVITY_USER} }
     }
   }`;
   try {
-    const data = await anilist(mutation, { activityId, text });
-    const reply = data?.SaveActivityReply;
-    if (reply) {
-      // Render any stored replies first, so appending can't leave the new one
-      // as the only entry (and can't be clobbered by a later lazy render).
-      const list = ensureRepliesRendered(form.closest('.activity-replies'));
-      if (list) list.insertAdjacentHTML('beforeend', renderReply(reply));
-      input.value = '';
-      const card = form.closest('.activity-card');
-      const count = card?.querySelector('.reply-count');
-      if (count) count.textContent = (parseInt(count.textContent || '0', 10) + 1);
+    const meta = {};
+    const data = await anilist(mutation, { activityId, text }, { meta });
+    let reply = data?.SaveActivityReply;
+    if (!reply?.id && meta.uncertain) {
+      const now = await readActivity(activityId);
+      reply = (now?.replies || []).slice().reverse()
+        .find((r) => r?.user?.id === state.user?.id && (r.text || '').trim() === text) || null;
     }
+    if (reply?.id) {
+      const done = document.createElement('div');
+      done.innerHTML = renderReply(reply, { full: !!form.closest('#activity-body') });
+      pending?.replaceWith(done.firstElementChild);
+      return;
+    }
+    pending?.remove();
+    bumpReplyCount(activityId, -1);
+    // Give the text back, unless they've started another.
+    if (!input.value) input.value = text;
+    showToast('Couldn’t post your reply — try again');
   } finally {
     sendBtn.disabled = false;
   }
@@ -3487,8 +3664,10 @@ onPageClick('studio-overlay', '#studio-sort-btn', () => {
 // ============ CHARACTER OVERLAY ============
 let currentMedia = null;
 
-function openCharacter(charId) {
-  const edge = currentMedia?.characters?.edges?.find(e => e.node.id === charId);
+// `media` is the show page the character was tapped on (its cast arrived with
+// the below-the-fold request).
+function openCharacter(charId, media = currentMedia) {
+  const edge = media?.characters?.edges?.find(e => e?.node?.id === charId);
   if (!edge) return;
   const char = edge.node;
   const vas = edge.voiceActors || [];
@@ -3511,27 +3690,23 @@ function openCharacter(charId) {
     </div>
     ${vas.length ? `
       <div class="va-list">
-        ${vas.map(va => `
-          <div class="va-row" data-va-id="${safeId(va.id)}" data-va-name="${escapeHtml(va.name?.userPreferred || '')}">
-            <div class="va-image"${bgImageAttr(va.image?.large)}></div>
-            <div class="va-info">
-              <div class="va-name">${escapeHtml(va.name?.userPreferred || '')}</div>
-              <div class="va-lang">${escapeHtml(va.languageV2 || 'Voice actor')}</div>
-            </div>
-            <svg class="va-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-          </div>
+        ${vas.filter(va => safeId(va?.id)).map(va => `
+          <button type="button" class="va-row btn-bare" data-va-id="${safeId(va.id)}" data-va-name="${escapeHtml(va.name?.userPreferred || '')}">
+            <span class="va-image"${bgImageAttr(va.image?.large)}></span>
+            <span class="va-info">
+              <span class="va-name">${escapeHtml(va.name?.userPreferred || '')}</span>
+              <span class="va-lang">${escapeHtml(va.languageV2 || 'Voice actor')}</span>
+            </span>
+            <svg class="va-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
         `).join('')}
       </div>
     ` : `
-      <div class="no-results">No voice actors listed for this character.</div>
+      <div class="state-panel" role="status"><p class="state-panel-text">No voice actors listed for this character.</p></div>
     `}
   `;
-  body.querySelectorAll('.va-row').forEach(row => {
-    row.addEventListener('click', () => {
-      openVA(parseInt(row.dataset.vaId, 10), row.dataset.vaName);
-    });
-  });
 }
+onPageClick('character-overlay', '.va-row', (row) => openVA(safeId(row.dataset.vaId), row.dataset.vaName));
 
 // ============ STAFF (VOICE ACTOR) OVERLAY ============
 
@@ -3686,6 +3861,31 @@ async function loadStaff() {
 
 
 // ============ MEDIA DETAIL ============
+// Bumped on every openMedia so a slow response for an anime the user has
+// already navigated away from can't overwrite the one they're looking at.
+// detailReqOf holds the newest request per detail body, detailPageMedia the
+// show each body is rendering — the page's own copy of the cached response,
+// which the sections below the fold are added to (see openMedia).
+let detailReqId = 0;
+const detailReqOf = new WeakMap();
+const detailPageMedia = new WeakMap();
+
+// Every detail page there is: the one on screen and any set aside under
+// another show (see PAGE STACK). A write repaints all of them, so Back never
+// returns to a page that still shows the old progress or score.
+function detailBodies() {
+  const out = [];
+  const live = document.getElementById('detail-body');
+  if (live) out.push(live);
+  pageStack.forEach((e) => { if (e.id === 'detail-overlay' && e.saved?.body) out.push(e.saved.body); });
+  return out;
+}
+
+// The show a click inside a detail page belongs to.
+function detailMediaOf(el) {
+  return detailPageMedia.get(el.closest('.overlay-body')) || null;
+}
+
 // Fetches list entries from people you follow who have this anime, then
 // renders a horizontal row of their avatars above the Genres section.
 // Signed-in only — `isFollowing: true` needs auth to know who "you" are.
@@ -3698,15 +3898,10 @@ async function loadDetailFriends(mediaId, body) {
       }
     }
   }`;
-  let entries;
-  try {
-    // Low priority: a nice-to-have row, and the fourth request a show used to
-    // cost. Under a busy minute the budget drops it and the row stays hidden.
-    const data = await anilist(q, { mediaId }, { priority: 'low' });
-    entries = data?.Page?.mediaList || [];
-  } catch (e) {
-    return; // silently fail — this is a nice-to-have, not core content
-  }
+  // Low priority: a nice-to-have row, and the fourth request a show used to
+  // cost. Under a busy minute the budget drops it and the row stays hidden.
+  const data = await anilist(q, { mediaId }, { priority: 'low' });
+  const entries = data?.Page?.mediaList || [];
   // Bail if this page shows a different anime by now. Looked up after the
   // wait: a refresh re-renders the page, section and all.
   if (detailPageMedia.get(body)?.id !== mediaId) return;
@@ -3718,45 +3913,26 @@ async function loadDetailFriends(mediaId, body) {
     PAUSED: 'Paused', DROPPED: 'Dropped', REPEATING: 'Rewatching',
   };
   const avatars = entries
-    .filter(e => e?.user?.id && e?.user?.name)
+    .filter(e => safeId(e?.user?.id) && e?.user?.name)
     .map((e) => {
       const src = e.user.avatar?.medium || e.user.avatar?.large || '';
-      const status = e.status || '';
+      const status = STATUS_TITLES[e.status] ? e.status : '';
       const title = `${e.user.name} · ${STATUS_TITLES[status] || 'On list'}${e.score ? ` · ${e.score}★` : ''}`;
       return `
-        <div class="friend-avatar user-tap" data-user-id="${safeId(e.user.id)}" data-user-name="${escapeHtml(e.user.name)}" data-status="${escapeHtml(status)}" title="${escapeHtml(title)}">
-          <div class="friend-avatar-img"${bgImageAttr(src)}></div>
-          <div class="friend-avatar-name">${escapeHtml(e.user.name)}</div>
-        </div>`;
+        <button type="button" class="friend-avatar user-tap btn-bare" data-user-id="${safeId(e.user.id)}" data-user-name="${escapeHtml(e.user.name)}" data-status="${status}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">
+          <span class="friend-avatar-img"${bgImageAttr(src)}></span>
+          <span class="friend-avatar-name">${escapeHtml(e.user.name)}</span>
+        </button>`;
     }).join('');
+  if (!avatars) return;
 
   section.innerHTML = `
     <h4>Friends</h4>
     <div class="friends-avatars">${avatars}</div>
   `;
   section.hidden = false;
-
-  section.querySelectorAll('.user-tap').forEach((el) => {
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const uid = parseInt(el.dataset.userId, 10);
-      const uname = el.dataset.userName;
-      if (uid > 0 && uname) openUser(uid, uname);
-    });
-  });
 }
 
-// Bumped on every openMedia so a slow response for an anime the user has
-// already navigated away from can't overwrite the one they're looking at.
-// detailReqOf holds the newest request per detail body, detailPageMedia the
-// show each body is rendering (see openMedia).
-let detailReqId = 0;
-const detailReqOf = new WeakMap();
-const detailPageMedia = new WeakMap();
-
-// Fetches the below-the-fold sections and fills in the placeholders left by
-// openMedia. Every write re-checks that the user is still on the same anime,
-// since this resolves well after the core render.
 // Placeholders for the below-the-fold sections, shown the moment the detail
 // renders. Previously these stayed `hidden` until their data arrived, so the
 // page looked finished — streaming links and the trailer come from the CORE
@@ -3773,7 +3949,7 @@ function showDetailSkeletons(body) {
     charsRow.innerHTML = Array(4).fill(`
       <div class="character-card">
         <div class="character-image skeleton"></div>
-        <div class="skeleton" style="height: 11px; width: 80%; margin: 6px auto 0; border-radius: 4px;"></div>
+        <div class="skeleton skel-char-name"></div>
       </div>
     `).join('');
     body.querySelector('[data-chars-section]').hidden = false;
@@ -3791,74 +3967,62 @@ function clearSection(body, sectionSel) {
   if (holder) holder.innerHTML = '';
 }
 
-async function loadDetailExtras(mediaId, body, pending) {
-  const myReq = detailReqOf.get(body);
-  const stale = () => detailReqOf.get(body) !== myReq;
+const DETAIL_BELOW_QUERY = `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_BELOW} } }`;
 
-  // Both halves read the same below-the-fold response (one request); they
-  // stay separate renderers, each with its own fallback query.
-  await Promise.all([
-    renderDetailCards(mediaId, body, stale, pending),
-    renderDetailCharacters(mediaId, body, stale, pending),
-  ]);
+// Fills relations, recommendations and characters from the one below-the-fold
+// request (MEDIA_DETAIL_BELOW), which openMedia starts alongside the core one.
+// Guarded by the show, not by detailReqOf: a header refresh after an edit
+// bumps that, and must not strand these sections as skeletons.
+async function loadDetailExtras(mediaId, body, pending) {
+  const page = detailPageMedia.get(body);
+  const stale = () => detailPageMedia.get(body) !== page;
+  const data = (await pending)?.Media || null;
+  if (stale() || !page) return;
+
+  if (!data) {
+    ['[data-recs-section]', '[data-relations-section]', '[data-chars-section]'].forEach((s) => clearSection(body, s));
+    const slot = body.querySelector('[data-extras-error]');
+    if (!slot) return;
+    slot.innerHTML = `<div class="state-panel is-inline" role="status">
+      <span>Couldn't load characters and related shows.</span>
+      <button class="retry-btn" type="button">Retry</button></div>`;
+    slot.hidden = false;
+    slot.querySelector('.retry-btn').addEventListener('click', () => {
+      slot.hidden = true;
+      slot.innerHTML = '';
+      showDetailSkeletons(body);
+      loadDetailExtras(mediaId, body, anilist(DETAIL_BELOW_QUERY, { id: mediaId }, { fresh: true }));
+    });
+    return;
+  }
+  // The page's own copy, never the cached response: openCharacter reads the
+  // cast from here, and a relations setting change re-walks from here.
+  page.characters = data.characters;
+  page.relations = data.relations;
+  page.recommendations = data.recommendations;
+  renderDetailCharacters(body, data);
+  renderDetailRecs(body, data);
+  renderDetailRelations(body, data.relations, mediaId, stale);
 }
 
 // Characters: the heavy half (12 characters, each with a voiceActors array).
-async function renderDetailCharacters(mediaId, body, stale, pending) {
-  let data = null;
-  try {
-    const q = `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CHARACTERS} } }`;
-    data = (await (pending || anilist(q, { id: mediaId })))?.Media;
-  } catch (e) { /* fall through to clearing the skeleton */ }
-  if (stale()) return;
-
-  const charEdges = data?.characters?.edges || [];
+function renderDetailCharacters(body, data) {
+  const charEdges = (data?.characters?.edges || []).filter((e) => safeId(e?.node?.id));
   const charsRow = body.querySelector('[data-chars-row]');
   if (!charEdges.length || !charsRow) return clearSection(body, '[data-chars-section]');
-
-  // openCharacter looks the tapped character up on currentMedia, which is
-  // built from the CORE query — without this the lookup misses and every
-  // character tap silently does nothing (the v4.37 regression). The page's
-  // own copy, never the cached response (see openMedia).
-  Object.assign(detailPageMedia.get(body), data);
-
   charsRow.innerHTML = charEdges.map((e) => `
-    <div class="character-card" data-character-id="${safeId(e.node.id)}">
-      <div class="character-image">${coverImg(e.node.image?.large)}</div>
-      <div class="character-name">${escapeHtml(e.node.name?.userPreferred || '')}</div>
-      <div class="character-role">${e.role ? escapeHtml(e.role.toLowerCase()) : ''}</div>
-    </div>
+    <button type="button" class="character-card btn-bare" data-character-id="${safeId(e.node.id)}">
+      <span class="character-image">${coverImg(e.node.image?.large)}</span>
+      <span class="character-name">${escapeHtml(e.node.name?.userPreferred || '')}</span>
+      <span class="character-role">${e.role ? escapeHtml(e.role.toLowerCase()) : ''}</span>
+    </button>
   `).join('');
   body.querySelector('[data-chars-section]').hidden = false;
-  // Wired here rather than in openMedia because the cards don't exist until
-  // now. Runs once per openMedia, so handlers can't stack.
-  charsRow.addEventListener('click', (ev) => {
-    const card = ev.target.closest('.character-card');
-    if (!card) return;
-    const cid = parseInt(card.dataset.characterId, 10);
-    if (!isNaN(cid)) openCharacter(cid);
-  });
 }
 
-// Relations + recommendations: the light half, and the one the user actually
-// hits first on the way down the page.
-async function renderDetailCards(mediaId, body, stale, pending) {
-  let data = null;
-  try {
-    const q = `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CARDS} } }`;
-    data = (await (pending || anilist(q, { id: mediaId })))?.Media;
-  } catch (e) { /* fall through to clearing the skeletons */ }
-  if (stale()) return;
-  if (!data) {
-    clearSection(body, '[data-recs-section]');
-    clearSection(body, '[data-relations-section]');
-    return;
-  }
-  Object.assign(detailPageMedia.get(body), data);
-
-  // Recommendations
-  const recs = (data.recommendations?.edges || [])
-    .map((e) => e.node?.mediaRecommendation)
+function renderDetailRecs(body, data) {
+  const recs = (data?.recommendations?.edges || [])
+    .map((e) => e?.node?.mediaRecommendation)
     .filter((r) => r?.type === 'ANIME');
   const recsCarousel = body.querySelector('[data-recs-carousel]');
   if (recs.length && recsCarousel) {
@@ -3867,24 +4031,25 @@ async function renderDetailCards(mediaId, body, stale, pending) {
   } else {
     clearSection(body, '[data-recs-section]');
   }
+}
 
-  // Relations — expandRelations walks PREQUEL/SEQUEL outward so the whole
-  // season chain shows, not just the directly adjacent entries.
+// Relations — expandRelations walks PREQUEL/SEQUEL outward so the whole
+// season chain shows, not just the directly adjacent entries.
+async function renderDetailRelations(body, relations, mediaId, stale) {
   const relSection = body.querySelector('[data-relations-section]');
   const relCarousel = body.querySelector('[data-relations-carousel]');
   if (!relSection || !relCarousel) return;
 
-  const direct = filterRelations(data.relations?.edges);
+  const direct = filterRelations(relations?.edges);
   if (direct.length) {
     relCarousel.innerHTML = direct.map(renderRelationCard).join('');
     relSection.hidden = false;
   } else {
     // Nothing showable yet — drop the skeleton rather than leaving it up while
-    // the walk runs. It matters even when relations came back non-empty: a show
-    // whose only relation is its source manga filters down to nothing here, and
-    // the walk will never find an anime either, so the section would otherwise
-    // sit there full of placeholders forever. paint() re-shows it if the walk
-    // does turn something up.
+    // the walk runs. A show whose only relation is its source manga filters
+    // down to nothing here, and the walk will never find an anime either, so
+    // the section would otherwise sit there full of placeholders forever.
+    // paint() re-shows it if the walk does turn something up.
     relCarousel.innerHTML = '';
     relSection.hidden = true;
   }
@@ -3896,15 +4061,27 @@ async function renderDetailCards(mediaId, body, stale, pending) {
     relSection.hidden = false;
   };
   try {
-    paint(await expandRelations(data.relations?.edges, mediaId, paint));
+    paint(await expandRelations(relations?.edges, mediaId, paint));
   } catch (e) { /* the direct list above stays as the fallback */ }
+}
+
+// Settings → Relations changed: re-walk every open show from the relations it
+// already has, instead of reloading the page (which only happens for the page
+// on top — and Settings is on top when the setting changes).
+function refreshDetailRelations() {
+  detailBodies().forEach((body) => {
+    const page = detailPageMedia.get(body);
+    if (!page?.relations) return;
+    renderDetailRelations(body, page.relations, page.id, () => detailPageMedia.get(body) !== page);
+  });
 }
 
 // The top of the detail page: banner, cover, title, the numbers, what airs
 // next, and the actions. One function for two callers — the full render, and
 // the instant one openMedia paints from cached card data (`seed`), which has
 // no studio, banner, member counts or full list entry yet. Those slots are
-// left out or skeletoned so the full render lands without the layout moving.
+// skeletoned at their real size, and the next-episode line is drawn from the
+// card's own airing data, so the full render lands without the layout moving.
 function detailHeadHtml(m, seed) {
   const cover = m.coverImage || {};
   const titleText = pickTitle(m.title);
@@ -3914,15 +4091,20 @@ function detailHeadHtml(m, seed) {
     .map(cssUrl).join(', '));
   const tint = safeTint(cover.color);
   const banner = safeImageUrl(m.bannerImage) ? escapeHtml(cssUrl(m.bannerImage)) : (seed ? 'none' : layers || 'none');
+  const bigCover = safeImageUrl(cover.extraLarge || cover.large);
 
   const sub = [];
   const studio = m.studios?.nodes?.[0];
-  if (studio) sub.push(`<span class="sub-studio" data-studio-id="${safeId(studio.id)}" data-studio-name="${escapeHtml(studio.name)}">${escapeHtml(studio.name)}</span>`);
+  if (studio && safeId(studio.id) && studio.name) {
+    sub.push(`<button type="button" class="sub-studio btn-bare" data-studio-id="${safeId(studio.id)}" data-studio-name="${escapeHtml(studio.name)}">${escapeHtml(studio.name)}</button>`);
+  } else if (seed) {
+    sub.push('<i class="skeleton sub-studio-skel"></i>');
+  }
   const seasonText = m.season ? `${capitalize(m.season)} ${m.seasonYear || ''}`.trim() : (m.startDate?.year || '');
   if (seasonText) sub.push(escapeHtml(String(seasonText)));
   const fmt = FORMAT_OPTIONS.find(o => o.value === m.format)?.label;
   if (fmt) sub.push(escapeHtml(fmt));
-  if (m.episodes) sub.push(`${m.episodes} ${m.episodes === 1 ? 'episode' : 'episodes'}`);
+  if (m.episodes) sub.push(`${safeId(m.episodes)} ${m.episodes === 1 ? 'episode' : 'episodes'}`);
   const airingStatus = AIRING_STATUS_OPTIONS.find(o => o.value === m.status)?.label;
   if (airingStatus) sub.push(airingStatus);
 
@@ -3938,7 +4120,7 @@ function detailHeadHtml(m, seed) {
     const mine = entry?.score > 0 ? entry.score : null;
     stats.push(seed
       ? stat('<i class="skeleton dstat-skel"></i>', 'Your score')
-      : `<button type="button" class="dstat dstat-you score-clickable${mine ? ' rated' : ''}" id="detail-score-pill"><strong>${mine ?? '+'}</strong><span>${mine ? 'Your score' : 'Rate'}</span></button>`);
+      : `<button type="button" class="dstat dstat-you score-clickable${mine ? ' rated' : ''}" id="detail-score-pill" aria-label="${mine ? `Your score ${mine} — change` : 'Rate this anime'}"><strong>${mine ?? '+'}</strong><span>${mine ? 'Your score' : 'Rate'}</span></button>`);
   }
   if (seed) {
     stats.push(stat('<i class="skeleton dstat-skel"></i>', 'Members'), stat('<i class="skeleton dstat-skel"></i>', 'Favourites'));
@@ -3947,21 +4129,26 @@ function detailHeadHtml(m, seed) {
     stats.push(stat(m.favourites ? formatNum(m.favourites) : '—', 'Favourites'));
   }
 
-  const airing = !seed && m.nextAiringEpisode ? formatNextEpisode(m.nextAiringEpisode) : '';
+  // Counted from airingAt and kept live while the page is open (see
+  // tickAiringCountdowns), so a cached copy can't freeze it.
+  const next = m.nextAiringEpisode;
+  const airing = next?.episode ? `<div class="detail-airing" data-airing-at="${safeId(next.airingAt)}" data-episode="${safeId(next.episode)}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span class="detail-airing-text">Next episode ${escapeHtml(formatNextEpisode(next))}</span></div>` : '';
 
   let actions;
   if (seed) {
     actions = '<div class="skeleton detail-action-skel"></div>';
   } else if (!signedIn) {
-    actions = '<button class="btn-primary" onclick="signIn()">Sign in to track</button>';
+    actions = '<button class="btn-primary" type="button" onclick="signIn()">Sign in to track</button>';
   } else {
-    const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+    const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
     const list = entry
-      ? `<button class="btn-primary list-btn-on" id="detail-list-btn" data-media-id="${safeId(m.id)}">${CHECK}
+      ? `<button class="btn-primary list-btn-on" type="button" id="detail-list-btn" data-media-id="${safeId(m.id)}">${CHECK}
           <span id="detail-list-label">${escapeHtml(listStatusLabel(entry.status))}</span>${entry.progress != null
-            ? `<span class="list-btn-prog" id="detail-list-prog">${entry.progress}/${m.episodes || '?'}</span>` : ''}
+            ? `<span class="list-btn-prog" id="detail-list-prog">${safeId(entry.progress)}/${m.episodes || '?'}</span>` : ''}
         </button>`
-      : `<button class="btn-primary" id="detail-list-btn" data-media-id="${safeId(m.id)}">+ Add to list</button>`;
+      : `<button class="btn-primary" type="button" id="detail-list-btn" data-media-id="${safeId(m.id)}">+ Add to list</button>`;
     // +1 without opening the sheet, while there's an episode left to count.
     const watching = entry && (entry.status === 'CURRENT' || entry.status === 'REPEATING');
     const room = !m.episodes || (entry?.progress || 0) < m.episodes;
@@ -3970,29 +4157,51 @@ function detailHeadHtml(m, seed) {
     actions = list + plus;
   }
   const share = seed ? '' : `<button class="icon-btn" id="detail-share-btn" type="button" aria-label="Share" data-share-id="${safeId(m.id)}" data-share-title="${escapeHtml(titleText || 'this anime')}">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>
     </button>`;
 
-  return `
+  const coverStyle = ` style="background-image:${layers || 'none'}; background-color:${tint};"`;
+  const coverEl = bigCover
+    ? `<button type="button" class="detail-cover btn-bare" data-lightbox-src="${escapeHtml(bigCover)}" aria-label="View cover"${coverStyle}></button>`
+    : `<div class="detail-cover"${coverStyle}></div>`;
+
+  return `<div class="detail-top${seed ? ' is-seed' : ''}">
     <div class="detail-banner" style="--tint:${tint}; background-image:${banner};"></div>
     <div class="detail-head">
-      <div class="detail-cover" style="background-image:${layers || 'none'}; background-color:${tint};"></div>
+      ${coverEl}
       <div class="detail-titleblock">
         <div class="detail-title">${escapeHtml(titleText || '')}</div>
         <div class="detail-sub">${sub.join(' · ')}</div>
       </div>
     </div>
     <div class="detail-stats">${stats.join('')}</div>
-    ${airing ? `<div class="detail-airing"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Next episode ${airing}</div>` : ''}
-    <div class="detail-actions">${actions}${share}</div>`;
+    ${airing}
+    <div class="detail-actions">${actions}${share}</div>
+  </div>`;
 }
 
-// What stands in below the header while the detail request is out. `whole`
-// adds a header-shaped block for a show nothing in the cache knows about.
-function detailSkeletonHtml(whole) {
+// The same header, for a show nothing in the cache knows about: every slot at
+// its real size, so the page doesn't jump when the show arrives.
+function detailHeadSkeletonHtml() {
+  const skel = '<div class="dstat"><strong><i class="skeleton dstat-skel"></i></strong><span>&nbsp;</span></div>';
+  return `<div class="detail-top is-seed">
+    <div class="detail-banner"></div>
+    <div class="detail-head">
+      <div class="detail-cover skeleton"></div>
+      <div class="detail-titleblock">
+        <div class="skeleton detail-skel-line w60"></div>
+        <div class="skeleton detail-skel-line w30"></div>
+      </div>
+    </div>
+    <div class="detail-stats">${skel.repeat(state.accessToken ? 4 : 3)}</div>
+    <div class="detail-actions"><div class="skeleton detail-action-skel"></div></div>
+  </div>`;
+}
+
+// What stands in below the header while the detail request is out.
+function detailSkeletonHtml() {
   return `<div class="detail-skel">
     ${apiWaitHtml()}
-    ${whole ? '<div class="skeleton detail-skel-banner"></div><div class="skeleton detail-skel-line w60"></div>' : ''}
     <div class="skeleton detail-skel-line w30"></div>
     <div class="skeleton detail-skel-line"></div>
     <div class="skeleton detail-skel-line"></div>
@@ -4000,30 +4209,60 @@ function detailSkeletonHtml(whole) {
   </div>`;
 }
 
-// The action row's handlers. Separate from openMedia because a +1 redraws
-// just this row, and the new buttons need wiring again.
-function wireDetailActions(body, m) {
-  body.querySelector('#detail-list-btn')?.addEventListener('click', () => {
-    if (m.mediaListEntry) openListEditSheet(m, m.mediaListEntry);
-    else addToList(m);
-  });
-  body.querySelector('#detail-plus-btn')?.addEventListener('click', () => bumpDetailProgress(m));
-  // Web Share API where there is one, clipboard otherwise.
-  const share = body.querySelector('#detail-share-btn');
-  share?.addEventListener('click', () => shareMedia(m.id, share.dataset.shareTitle || 'this anime'));
+// Redraws one page's header from its media, in place: Read more, the
+// trailer and the sections below stay exactly as they are.
+function repaintDetailHead(body) {
+  const m = detailPageMedia.get(body);
+  const top = body.querySelector('.detail-top');
+  if (!m || !top) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = detailHeadHtml(m);
+  top.replaceWith(tmp.firstElementChild);
+  if (body.isConnected) document.getElementById('detail-title').textContent = pickTitle(m.title) || 'Details';
 }
+
+// Any list write for a show — here, in the edit sheet, a swipe on its row, an
+// offline write replaying — lands on its pages through this one event, so
+// the pill and the action row can't disagree with the list.
+window.addEventListener('anilog-list-entry', (e) => {
+  const { mediaId, entry } = e.detail || {};
+  detailBodies().forEach((body) => {
+    const m = detailPageMedia.get(body);
+    if (!m || m.id !== mediaId) return;
+    m.mediaListEntry = entry ? { ...entry } : null;
+    repaintDetailHead(body);
+  });
+});
+
+// The next-episode countdowns on screen, recounted from airingAt.
+function tickAiringCountdowns() {
+  if (document.visibilityState !== 'visible') return;
+  document.querySelectorAll('.detail-airing[data-airing-at]').forEach((el) => {
+    const text = el.querySelector('.detail-airing-text');
+    const airingAt = parseInt(el.dataset.airingAt, 10);
+    if (!text || !airingAt) return;
+    text.textContent = `Next episode ${formatNextEpisode({ airingAt, episode: el.dataset.episode })}`;
+  });
+}
+setInterval(tickAiringCountdowns, 30 * 1000);
+document.addEventListener('visibilitychange', tickAiringCountdowns);
 
 // +1 from the detail page: count it on the button at once, then reconcile.
 // Finishing the last episode completes the show, as a swipe on its row does.
-async function bumpDetailProgress(m) {
-  const entry = m.mediaListEntry;
-  if (!entry) return;
+// The write's anilog-list-entry event repaints the header (also when it was
+// queued offline); only a refusal is handled here.
+const detailBumping = new Set();
+async function bumpDetailProgress(body) {
+  const m = detailPageMedia.get(body);
+  const entry = m?.mediaListEntry;
+  if (!entry || detailBumping.has(m.id)) return;
   const total = m.episodes || Infinity;
   const old = entry.progress || 0;
   const next = Math.min(total, old + 1);
   if (next === old) return;
-  const btn = document.getElementById('detail-plus-btn');
-  const prog = document.getElementById('detail-list-prog');
+  detailBumping.add(m.id);
+  const btn = body.querySelector('#detail-plus-btn');
+  const prog = body.querySelector('#detail-list-prog');
   if (btn) btn.disabled = true;
   if (prog) prog.textContent = `${next}/${m.episodes || '?'}`;
   const done = total !== Infinity && next === total;
@@ -4032,28 +4271,37 @@ async function bumpDetailProgress(m) {
   const mutation = `mutation ($mediaId: Int, $progress: Int${done ? ', $status: MediaListStatus' : ''}) {
     SaveMediaListEntry(mediaId: $mediaId, progress: $progress${done ? ', status: $status' : ''}) { id progress status }
   }`;
-  const { data, queued } = await mutateList(mutation, vars);
-  if (!queued && !data?.SaveMediaListEntry) {
-    if (prog) prog.textContent = `${old}/${m.episodes || '?'}`;
-    if (btn) btn.disabled = false;
-    showToast("Couldn't save — try again");
-    return;
-  }
-  entry.progress = next;
-  if (done) entry.status = 'COMPLETED';
-  if (queued) showToast('Saved offline — will sync when you reconnect');
-  if (state.user) loadMyList();
-  // Only repaint if this show is still the one on screen.
-  if (currentMedia?.id === m.id && document.getElementById('detail-overlay').classList.contains('visible')) {
-    const head = document.getElementById('detail-body');
-    const actions = head.querySelector('.detail-actions');
-    if (actions) {
-      const tmp = document.createElement('div');
-      tmp.innerHTML = detailHeadHtml(m);
-      actions.replaceWith(tmp.querySelector('.detail-actions'));
-      wireDetailActions(head, m);
+  try {
+    const res = await mutateList(mutation, vars);
+    if (!res.queued && !res.data?.SaveMediaListEntry) {
+      if (prog?.isConnected) prog.textContent = `${old}/${m.episodes || '?'}`;
+      if (btn?.isConnected) btn.disabled = false;
+      showToast("Couldn't save — try again");
+      return;
     }
+    if (res.queued) showToast(res.message || 'Saved offline — will sync when you reconnect');
+    if (state.user) loadMyList();
+  } finally {
+    detailBumping.delete(m.id);
   }
+}
+
+// What a failed load leaves: the seed's banner, cover and title if there was
+// one (so the page still says which show it is), never a skeleton that will
+// never fill, and a way to try again.
+function showDetailFailure(body, id, seed, meta) {
+  body.querySelectorAll('.detail-skel, .detail-stats, .detail-airing, .detail-actions, .detail-top .skeleton')
+    .forEach((el) => el.remove());
+  if (!seed) body.querySelector('.detail-top')?.remove();
+  if (body.isConnected) {
+    document.getElementById('detail-title').textContent = (seed && pickTitle(seed.title)) || 'Details';
+  }
+  const gone = meta.kind === 'notfound';
+  body.insertAdjacentHTML('beforeend', `<div class="state-panel" role="status">
+    <p class="state-panel-text">${gone ? 'AniList has no show with this id.' : "Couldn't load details."}</p>
+    ${gone ? '' : '<button class="retry-btn" type="button">Retry</button>'}
+  </div>`);
+  body.querySelector('.state-panel .retry-btn')?.addEventListener('click', () => openMedia(id, { fresh: true }));
 }
 
 // opts.fresh: from a Retry tap — skip the cache, go to the network.
@@ -4062,49 +4310,64 @@ async function openMedia(id, opts = {}) {
   if (!id) return;
   // A show is a page of its own, above whatever it was tapped in — a studio,
   // a friend's list, another show's relations — and Back returns there (see
-  // PAGE STACK). The show already on top (a Retry, a refresh after an edit)
-  // is re-rendered in place instead.
+  // PAGE STACK). The show already on top (a refresh after an edit) is
+  // re-rendered in place instead.
   openPage('detail-overlay', id);
   const body = document.getElementById('detail-body');
+  const titleEl = document.getElementById('detail-title');
   // Every render into this body takes a number; anything older that lands
   // later is dropped. Per body, not global: a page set aside under another
   // show keeps loading into its own body, and is complete when Back returns.
   const myReq = ++detailReqId;
   detailReqOf.set(body, myReq);
-  // Re-opening the show that's already up (after a rating or an edit) keeps
-  // the page as it is until the fresh copy lands, rather than blanking it.
-  const refresh = detailPageMedia.get(body)?.id === id && !!body.querySelector('.detail-head');
+  // Re-opening the show that's already up (after a rating or an edit) only
+  // redraws its header when the copy lands: the synopsis stays expanded, a
+  // playing trailer keeps playing, and nothing below is fetched again.
+  const refresh = detailPageMedia.get(body)?.id === id && !!body.querySelector('.detail-top');
+  let seed = null;
   if (!refresh) {
     // Paint the header straight away from whatever the app already holds on
     // this show — the row or card that was just tapped came from the cache —
-    // and skeleton the rest. Only a show nothing has ever listed starts blank.
+    // and skeleton the rest. A show nothing has listed gets a header-shaped
+    // skeleton instead.
     currentMedia = null;   // until this show's own copy lands
-    const seed = peekCachedMedia(id);
-    document.getElementById('detail-title').textContent = seed ? (pickTitle(seed.title) || '') : '';
-    body.innerHTML = (seed ? detailHeadHtml(seed, true) : '') + detailSkeletonHtml(!seed);
+    detailPageMedia.delete(body);
+    seed = peekCachedMedia(id);
+    titleEl.textContent = (seed && pickTitle(seed.title)) || 'Loading…';
+    body.innerHTML = (seed ? detailHeadHtml(seed, true) : detailHeadSkeletonHtml()) + detailSkeletonHtml();
     body.scrollTop = 0;
   }
 
   const fresh = !!opts.fresh;
-  // Start the below-the-fold query alongside the core one rather than after
-  // it. They're independent, and chaining them cost a full round trip before
-  // relations/characters/recommendations could even begin loading. The catch
-  // keeps this from becoming an unhandled rejection when we bail out below.
+  // The below-the-fold query goes out alongside the core one rather than
+  // after it: they're independent, and chaining them cost a round trip.
   // One request for all three sections (MEDIA_DETAIL_BELOW): a show costs two
   // requests plus the low-priority friends lookup, where it used to cost four.
-  const belowPending = anilist(
-    `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_BELOW} } }`, { id }, { fresh }).catch(() => null);
+  const belowPending = refresh ? null : anilist(DETAIL_BELOW_QUERY, { id }, { fresh });
 
-  const q = `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CORE} } }`;
-  const data = await anilist(q, { id }, { fresh });
+  const meta = {};
+  const data = await anilist(`query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CORE} } }`, { id }, {
+    fresh,
+    meta,
+    // A stale copy was painted: when the refresh behind it lands, the header
+    // catches up (score, members, episodes, the next episode).
+    onFresh: (d) => {
+      const page = detailPageMedia.get(body);
+      if (detailReqOf.get(body) !== myReq || !d?.Media || page?.id !== id) return;
+      Object.assign(page, d.Media);
+      repaintDetailHead(body);
+    },
+  });
   if (detailReqOf.get(body) !== myReq) return;   // a newer render into this page superseded this one
   const m = data?.Media;
   if (!m) {
     if (refresh) return;   // keep the page that's up; the write itself succeeded
-    body.querySelectorAll('.detail-skel').forEach(el => el.remove());
-    body.insertAdjacentHTML('beforeend', `<div class="no-results">Couldn't load details.
-      <button class="retry-btn" type="button">Retry</button></div>`);
-    body.querySelector('.retry-btn')?.addEventListener('click', () => openMedia(id, { fresh: true }));
+    showDetailFailure(body, id, seed, meta);
+    return;
+  }
+  if (refresh) {
+    Object.assign(detailPageMedia.get(body), m);
+    repaintDetailHead(body);
     return;
   }
 
@@ -4113,29 +4376,27 @@ async function openMedia(id, opts = {}) {
   // persisted show to several times its size.
   const page = { ...m };
   detailPageMedia.set(body, page);
-  const titleText = pickTitle(m.title);
   // A page set aside meanwhile gets these back from PAGE_HOOKS on return.
   if (body.isConnected) {
     currentMedia = page;
-    document.getElementById('detail-title').textContent = titleText || 'Detail';
+    titleEl.textContent = pickTitle(m.title) || 'Details';
   }
-  const desc = (m.description || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
-
-  const descLong = desc && desc.length > 280;
+  const desc = htmlToText(m.description).trim();
+  const descLong = desc.length > 280;
 
   body.innerHTML = `
-    ${detailHeadHtml(m)}
+    ${detailHeadHtml(page)}
     <div class="detail-section friends-section" id="detail-friends" hidden></div>
     ${m.genres?.length ? `
       <div class="detail-section">
         <h4>Genres</h4>
-        <div class="genre-row">${m.genres.map(g => `<div class="genre-pill" data-genre="${escapeHtml(g)}">${escapeHtml(g)}</div>`).join('')}</div>
+        <div class="genre-row">${m.genres.map(g => `<button type="button" class="genre-pill btn-bare" data-genre="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}</div>
       </div>` : ''}
     ${desc ? `
       <div class="detail-section">
         <h4>Synopsis</h4>
-        <div class="detail-desc${descLong ? ' collapsed' : ''}">${escapeHtml(desc)}</div>
-        ${descLong ? `<button class="desc-toggle">Read more</button>` : ''}
+        <div class="detail-desc${descLong ? ' collapsed' : ''}" id="detail-desc-${myReq}">${escapeHtml(desc)}</div>
+        ${descLong ? `<button class="desc-toggle" type="button" aria-expanded="false" aria-controls="detail-desc-${myReq}">Read more</button>` : ''}
       </div>` : ''}
     <div class="detail-section" data-relations-section hidden>
       <h4>Relations</h4>
@@ -4149,114 +4410,136 @@ async function openMedia(id, opts = {}) {
       <h4>Characters</h4>
       <div class="character-row" data-chars-row></div>
     </div>
+    <div class="detail-section" data-extras-error hidden></div>
     ${renderStreamingSection(m.externalLinks)}
     ${renderTrailerSection(m.trailer)}
   `;
-
-  wireDetailActions(body, m);
-
-  // Wire trailer click → swap thumbnail for actual iframe player
-  wireTrailerFrame(body);
 
   // Fire the friends-watching lookup in the background so the main render
   // isn't blocked on it. Only signed-in users get meaningful results —
   // AniList's isFollowing filter needs a token to know who "you" are.
   if (state.user) loadDetailFriends(m.id, body);
 
-  // Wire the cover art → fullscreen lightbox with the biggest available image
-  const coverEl = body.querySelector('.detail-cover');
-  if (coverEl) {
-    const largeSrc = m.coverImage?.extraLarge || m.coverImage?.large || '';
-    if (largeSrc) coverEl.addEventListener('click', () => openLightbox(largeSrc));
-  }
-
-  // Wire the inline subtitle studio link to open the studio overlay
-  body.querySelectorAll('.sub-studio').forEach(el => {
-    el.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const id = parseInt(el.dataset.studioId, 10);
-      const name = el.dataset.studioName;
-      if (!isNaN(id) && name) openStudio(id, name);
-    });
-  });
-
-  // Relations / recommendations / characters are ~89% of the full detail
-  // payload but all sit below the fold, so they're fetched separately once
-  // the visible part is already on screen.
   // Skeletons first so the gap below the fold reads as "loading" instead of
   // "finished, but missing three sections".
   showDetailSkeletons(body);
   loadDetailExtras(m.id, body, belowPending);
-
-  // Wire up genre pills → genre overlay
-  body.querySelectorAll('.genre-pill').forEach(pill => {
-    pill.addEventListener('click', () => {
-      openGenre(pill.dataset.genre, m.type || 'ANIME');
-    });
-  });
-  // Synopsis collapse toggle
-  const descToggle = body.querySelector('.desc-toggle');
-  if (descToggle) {
-    descToggle.addEventListener('click', () => {
-      const descEl = body.querySelector('.detail-desc');
-      const isCollapsed = descEl.classList.toggle('collapsed');
-      descToggle.textContent = isCollapsed ? 'Read more' : 'Read less';
-    });
-  }
-  // Score pill → rate modal (only when signed in; pill has score-clickable class)
-  const scorePill = body.querySelector('#detail-score-pill');
-  if (scorePill) {
-    scorePill.addEventListener('click', () => {
-      const currentUserScore = m.mediaListEntry?.score || 0;
-      openRateModal(m.id, currentUserScore, pickTitle(m.title) || 'this anime');
-    });
-  }
 }
 
+// Every control on a detail page, wired once on the overlay: the page's body
+// is replaced on every render and set aside under the next show, and a
+// listener bound to an element inside it went with it (see onPageClick).
+onPageClick('detail-overlay', '#detail-list-btn', (el) => {
+  const m = detailMediaOf(el);
+  if (!m) return;
+  if (m.mediaListEntry) openListEditSheet(m, m.mediaListEntry);
+  else addToList(m);
+});
+onPageClick('detail-overlay', '#detail-plus-btn', (el) => bumpDetailProgress(el.closest('.overlay-body')));
+onPageClick('detail-overlay', '#detail-share-btn', (el) => shareMedia(el.dataset.shareId, el.dataset.shareTitle || 'this anime'));
+onPageClick('detail-overlay', '#detail-score-pill', (el) => {
+  const m = detailMediaOf(el);
+  if (m) openRateModal(m);
+});
+onPageClick('detail-overlay', '.detail-cover[data-lightbox-src]', (el) => openLightbox(el.dataset.lightboxSrc));
+onPageClick('detail-overlay', '.sub-studio', (el) => {
+  const sid = safeId(el.dataset.studioId);
+  if (sid && el.dataset.studioName) openStudio(sid, el.dataset.studioName);
+});
+onPageClick('detail-overlay', '.genre-pill', (el) => openGenre(el.dataset.genre, detailMediaOf(el)?.type || 'ANIME'));
+onPageClick('detail-overlay', '.desc-toggle', (el) => {
+  const descEl = el.closest('.detail-section')?.querySelector('.detail-desc');
+  if (!descEl) return;
+  const collapsed = descEl.classList.toggle('collapsed');
+  el.textContent = collapsed ? 'Read more' : 'Read less';
+  el.setAttribute('aria-expanded', String(!collapsed));
+});
+onPageClick('detail-overlay', '.character-card[data-character-id]', (el) => {
+  openCharacter(safeId(el.dataset.characterId), detailMediaOf(el));
+});
+onPageClick('detail-overlay', '.friend-avatar', (el) => {
+  const uid = safeId(el.dataset.userId);
+  if (uid) openUser(uid, el.dataset.userName);
+});
+onPageClick('detail-overlay', '.trailer-frame', (el) => playTrailer(el));
+
 // ============ RATE MODAL ============
-let ratingMediaId = null;
-function openRateModal(mediaId, currentScore, title) {
-  ratingMediaId = mediaId;
-  document.getElementById('rate-modal-title').textContent = `Rate ${title}`;
+// One rating at a time: the buttons lock while it saves, so three quick taps
+// can't race each other to AniList. A show that isn't on your list yet says
+// so up front — rating it adds it to Planning — instead of silently creating
+// an entry; and Clear score only shows when there's a score to clear.
+let rateState = null;   // { mediaId, onList, busy }
+function openRateModal(m) {
+  if (!state.user) { openSignInModal(); return; }
+  const entry = m.mediaListEntry;
+  const current = entry?.score > 0 ? entry.score : 0;
+  rateState = { mediaId: m.id, onList: !!entry, busy: false };
+  document.getElementById('rate-modal-title').textContent = `Rate ${pickTitle(m.title) || 'this anime'}`;
+  const hint = document.getElementById('rate-modal-hint');
+  if (hint) {
+    hint.textContent = entry
+      ? 'Tap a score 1–10. Your rating syncs to AniList.'
+      : 'It isn’t on your list yet — rating it adds it to your Planning list.';
+  }
+  // POINT_10 can be a decimal (8.5): the nearest button is the current one.
+  const shown = Math.round(current);
   const grid = document.getElementById('rate-grid');
   grid.innerHTML = Array.from({ length: 10 }, (_, i) => {
     const score = i + 1;
-    const active = score === currentScore ? ' current' : '';
-    return `<button class="rate-btn${active}" data-score="${score}">${score}</button>`;
+    const on = score === shown;
+    return `<button class="rate-btn${on ? ' current' : ''}" type="button" data-score="${score}" aria-pressed="${on}">${score}</button>`;
   }).join('');
-  grid.querySelectorAll('.rate-btn').forEach(btn => {
-    btn.addEventListener('click', () => saveScore(parseInt(btn.dataset.score, 10)));
-  });
+  const clear = document.getElementById('rate-clear-btn');
+  clear.hidden = !current;
+  clear.disabled = false;
   document.getElementById('rate-modal').classList.add('visible');
 }
 function closeRateModal() {
   document.getElementById('rate-modal').classList.remove('visible');
-  ratingMediaId = null;
+  rateState = null;
+}
+function setRateBusy(busy, score) {
+  document.querySelectorAll('#rate-grid .rate-btn').forEach((b) => {
+    b.disabled = busy;
+    b.classList.toggle('is-saving', busy && parseInt(b.dataset.score, 10) === score);
+  });
+  document.getElementById('rate-clear-btn').disabled = busy;
 }
 async function saveScore(score) {
-  if (!ratingMediaId) return;
+  const rs = rateState;
+  if (!rs || rs.busy) return;
   if (!state.user) { closeRateModal(); openSignInModal(); return; }
+  rs.busy = true;
+  setRateBusy(true, score);
   // scoreRaw (0–100) rather than score: `score` is read in whatever scale
   // the account uses, so sending 8 to a 100-point account stored 8/100 and to
   // a 5-star account an out-of-range value. scoreRaw means the same on every
   // scale, and every read asks for POINT_10, so the app is 1–10 throughout.
-  const mutation = `mutation ($mediaId: Int, $scoreRaw: Int) {
-    SaveMediaListEntry(mediaId: $mediaId, scoreRaw: $scoreRaw) { id score(format: POINT_10) status progress }
+  // Not on the list: the add the modal announced, as Planning.
+  const vars = { mediaId: rs.mediaId, scoreRaw: score * 10 };
+  if (!rs.onList) vars.status = 'PLANNING';
+  const mutation = `mutation ($mediaId: Int, $scoreRaw: Int${rs.onList ? '' : ', $status: MediaListStatus'}) {
+    SaveMediaListEntry(mediaId: $mediaId, scoreRaw: $scoreRaw${rs.onList ? '' : ', status: $status'}) { id score(format: POINT_10) status progress }
   }`;
-  const mid = ratingMediaId;
-  const { data, queued } = await mutateList(mutation, { mediaId: mid, scoreRaw: score * 10 });
-  if (queued) {
-    closeRateModal();
-    showToast('Score saved offline — will sync when you reconnect');
+  const res = await mutateList(mutation, vars);
+  const ok = res.queued || !!res.data?.SaveMediaListEntry;
+  // The header repaints from the write's own anilog-list-entry event.
+  if (ok) {
+    if (rateState === rs) closeRateModal();
+    if (res.queued) showToast(res.message || 'Saved offline — will sync when you reconnect');
+    else if (!rs.onList) showToast(`Added to Planning · rated ${score}`);
+    if (!rs.onList && state.user && state.activeTab === 'home') loadMyList();
     return;
   }
-  if (data?.SaveMediaListEntry) {
-    closeRateModal();
-    refreshMediaPage(mid); // so the pill and button show the new score
-  }
+  rs.busy = false;
+  if (rateState === rs) setRateBusy(false);
+  showToast("Couldn't save your score — try again");
 }
 window.closeRateModal = closeRateModal;
+document.getElementById('rate-grid')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.rate-btn');
+  if (btn) saveScore(parseInt(btn.dataset.score, 10));
+});
 document.getElementById('rate-clear-btn').addEventListener('click', () => saveScore(0));
 
 // ============ SIGN-IN MODAL ============
@@ -4439,8 +4722,8 @@ document.querySelectorAll('#relations-seg .seg-btn').forEach(b => {
     syncSegState('relations-seg', 'relations', b.dataset.relations);
     state.strictRelations = b.dataset.relations === 'strict';
     savePrefs();
-    // If detail page is open, re-render to reflect the filter change
-    if (currentMedia) refreshMediaPage(currentMedia.id);
+    // Every open show re-walks its relations under the new filter.
+    refreshDetailRelations();
   });
 });
 
@@ -4860,9 +5143,9 @@ document.getElementById('update-check-btn')?.addEventListener('click', checkForU
 //              the query string and gets picked up on boot below.
 //
 // Both funnel through openFromNotification, which mirrors handleNotifTap:
-// media notifications open the anime, everything else opens the person who
-// caused it. AniList has no single-activity view in this app, so the profile
-// is the closest real destination — landing on Home was the bug.
+// a show opens the show, an activity (a like, a reply, a message) opens that
+// activity, and anything else opens the person who caused it. The name may be
+// missing; the profile fetches it (see openUser).
 function openFromNotification({ mediaId, activityId, userId, userName }) {
   if (mediaId) return openMedia(mediaId);
   if (activityId) return openActivity(activityId);
@@ -4997,23 +5280,29 @@ async function checkPushHealth() {
 
 // ============ NOTIFICATIONS ============
 // AniList exposes Viewer.unreadNotificationCount for the badge and
-// Page.notifications for the list. We poll the count every 90 seconds while
-// the tab is visible, refresh the full list on overlay open, and (if the
-// user grants permission) fire OS-level notifications for new items using
-// the browser's Notification API. Real background push would require a
-// backend and VAPID keys we don't have — this delivers ~90% of that value
-// as long as the app is open in a tab or as an installed PWA.
+// Page.notifications for the list. The count is polled every 90 seconds while
+// the app is visible, and again as it comes back to the foreground; the list
+// is fetched live whenever the overlay opens. With permission, something new
+// also raises a system notification while the app is open — through the
+// service worker, the only way Chrome on Android allows — tagged exactly as
+// push tags it (tools/send-push.js), so the two never show the same thing
+// twice. Push itself (Settings → Notifications) covers the app being closed.
 
-let notifState = { unread: 0, pollTimer: null, shownIds: null };
+let notifState = { unread: 0, pollTimer: null, shownIds: null, seeded: false, lastPoll: 0 };
 // AniList resets its server-side unread count when we open the overlay, so
 // we snapshot the pre-reset count to decide which rows to render as unread.
 let notifUnreadCutoff = 0;
+let notifReqId = 0;
+// The list on screen, for the row taps (by index).
+let notifItems = [];
 
 function loadShownNotifIds() {
   try {
     const raw = localStorage.getItem('anilog-shown-notif-ids');
     const arr = raw ? JSON.parse(raw) : [];
     notifState.shownIds = new Set(arr.slice(-200));
+    // Nothing recorded yet: the first look only learns what's already there.
+    notifState.seeded = raw !== null;
   } catch (e) { notifState.shownIds = new Set(); }
 }
 function saveShownNotifIds() {
@@ -5022,12 +5311,16 @@ function saveShownNotifIds() {
       'anilog-shown-notif-ids',
       JSON.stringify(Array.from(notifState.shownIds).slice(-200))
     );
+    notifState.seeded = true;
   } catch (e) {}
 }
 
 function setNotifBadge(n) {
   notifState.unread = n;
   const badge = document.getElementById('notif-count-badge');
+  const bell = document.getElementById('notif-bell');
+  // The badge is aria-hidden; the bell's own label carries the count.
+  if (bell) bell.setAttribute('aria-label', n > 0 ? `Notifications, ${n} unread` : 'Notifications');
   if (!badge) return;
   if (n > 0) {
     badge.textContent = n > 99 ? '99+' : String(n);
@@ -5075,7 +5368,15 @@ function stopNotifPolling() {
   }
 }
 
+// Back in the foreground: the badge catches up now, not up to 90 s later.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !state.user || !notifState.pollTimer) return;
+  if (Date.now() - notifState.lastPoll < 15 * 1000) return;
+  refreshUnreadCount().catch(() => {});
+});
+
 async function refreshUnreadCount() {
+  notifState.lastPoll = Date.now();
   const q = `query { Viewer { unreadNotificationCount } }`;
   // Low priority: a background poll must never take budget from whatever the
   // user is looking at. Dropped, it just tries again next cycle (and a failed
@@ -5091,31 +5392,67 @@ async function refreshUnreadCount() {
   }
 }
 
+// The registration that shows system notifications, or null. `ready` never
+// settles when no worker will ever register, hence the time limit.
+async function notifRegistration() {
+  if (!('serviceWorker' in navigator)) return null;
+  const reg = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((r) => setTimeout(() => r(null), 3000)),
+  ]).catch(() => null);
+  return reg && typeof reg.showNotification === 'function' ? reg : null;
+}
+
 async function fetchAndSurfaceNewNotifs() {
   const items = await fetchNotifications(false);
-  const fresh = items.filter((n) => n && n.id && !notifState.shownIds.has(n.id));
-  for (const n of fresh.slice(0, 5)) {
-    try {
-      const { title, body, icon, tag } = notifOsPayload(n);
-      const osNotif = new Notification(title, { body, icon, tag });
-      osNotif.onclick = () => { window.focus(); handleNotifTap(n); osNotif.close(); };
-    } catch (e) {}
-    notifState.shownIds.add(n.id);
+  if (!items) return;
+  if (!notifState.shownIds) loadShownNotifIds();
+  // The first look on this device only records what's there: alerting on it
+  // would replay old news as if it had just happened.
+  if (!notifState.seeded) {
+    items.forEach((n) => n?.id && notifState.shownIds.add(n.id));
+    saveShownNotifIds();
+    return;
   }
+  const fresh = items.filter((n) => n && n.id && !notifState.shownIds.has(n.id));
+  if (!fresh.length) return;
+  const reg = await notifRegistration();
+  // Push delivers its own kinds; same tag or not, one alert per event.
+  let pushOn = false;
+  try { pushOn = !!(await reg?.pushManager?.getSubscription()); } catch (e) {}
+  for (const n of fresh.slice(0, 5)) {
+    notifState.shownIds.add(n.id);
+    if (!reg || (pushOn && PUSH_TAG_PREFIX[n.__typename])) continue;
+    const { title, ...options } = notifOsPayload(n);
+    try { await reg.showNotification(title, options); } catch (e) {}
+  }
+  fresh.slice(5).forEach((n) => notifState.shownIds.add(n.id));
   saveShownNotifIds();
 }
 
+// Every kind AniList sends. A kind left out comes back as a bare __typename,
+// and used to render as an empty "New AniList notification." that led nowhere.
+const NOTIF_USER = 'user { id name avatar { large } }';
+const NOTIF_MEDIA = 'media { id title { userPreferred english romaji } coverImage { large } }';
+const NOTIF_THREAD = 'thread { id title }';
 const NOTIF_QUERY_BODY = `
-  ... on AiringNotification { id type createdAt episode contexts media { id title { userPreferred english romaji } coverImage { large } } }
-  ... on FollowingNotification { id type createdAt context user { id name avatar { large } } }
-  ... on ActivityLikeNotification { id type createdAt context user { id name avatar { large } } activityId }
-  ... on ActivityReplyNotification { id type createdAt context user { id name avatar { large } } activityId }
-  ... on ActivityMentionNotification { id type createdAt context user { id name avatar { large } } activityId }
-  ... on ActivityMessageNotification { id type createdAt context user { id name avatar { large } } activityId }
-  ... on ActivityReplyLikeNotification { id type createdAt context user { id name avatar { large } } activityId }
-  ... on ActivityReplySubscribedNotification { id type createdAt context user { id name avatar { large } } activityId }
-  ... on RelatedMediaAdditionNotification { id type createdAt context media { id title { userPreferred english romaji } coverImage { large } } }
-  ... on MediaDataChangeNotification { id type createdAt context media { id title { userPreferred english romaji } coverImage { large } } }
+  ... on AiringNotification { id type createdAt episode contexts ${NOTIF_MEDIA} }
+  ... on FollowingNotification { id type createdAt context ${NOTIF_USER} }
+  ... on ActivityLikeNotification { id type createdAt context ${NOTIF_USER} activityId }
+  ... on ActivityReplyNotification { id type createdAt context ${NOTIF_USER} activityId }
+  ... on ActivityMentionNotification { id type createdAt context ${NOTIF_USER} activityId }
+  ... on ActivityMessageNotification { id type createdAt context ${NOTIF_USER} activityId }
+  ... on ActivityReplyLikeNotification { id type createdAt context ${NOTIF_USER} activityId }
+  ... on ActivityReplySubscribedNotification { id type createdAt context ${NOTIF_USER} activityId }
+  ... on ThreadCommentReplyNotification { id type createdAt context commentId ${NOTIF_USER} ${NOTIF_THREAD} }
+  ... on ThreadCommentMentionNotification { id type createdAt context commentId ${NOTIF_USER} ${NOTIF_THREAD} }
+  ... on ThreadCommentSubscribedNotification { id type createdAt context commentId ${NOTIF_USER} ${NOTIF_THREAD} }
+  ... on ThreadCommentLikeNotification { id type createdAt context commentId ${NOTIF_USER} ${NOTIF_THREAD} }
+  ... on ThreadLikeNotification { id type createdAt context threadId ${NOTIF_USER} ${NOTIF_THREAD} }
+  ... on RelatedMediaAdditionNotification { id type createdAt context ${NOTIF_MEDIA} }
+  ... on MediaDataChangeNotification { id type createdAt context reason ${NOTIF_MEDIA} }
+  ... on MediaMergeNotification { id type createdAt context deletedMediaTitles ${NOTIF_MEDIA} }
+  ... on MediaDeletionNotification { id type createdAt context deletedMediaTitle }
 `;
 
 // The `reset` fetch above tells AniList's server to zero out the unread
@@ -5145,6 +5482,8 @@ function zeroOutCachedUnreadCounts() {
   if (typeof schedulePersist === 'function') schedulePersist();
 }
 
+// The newest notifications, or null when AniList couldn't be asked — which
+// must not read as "You're all caught up", nor clear the badge.
 async function fetchNotifications(reset) {
   const q = `query ($reset: Boolean) {
     Page(page: 1, perPage: 25) {
@@ -5157,139 +5496,219 @@ async function fetchNotifications(reset) {
   // Never from cache: a notification list is only meaningful live, and a
   // cached one also meant the reset never reached AniList.
   const data = await anilist(q, { reset: !!reset }, { cache: false });
-  return data?.Page?.notifications || [];
+  const list = data?.Page?.notifications;
+  return Array.isArray(list) ? list.filter(Boolean) : null;
 }
 
-async function openNotifications() {
-  notifUnreadCutoff = notifState.unread;
+// opts.retry: from the Retry button — the page is already open, and the
+// unread cut-off taken on the first try still stands.
+async function openNotifications(opts = {}) {
+  if (!opts.retry) notifUnreadCutoff = notifState.unread;
   openPage('notif-overlay');
   const body = document.getElementById('notif-body');
   if (!body) return;
-  body.innerHTML = `<div style="padding: 40px 20px; text-align:center; color:var(--text-dim);">Loading…</div>`;
-  try {
-    const items = await fetchNotifications(true);
-    setNotifBadge(0);
-    zeroOutCachedUnreadCounts();
-    // Mark every returned item as "seen" so the OS layer doesn't fire again
-    // for items the user just visually reviewed.
-    if (!notifState.shownIds) loadShownNotifIds();
-    items.forEach((n) => n?.id && notifState.shownIds.add(n.id));
-    saveShownNotifIds();
-    body.innerHTML = renderNotifOverlay(items);
-    wireNotifOverlay(body, items);
-  } catch (e) {
-    body.innerHTML = `<div class="notif-empty">Couldn't load notifications.</div>`;
+  const myReq = ++notifReqId;
+  body.innerHTML = `<div class="state-panel" role="status"><p class="state-panel-text">Loading…</p></div>`;
+  const items = await fetchNotifications(true);
+  if (myReq !== notifReqId) return;
+  if (!items) {
+    body.innerHTML = `<div class="state-panel" role="status">
+      <p class="state-panel-text">Couldn't load notifications.</p>
+      <button class="retry-btn" type="button" id="notif-retry">Retry</button>
+    </div>`;
+    document.getElementById('notif-retry')?.addEventListener('click', () => openNotifications({ retry: true }));
+    return;
   }
+  // Only now has AniList actually reset its count.
+  setNotifBadge(0);
+  zeroOutCachedUnreadCounts();
+  // Mark every returned item as "seen" so the OS layer doesn't fire again
+  // for items the user just visually reviewed.
+  if (!notifState.shownIds) loadShownNotifIds();
+  items.forEach((n) => n?.id && notifState.shownIds.add(n.id));
+  saveShownNotifIds();
+  notifItems = items;
+  body.innerHTML = renderNotifOverlay(items);
 }
 window.openNotifications = openNotifications;
 
 function renderNotifOverlay(items) {
-  const canPrompt = ('Notification' in window) && Notification.permission === 'default';
+  const canPrompt = ('Notification' in window) && Notification.permission === 'default'
+    && 'serviceWorker' in navigator;
   const prompt = canPrompt
     ? `<div class="notif-perm-prompt">
-         Get an alert when new episodes air.
-         <button id="notif-perm-btn">Enable</button>
+         <span>Get a system alert for new notifications while AniLog is open.</span>
+         <button type="button" id="notif-perm-btn">Allow</button>
        </div>`
     : '';
   if (!items.length) {
-    return prompt + `<div class="notif-empty">You're all caught up.</div>`;
+    return prompt + `<div class="state-panel" role="status"><p class="state-panel-text">You're all caught up.</p></div>`;
   }
   const rows = items.map((n, i) => renderNotifRow(n, i)).join('');
   return prompt + `<div class="notif-list">${rows}</div>`;
 }
 
+// A row is a button when the app has a page for it, a link when only AniList
+// does (forum threads), and plain text when there's nowhere to go (a show
+// that was deleted).
 function renderNotifRow(n, idx) {
   const unread = idx < notifUnreadCutoff ? ' unread' : '';
-  const { text, avatar, cover, timeText } = notifRowContent(n);
+  const { text, avatar, cover, target } = notifRowContent(n);
+  const timeText = formatRelativeTime(n.createdAt);
   const thumb = cover
-    ? `<div class="notif-cover"${bgImageAttr(cover)}></div>`
-    : `<div class="notif-avatar"${bgImageAttr(avatar)}></div>`;
-  return `<div class="notif-item${unread}" data-notif-index="${idx}">
+    ? `<span class="notif-cover"${bgImageAttr(cover)}></span>`
+    : `<span class="notif-avatar"${bgImageAttr(avatar)}></span>`;
+  const inner = `
     ${thumb}
-    <div class="notif-body-col">
-      <div class="notif-text">${text}</div>
-      <div class="notif-time">${escapeHtml(timeText)}</div>
-    </div>
-    <div class="notif-dot"></div>
-  </div>`;
+    <span class="notif-body-col">
+      <span class="notif-text">${text}</span>
+      <span class="notif-time">${escapeHtml(timeText)}${target?.url ? ' · opens AniList' : ''}</span>
+    </span>
+    <span class="notif-dot"${unread ? ' role="img" aria-label="Unread"' : ''}></span>`;
+  if (target?.url) {
+    return `<a class="notif-item${unread}" href="${escapeHtml(target.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+  }
+  if (target) {
+    return `<button type="button" class="notif-item btn-bare${unread}" data-notif-index="${idx}">${inner}</button>`;
+  }
+  return `<div class="notif-item is-static${unread}">${inner}</div>`;
 }
 
+function anilistThreadUrl(threadId, commentId) {
+  const t = safeId(threadId);
+  if (!t) return '';
+  const c = safeId(commentId);
+  return safeHref(`https://anilist.co/forum/thread/${t}${c ? `/comment/${c}` : ''}`);
+}
+
+// What a notification says (HTML, every value escaped), its picture, and where
+// a tap goes: { media }, { activity }, { user }, { url } or null.
 function notifRowContent(n) {
-  const timeText = formatRelativeTime(n.createdAt);
   const media = n.media;
   const user = n.user;
-  const title = media ? escapeHtml(pickTitle(media.title) || 'Unknown') : '';
-  const uname = user ? escapeHtml(user.name) : '';
+  const title = media ? `<strong>${escapeHtml(pickTitle(media.title) || 'Unknown')}</strong>` : '';
+  const uname = `<strong>${escapeHtml(user?.name || 'Someone')}</strong>`;
+  const fromUser = (rest, target) => ({ text: `${uname} ${rest}`, avatar: user?.avatar?.large, target });
+  const toActivity = safeId(n.activityId) ? { activity: safeId(n.activityId) } : null;
+  const toUser = safeId(user?.id) ? { user: { id: safeId(user.id), name: user.name || '' } } : null;
+  const toMedia = safeId(media?.id) ? { media: safeId(media.id) } : null;
+  const threadTitle = n.thread?.title ? `<strong>${escapeHtml(n.thread.title)}</strong>` : 'a thread';
+  const threadUrl = anilistThreadUrl(n.thread?.id || n.threadId, n.commentId);
+  const toThread = threadUrl ? { url: threadUrl } : null;
+  const withMedia = (text, target) => ({ text, cover: media?.coverImage?.large, target });
   switch (n.__typename || n.type) {
     case 'AiringNotification':
-      return {
-        text: `Episode <strong>${escapeHtml(String(n.episode ?? ''))}</strong> of <strong>${title}</strong> aired.`,
-        cover: media?.coverImage?.large,
-        timeText,
-      };
+      return withMedia(`Episode <strong>${safeId(n.episode)}</strong> of ${title} aired.`, toMedia);
     case 'RelatedMediaAdditionNotification':
-      return { text: `<strong>${title}</strong> was added to AniList.`, cover: media?.coverImage?.large, timeText };
+      return withMedia(`${title} was added to AniList.`, toMedia);
     case 'MediaDataChangeNotification':
-      return { text: `Details updated for <strong>${title}</strong>.`, cover: media?.coverImage?.large, timeText };
+      return withMedia(`Details updated for ${title}.`, toMedia);
+    case 'MediaMergeNotification': {
+      const merged = (n.deletedMediaTitles || []).filter(Boolean).map((t) => `<strong>${escapeHtml(t)}</strong>`);
+      return withMedia(merged.length ? `${merged.join(', ')} merged into ${title}.` : `${title} was merged with another entry.`, toMedia);
+    }
+    case 'MediaDeletionNotification':
+      return { text: `<strong>${escapeHtml(n.deletedMediaTitle || 'A show on your list')}</strong> was removed from AniList.`, target: null };
     case 'FollowingNotification':
-      return { text: `<strong>${uname}</strong> ${escapeHtml(n.context || 'followed you')}`, avatar: user?.avatar?.large, timeText };
+      return fromUser('started following you.', toUser);
     case 'ActivityLikeNotification':
+      return fromUser('liked your activity.', toActivity || toUser);
     case 'ActivityReplyLikeNotification':
-      return { text: `<strong>${uname}</strong> liked your activity.`, avatar: user?.avatar?.large, timeText };
+      return fromUser('liked your reply.', toActivity || toUser);
     case 'ActivityReplyNotification':
+      return fromUser('replied to your activity.', toActivity || toUser);
     case 'ActivityReplySubscribedNotification':
-      return { text: `<strong>${uname}</strong> replied to your activity.`, avatar: user?.avatar?.large, timeText };
+      return fromUser('replied to an activity you follow.', toActivity || toUser);
     case 'ActivityMentionNotification':
-      return { text: `<strong>${uname}</strong> mentioned you.`, avatar: user?.avatar?.large, timeText };
+      return fromUser('mentioned you in an activity.', toActivity || toUser);
     case 'ActivityMessageNotification':
-      return { text: `<strong>${uname}</strong> sent you a message.`, avatar: user?.avatar?.large, timeText };
-    default:
-      return { text: `New AniList notification.`, timeText };
+      return fromUser('sent you a message.', toActivity || toUser);
+    case 'ThreadCommentReplyNotification':
+      return fromUser(`replied to your comment in ${threadTitle}.`, toThread);
+    case 'ThreadCommentMentionNotification':
+      return fromUser(`mentioned you in ${threadTitle}.`, toThread);
+    case 'ThreadCommentSubscribedNotification':
+      return fromUser(`commented in ${threadTitle}, a thread you follow.`, toThread);
+    case 'ThreadCommentLikeNotification':
+      return fromUser(`liked your comment in ${threadTitle}.`, toThread);
+    case 'ThreadLikeNotification':
+      return fromUser(`liked your thread ${threadTitle}.`, toThread);
+    default: {
+      // A kind newer than this app: AniList's own sentence if it sent one,
+      // and AniList's notifications page as the place to read it.
+      const ctx = typeof n.context === 'string' ? n.context.trim() : '';
+      const text = user && ctx ? `${uname} ${escapeHtml(ctx)}` : (ctx ? escapeHtml(ctx) : 'New notification on AniList.');
+      return { text, avatar: user?.avatar?.large, target: { url: 'https://anilist.co/notifications' } };
+    }
   }
 }
 
+// The tags (and, for an episode, the title and wording) tools/send-push.js
+// uses: a system notification for the same event replaces, never doubles.
+const PUSH_TAG_PREFIX = {
+  AiringNotification: 'airing',
+  FollowingNotification: 'follow',
+  ActivityLikeNotification: 'like',
+  ActivityReplyLikeNotification: 'replylike',
+  ActivityReplyNotification: 'reply',
+  ActivityReplySubscribedNotification: 'replysub',
+  ActivityMentionNotification: 'mention',
+  ActivityMessageNotification: 'message',
+};
 function notifOsPayload(n) {
-  const { text } = notifRowContent(n);
-  const strip = text.replace(/<[^>]+>/g, '');
+  const { text, target } = notifRowContent(n);
+  const airing = n.__typename === 'AiringNotification';
+  const body = airing
+    ? `Episode ${safeId(n.episode)} of ${pickTitle(n.media?.title) || 'a show you follow'} just aired.`
+    : htmlToText(text).replace(/\s+/g, ' ').trim();
   return {
-    title: 'AniLog',
-    body: strip,
-    icon: n.media?.coverImage?.large || n.user?.avatar?.large || 'assets/icons/icon-192.png',
-    tag: `anilog-${n.id}`,
+    title: airing ? 'New episode' : 'AniLog',
+    body,
+    icon: safeImageUrl(n.media?.coverImage?.large || n.user?.avatar?.large) || './assets/icons/icon-192.png',
+    badge: './assets/icons/badge-96.png',
+    tag: `${PUSH_TAG_PREFIX[n.__typename] || 'anilog'}-${n.id}`,
+    // What sw.js's notificationclick hands back to the page (openFromNotification).
+    data: {
+      url: './',
+      mediaId: target?.media || null,
+      activityId: target?.activity || null,
+      userId: target?.user?.id || null,
+      userName: target?.user?.name || null,
+    },
   };
 }
 
-// Opens above the list, so Back comes back to it.
+// Opens above the list, so Back comes back to it. Rows with nowhere to go in
+// the app are links or plain text (see renderNotifRow), not buttons.
 function handleNotifTap(n) {
-  if (n.media?.id) return openMedia(n.media.id);
-  // Before the profile: "X liked your activity" is about the activity, and
-  // X's profile was only ever a stand-in for having nowhere better to send it.
-  if (n.activityId) return openActivity(n.activityId);
-  if (n.user?.id && n.user?.name) return openUser(n.user.id, n.user.name);
+  const { target } = notifRowContent(n);
+  if (target?.media) return openMedia(target.media);
+  if (target?.activity) return openActivity(target.activity);
+  if (target?.user) return openUser(target.user.id, target.user.name);
 }
 
-function wireNotifOverlay(body, items) {
-  body.querySelectorAll('.notif-item').forEach((el) => {
-    el.addEventListener('click', () => {
-      const idx = parseInt(el.dataset.notifIndex, 10);
-      const n = items[idx];
-      if (n) handleNotifTap(n);
-    });
-  });
-  const permBtn = body.querySelector('#notif-perm-btn');
-  if (permBtn) {
-    permBtn.addEventListener('click', async () => {
-      try {
-        const p = await Notification.requestPermission();
-        if (p === 'granted') {
-          const wrap = permBtn.closest('.notif-perm-prompt');
-          if (wrap) wrap.remove();
-          if (typeof toast === 'function') toast('Notifications enabled');
-        }
-      } catch (e) {}
-    });
+onPageClick('notif-overlay', 'button.notif-item', (el) => {
+  const n = notifItems[parseInt(el.dataset.notifIndex, 10)];
+  if (n) handleNotifTap(n);
+});
+
+// The overlay's "Allow": permission for the in-app alerts above. A refusal
+// takes the prompt away and says where it can be changed, rather than leaving
+// a button that can no longer do anything.
+onPageClick('notif-overlay', '#notif-perm-btn', async (btn) => {
+  if (!('Notification' in window)) return;
+  btn.disabled = true;
+  let p = 'default';
+  try { p = await Notification.requestPermission(); } catch (e) {}
+  btn.disabled = false;
+  if (p === 'default') return;   // dismissed: ask again another time
+  btn.closest('.notif-perm-prompt')?.remove();
+  if (p === 'granted') {
+    showToast('Alerts on while AniLog is open — for alerts when it’s closed, turn on push in Settings', { duration: 5000 });
+  } else {
+    showToast('Notifications are blocked for this site — you can allow them in your browser’s site settings', { duration: 5000 });
   }
-}
+});
 
 // ============ HOVER / TOUCH PREFETCH ============
 // When the user's finger touches down or their mouse hovers over a card,

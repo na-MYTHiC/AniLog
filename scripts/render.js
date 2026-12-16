@@ -122,7 +122,9 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
       // so no new intersection fires until something scrolls. The app also
       // presses it for the user when the device comes back online or the app
       // returns to the foreground (retryVisibleFailures in app.js).
-      sentinel.innerHTML = `<span>Couldn't load more.</span> <button class="retry-btn" type="button">Retry</button>`;
+      // "more" only when there's something above it: a first page that
+      // failed has nothing to be more of.
+      sentinel.innerHTML = `<span>${appended === 0 ? "Couldn't load this." : "Couldn't load more."}</span> <button class="retry-btn" type="button">Retry</button>`;
       const btn = sentinel.querySelector('.retry-btn');
       if (btn) btn.addEventListener('click', () => {
         sentinel.textContent = 'Loading…';
@@ -312,17 +314,24 @@ function formatNum(n) {
   if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
   return String(n);
 }
+// Counted from airingAt, not timeUntilAiring: the latter is relative to when
+// the response was fetched, so a cached copy said "in 1h 40m" for hours.
+function secondsUntilAiring(next) {
+  if (!next) return 0;
+  if (next.airingAt) return next.airingAt - Math.floor(Date.now() / 1000);
+  return next.timeUntilAiring || 0;
+}
 function formatNextEpisode(next) {
-  const s = next.timeUntilAiring;
-  if (!s || s <= 0) return `airs soon`;
+  const s = secondsUntilAiring(next);
+  if (s <= 0) return `${next.episode} airs soon`;
   const d = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  let parts = [];
+  const parts = [];
   if (d) parts.push(d + 'd');
   if (h) parts.push(h + 'h');
   if (!d && m) parts.push(m + 'm');
-  return `${next.episode} in ${parts.join(' ')}`;
+  return `${next.episode} in ${parts.join(' ') || 'under a minute'}`;
 }
 
 
@@ -517,9 +526,9 @@ function skeletonFillVARoles(el, n) {
     <div class="va-role-row">
       <div class="va-role-char skeleton"></div>
       <div class="va-role-info">
-        <div class="skeleton" style="height: 13px; width: 60%; border-radius: 4px;"></div>
-        <div class="skeleton" style="height: 10px; width: 30%; border-radius: 4px; margin-top: 6px;"></div>
-        <div class="skeleton" style="height: 11px; width: 80%; border-radius: 4px; margin-top: 6px;"></div>
+        <div class="skeleton skel-va-name"></div>
+        <div class="skeleton skel-va-tag"></div>
+        <div class="skeleton skel-va-show"></div>
       </div>
       <div class="va-role-cover skeleton"></div>
     </div>
@@ -792,13 +801,19 @@ async function expandRelations(directEdges, sourceMediaId, onProgress) {
   return sortRelationsByDate(Array.from(collected.values()));
 }
 
-// Card variant with a colored relation-type tag overlaid on the cover (no score — it overlapped)
+// Card variant with a colored relation-type tag overlaid on the cover (no
+// score — it overlapped). Its meta uses the same pills as the
+// Recommendations row beside it, with the format's display label ("TV
+// Short", not the enum "TV SHORT").
 function renderRelationCard(edge) {
-  const m = edge.node;
+  const m = edge?.node;
   if (!m) return '';
-  const relationLabel = capitalize(edge.relationType.replace(/_/g, ' '));
-  const count = m.episodes ? ` · ${m.episodes} ep` : '';
-  const meta = m.format ? `<div class="card-meta">${escapeHtml(String(m.format).replace(/_/g, ' '))}${count}</div>` : '';
+  const relationLabel = capitalize(String(edge.relationType || 'Related').replace(/_/g, ' '));
+  const pills = [];
+  const fmt = FORMAT_OPTIONS.find(o => o.value === m.format)?.label;
+  if (fmt) pills.push(`<span class="card-badge">${escapeHtml(fmt)}</span>`);
+  if (m.episodes) pills.push(`<span class="card-badge">${safeId(m.episodes)} ep</span>`);
+  const meta = pills.length ? `<div class="card-badges">${pills.join('')}</div>` : '';
   return `
     <div class="card" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
       <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
@@ -836,17 +851,134 @@ function renderVACharCard(edge) {
 
   const role = roleRaw ? capitalize(String(roleRaw)) : '';
   const mediaTitle = pickTitle(media.title) || 'Unknown';
+  // A button (spans inside, the only content a button may hold), so the row
+  // is reachable and announced as something to press.
   return `
-    <div class="va-role-row" data-media-id="${safeId(media.id)}" data-char-id="${safeId(char?.id) || ''}">
-      <div class="va-role-char">${coverImg(char?.image?.large)}</div>
-      <div class="va-role-info">
-        <div class="va-role-name">${escapeHtml(char?.name?.userPreferred || mediaTitle)}</div>
-        ${role ? `<div class="va-role-tag">${escapeHtml(role)}</div>` : ''}
-        <div class="va-role-show">${escapeHtml(mediaTitle)}</div>
-      </div>
-      <div class="va-role-cover" style="background-color:${safeColor(media.coverImage?.color)};">${coverImg(media.coverImage?.large)}</div>
-    </div>
+    <button type="button" class="va-role-row btn-bare" data-media-id="${safeId(media.id)}" data-char-id="${safeId(char?.id) || ''}">
+      <span class="va-role-char">${coverImg(char?.image?.large)}</span>
+      <span class="va-role-info">
+        <span class="va-role-name">${escapeHtml(char?.name?.userPreferred || mediaTitle)}</span>
+        ${role ? `<span class="va-role-tag">${escapeHtml(role)}</span>` : ''}
+        <span class="va-role-show">${escapeHtml(mediaTitle)}</span>
+      </span>
+      <span class="va-role-cover" style="background-color:${safeColor(media.coverImage?.color)};">${coverImg(media.coverImage?.large)}</span>
+    </button>
   `;
+}
+
+// ---- Text from AniList as plain text ----
+// AniList's synopses are HTML (<br>, <i>, &amp;, &#039;). Parsed by an inert
+// document (DOMParser runs no scripts and loads nothing), read back as text,
+// and only then escaped by the caller — escaping the raw string showed every
+// entity literally ("Desc &amp; bold").
+function htmlToText(html) {
+  const src = String(html || '').replace(/<br\s*\/?>/gi, '\n');
+  try {
+    return new DOMParser().parseFromString(src, 'text/html').body.textContent || '';
+  } catch (e) {
+    return src.replace(/<[^>]+>/g, '');
+  }
+}
+
+// ---- AniList markdown (activities and replies) ----
+// What people write on AniList is markdown with AniList's own extensions:
+// ~!spoiler!~, ~~~centred~~~, img220(url), youtube(id), webm(url), and some
+// raw HTML (<br>, <a>, <img>). Shown raw it was noise — and the spoilers sat
+// in plain view. This turns it into a small, safe subset: line breaks, links
+// (http(s) only), images (https only), spoilers behind a tap, bold, italic,
+// strikethrough and code. Everything else is shown as the text it is, escaped.
+//
+// opts.limit / opts.maxLines cut the TEXT before it is turned into markup, so
+// a cut can't land inside an entity ("&am") or a tag; the result says whether
+// it did, for a "Show more". opts.full: images inline (otherwise each one is
+// a link, which keeps a feed card the size of a feed card).
+function renderAniListText(raw, opts = {}) {
+  let text = String(raw || '').replace(/\r\n?/g, '\n').trim();
+  let truncated = false;
+  if (opts.limit) ({ text, truncated } = truncateMarkup(text, opts.limit, opts.maxLines));
+  return { html: aniMarkdown(text, opts), truncated };
+}
+
+function truncateMarkup(text, limit, maxLines) {
+  let cut = text;
+  if (maxLines) {
+    const lines = cut.split('\n');
+    if (lines.length > maxLines) cut = lines.slice(0, maxLines).join('\n');
+  }
+  if (cut.length > limit) {
+    cut = cut.slice(0, limit);
+    // Back to the last word break, unless that throws most of it away.
+    const sp = cut.search(/\s\S*$/);
+    if (sp > limit * 0.6) cut = cut.slice(0, sp);
+  }
+  if (cut.length >= text.length) return { text, truncated: false };
+  // Never end inside a spoiler — what's left of it would show in plain view —
+  // nor inside an embed, a link or a tag whose closing half was cut off.
+  const open = cut.lastIndexOf('~!');
+  if (open > cut.lastIndexOf('!~')) cut = cut.slice(0, open);
+  const partial = /(?:img\d*%?|youtube|webm)\([^)]*$|\[[^\]\n]*\]\([^)]*$|<[^>]*$/i.exec(cut);
+  if (partial) cut = cut.slice(0, partial.index);
+  return { text: cut.replace(/\s+$/, '') + '…', truncated: true };
+}
+
+const MD_LINK_ATTRS = 'target="_blank" rel="noopener noreferrer"';
+function mdLink(href, label) {
+  const url = safeHref(href);
+  return url ? `<a class="md-link" href="${escapeHtml(url)}" ${MD_LINK_ATTRS}>${label}</a>` : label;
+}
+
+function aniMarkdown(text, opts) {
+  // Constructs come out first and wait as placeholders (\u0000n\u0000), so
+  // the escaping and inline formatting below can't reach into them.
+  const tokens = [];
+  const put = (html) => `\u0000${tokens.push(html) - 1}\u0000`;
+  let s = String(text)
+    .replace(/\u0000/g, '')
+    // The raw HTML AniList accepts, turned into the markdown it means.
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<a\s[^>]*?href\s*=\s*["']?([^"'\s>]+)["']?[^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)')
+    .replace(/<img\s[^>]*?src\s*=\s*["']?([^"'\s>]+)["']?[^>]*>/gi, 'img($1)')
+    .replace(/<\/?[a-z][a-z0-9]*(?:\s[^>]*)?>/gi, '');
+
+  s = s.replace(/~!([\s\S]*?)!~/g, (_, inner) => put(
+    `<span class="md-spoiler"><button type="button" class="md-spoiler-btn" aria-expanded="false">Spoiler — tap to show</button>`
+    + `<span class="md-spoiler-body" hidden>${aniMarkdown(inner.trim(), opts)}</span></span>`));
+  s = s.replace(/`([^`\n]+)`/g, (_, code) => put(`<code>${escapeHtml(code)}</code>`));
+  s = s.replace(/img\d*%?\(\s*([^)\s]+)\s*\)/gi, (_, u) => {
+    const src = safeImageUrl(u);
+    if (!src) return '';
+    return put(opts.full
+      ? `<img class="md-img" src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`
+      : mdLink(src, '[image]'));
+  });
+  s = s.replace(/youtube\(\s*([^)\s]+)\s*\)/gi, (_, v) => {
+    const href = /^[\w-]{6,20}$/.test(v) ? `https://www.youtube.com/watch?v=${v}` : v;
+    return safeHref(href) ? put(mdLink(href, '[YouTube video]')) : '';
+  });
+  s = s.replace(/webm\(\s*([^)\s]+)\s*\)/gi, (_, u) => (safeHref(u) ? put(mdLink(u, '[video]')) : ''));
+  s = s.replace(/\[([^\]\n]+)\]\(\s*([^)\s]+)\s*\)/g, (_, label, href) => put(mdLink(href, escapeHtml(label))));
+  s = s.replace(/https?:\/\/[^\s<>"'\u0000]+/gi, (url) => {
+    const trail = /[.,!?;:)\]]+$/.exec(url)?.[0] || '';
+    const bare = trail ? url.slice(0, -trail.length) : url;
+    const label = bare.length > 48 ? bare.slice(0, 45) + '…' : bare;
+    return put(mdLink(bare, escapeHtml(label))) + trail;
+  });
+
+  s = escapeHtml(s)
+    .replace(/~~~([\s\S]*?)~~~/g, '$1')
+    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>')
+    .replace(/(__|\*\*)(?=\S)([\s\S]*?\S)\1/g, '<strong>$2</strong>')
+    .replace(/(^|[^\w*])([_*])(?=[^\s_*])([^\n]*?[^\s_*])\2(?![\w*])/g, '$1<em>$3</em>')
+    .replace(/^#{1,6}\s+(.+)$/gm, '<strong>$1</strong>')
+    .replace(/^&gt;\s?/gm, '')
+    .replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  // Placeholders can hold placeholders (an image inside a link).
+  for (let i = 0; i < 4 && s.includes('\u0000'); i++) {
+    s = s.replace(/\u0000(\d+)\u0000/g, (_, n) => tokens[n] ?? '');
+  }
+  return s;
 }
 
 
