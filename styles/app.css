@@ -2669,26 +2669,15 @@
 }
 
 /* ============ LAYER STACK ============
-   Every overlay's z-index in one ladder instead of seven style="" attributes
-   scattered through the markup. closeTopLayer() picks the topmost open layer
-   by COMPUTED z-index, so this is load-bearing, not decoration — which is
-   exactly why it belongs in the stylesheet where the order is visible.
+   Pages (every .overlay) take their z-index from the page stack in app.js:
+   100 + their depth, in the order they were opened, so whatever was opened
+   last is on top whichever overlay opened it. A fixed ladder used to put a
+   show opened from a friend's profile (104) underneath it (100).
+   closeTopLayer() picks the topmost open layer by COMPUTED z-index.
 
-   100  detail, category — opened from a tab
-   101  genre, studio    — opened from a detail page
-   102  character        — opened from a detail page's cast
-   103  staff            — opened from a character
-   104  user profile     — opened from anywhere, including a staff page
-   105  notifications, single activity — opened over everything
-   200  modals (.modal-backdrop)
-   300  lightbox */
-#genre-overlay,
-#studio-overlay    { z-index: 101; }
-#character-overlay { z-index: 102; }
-#staff-overlay     { z-index: 103; }
-#user-overlay      { z-index: 104; }
-#notif-overlay,
-#activity-overlay  { z-index: 105; }
+   100-129  pages (.overlay), by depth
+   200      modals (.modal-backdrop)
+   10000    lightbox */
 
 /* ============ SMALL SHARED PIECES ============
    What used to be style="" attributes in index.html. They're here so the

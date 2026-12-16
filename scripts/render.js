@@ -231,11 +231,71 @@ function paintApiWait() {
 // text, so describing it again would just make screen readers repeat it.
 function coverImg(url) {
   if (!url) return '';
-  return `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`;
+  const src = safeImageUrl(url);
+  if (!src) return '';
+  return `<img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`;
 }
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ---- Untrusted values in attributes ----
+// escapeHtml keeps a value inside its attribute, but not inside the language
+// the attribute holds: the browser decodes &#39; back to ' before CSS reads a
+// style="" attribute, and a javascript: href is perfectly well-escaped HTML.
+// Everything from AniList (and from other users, through it) that lands in a
+// style, src or href goes through one of these first.
+
+// A colour, but only a hex one — anything else could append declarations of
+// its own (`red;background:url(…)`). Falls back to `fallback`.
+function safeColor(c, fallback = 'var(--surface-2)') {
+  return typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : fallback;
+}
+
+// An image URL the app will load: https, or an inline data:image. Anything
+// else (javascript:, http:, relative paths, garbage) comes back as ''.
+function safeImageUrl(u) {
+  if (typeof u !== 'string' || !u) return '';
+  if (/^data:image\//i.test(u)) return u;
+  try { return new URL(u).protocol === 'https:' ? u : ''; } catch (e) { return ''; }
+}
+
+// A link the user can follow: http(s) only.
+function safeHref(u) {
+  if (typeof u !== 'string' || !u) return '';
+  try {
+    const p = new URL(u).protocol;
+    return p === 'https:' || p === 'http:' ? u : '';
+  } catch (e) { return ''; }
+}
+
+// A CSS url() value for an image, or 'none'. Every character that could end
+// the string or the function (quotes, parens, backslash, whitespace, angle
+// brackets) is percent-encoded, so the URL can't carry declarations of its
+// own. Still escapeHtml() the result when it goes into a style="" attribute:
+// it is CSS, not HTML.
+function cssUrl(u) {
+  const ok = safeImageUrl(u);
+  if (!ok) return 'none';
+  const enc = ok.replace(/[\s"'()\\<>\u0000-\u001f\u007f]/g, (c) => {
+    const e = encodeURIComponent(c);
+    return e !== c ? e : '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
+  });
+  return `url("${enc}")`;
+}
+
+// `style="background-image:…"` for an image URL, ready to drop into a tag.
+function bgImageAttr(u) {
+  return ` style="background-image:${escapeHtml(cssUrl(u))}"`;
+}
+
+// An AniList id where markup expects a number (data-* attributes, the
+// openMedia(…) in an onclick). AniList ids are Ints; this keeps a malformed
+// one from becoming markup.
+function safeId(v) {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 // Pick title respecting the English preference toggle
@@ -556,8 +616,8 @@ function renderCard(m) {
   if (!m) return '';
   const score = m.averageScore ? `<div class="card-score">★ ${(m.averageScore / 10).toFixed(1)}</div>` : '';
   return `
-    <div class="card" data-media-id="${m.id}" onclick="openMedia(${m.id})">
-      <div class="card-image" style="background-color:${m.coverImage?.color || 'var(--surface-2)'};">
+    <div class="card" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
+      <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
         ${coverImg(m.coverImage?.large)}
         ${score}
       </div>
@@ -708,15 +768,53 @@ function renderRelationCard(edge) {
   if (!m) return '';
   const relationLabel = capitalize(edge.relationType.replace(/_/g, ' '));
   const count = m.episodes ? ` · ${m.episodes} ep` : '';
-  const meta = m.format ? `<div class="card-meta">${m.format.replace(/_/g, ' ')}${count}</div>` : '';
+  const meta = m.format ? `<div class="card-meta">${escapeHtml(String(m.format).replace(/_/g, ' '))}${count}</div>` : '';
   return `
-    <div class="card" data-media-id="${m.id}" onclick="openMedia(${m.id})">
-      <div class="card-image" style="background-color:${m.coverImage?.color || 'var(--surface-2)'};">
+    <div class="card" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
+      <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
         ${coverImg(m.coverImage?.large)}
         <div class="relation-tag">${escapeHtml(relationLabel)}</div>
       </div>
       <div class="card-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>
       ${meta}
+    </div>
+  `;
+}
+
+// One role on the voice-actor screen: the character (who) on the left, the
+// show's cover (where) on the right. A tap opens the show.
+//
+// Accepts both shapes AniList can hand back for "who did this person play":
+//   characterMedia — edge.node is the MEDIA, edge.characters the cast
+//   characters     — edge.node is the CHARACTER, edge.media the shows
+// The app queries the first; tolerating the second means a change of
+// endpoint can't silently empty this screen again.
+function renderVACharCard(edge) {
+  if (!edge) return '';
+  let char, media, roleRaw;
+  if (edge.characters || edge.characterRole) {
+    media = edge.node;
+    char = (edge.characters || [])[0];
+    roleRaw = edge.characterRole;
+  } else {
+    char = edge.node;
+    const list = edge.media || [];
+    media = list.find(m => m?.type === 'ANIME') || list[0];
+    roleRaw = edge.role;
+  }
+  if (!media || !safeId(media.id)) return '';
+
+  const role = roleRaw ? capitalize(String(roleRaw)) : '';
+  const mediaTitle = pickTitle(media.title) || 'Unknown';
+  return `
+    <div class="va-role-row" data-media-id="${safeId(media.id)}" data-char-id="${safeId(char?.id) || ''}">
+      <div class="va-role-char">${coverImg(char?.image?.large)}</div>
+      <div class="va-role-info">
+        <div class="va-role-name">${escapeHtml(char?.name?.userPreferred || mediaTitle)}</div>
+        ${role ? `<div class="va-role-tag">${escapeHtml(role)}</div>` : ''}
+        <div class="va-role-show">${escapeHtml(mediaTitle)}</div>
+      </div>
+      <div class="va-role-cover" style="background-color:${safeColor(media.coverImage?.color)};">${coverImg(media.coverImage?.large)}</div>
     </div>
   `;
 }
@@ -847,11 +945,11 @@ function renderListEntryRow(entry, opts) {
   // and are left exactly as they were.
   const tintAttr = o.style ? ` style="--tint:${safeTint(m.coverImage?.color)}"` : '';
   return `
-    <div class="list-row-wrap" data-media-id="${m.id}"${tintAttr}>
+    <div class="list-row-wrap" data-media-id="${safeId(m.id)}"${tintAttr}>
       ${swipe ? `<div class="list-row-action list-row-action-sub">−1</div>
       <div class="list-row-action list-row-action-add">+1</div>` : ''}
       <div class="list-row">
-        <div class="list-row-cover" style="background-color:${m.coverImage?.color || 'var(--surface-2)'};">${coverImg(m.coverImage?.large)}</div>
+        <div class="list-row-cover" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</div>
         <div class="list-row-body">
           <div class="list-row-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>
           ${bare ? '' : `<div class="list-row-bar">
@@ -870,7 +968,7 @@ function renderListEntryRow(entry, opts) {
 // from the API could append declarations of its own. Falls back to the theme
 // accent.
 function safeTint(c) {
-  return typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : 'var(--accent)';
+  return safeColor(c, 'var(--accent)');
 }
 
 // The outer shell every My List row shares, whatever its style. --tint is the
@@ -878,11 +976,11 @@ function safeTint(c) {
 // but it rides on every row so turning it on doesn't need a re-render.
 function styledRowShell(m, inner, rowClass, readonly) {
   return `
-    <div class="list-row-wrap" data-media-id="${m.id}" style="--tint:${safeTint(m.coverImage?.color)}">
+    <div class="list-row-wrap" data-media-id="${safeId(m.id)}" style="--tint:${safeTint(m.coverImage?.color)}">
       ${readonly ? '' : `<div class="list-row-action list-row-action-sub">−1</div>
       <div class="list-row-action list-row-action-add">+1</div>`}
       <div class="list-row${rowClass ? ' ' + rowClass : ''}">
-        <div class="list-row-cover" style="background-color:${m.coverImage?.color || 'var(--surface-2)'};">${coverImg(m.coverImage?.large)}</div>
+        <div class="list-row-cover" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</div>
         ${inner}
       </div>
     </div>
@@ -978,10 +1076,10 @@ function renderListCard(entry) {
   const p = entryProgress(entry);
   const total = p.total || '?';
   const tint = safeTint(m.coverImage?.color);
-  const art = (inner) => `<div class="card-image" style="background-color:${m.coverImage?.color || 'var(--surface-2)'};">${coverImg(m.coverImage?.large)}${inner}</div>`;
+  const art = (inner) => `<div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}${inner}</div>`;
   const title = `<div class="card-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>`;
   const open = (inner) => `
-    <div class="card list-card" data-media-id="${m.id}" style="--tint:${tint}" onclick="openMedia(${m.id})">${inner}</div>`;
+    <div class="card list-card" data-media-id="${safeId(m.id)}" style="--tint:${tint}" onclick="openMedia(${safeId(m.id)})">${inner}</div>`;
 
   // One design: Grid is its own List Style, not a grid version of each row
   // style. A Planning card at 0/12 with an empty bar says nothing a Planning

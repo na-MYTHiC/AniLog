@@ -85,6 +85,9 @@ const SORT_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 const CARET_ICON = '<svg class="list-title-caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 
 async function openUser(userId, userName) {
+  // A new page above whatever opened it (see PAGE STACK). Before anything
+  // below touches #user-body: a new page gets a fresh one.
+  if (!openPage('user-overlay', userId)) document.getElementById('user-body').scrollTop = 0;
   userProfileState.id = userId;
   userProfileState.name = userName;
   userProfileState.status = 'CURRENT';
@@ -92,8 +95,6 @@ async function openUser(userId, userName) {
   userProfileState.counts = null;
   const body = document.getElementById('user-body');
   document.getElementById('user-title').textContent = userName;
-  document.getElementById('user-overlay').classList.add('visible');
-  body.scrollTop = 0;
 
   // The list bar goes up straight away; only the hero and stats wait on the
   // profile request, and the list loads alongside it rather than after.
@@ -185,7 +186,7 @@ async function loadUserProfile(opts = {}) {
   const s = u.statistics?.anime;
   const avatar = u.avatar?.large || u.avatar?.medium || '';
   hero.innerHTML = `
-    <div class="user-hero-avatar" style="background-image:url('${avatar}');"></div>
+    <div class="user-hero-avatar"${bgImageAttr(avatar)}></div>
     <div class="user-hero-info">
       <div class="user-hero-name">${escapeHtml(u.name)}</div>
       <div class="user-hero-stats">
@@ -333,8 +334,10 @@ const US_STREAMING_SITES = new Set([
   'peacock',
 ]);
 function renderStreamingSection(links) {
+  // http(s) only: a javascript: or data: link is perfectly well-escaped
+  // HTML, and escaping is all the href would otherwise get.
   const streaming = (links || []).filter((l) => {
-    if (!l || l.type !== 'STREAMING' || !l.url) return false;
+    if (!l || l.type !== 'STREAMING' || !safeHref(l.url)) return false;
     const key = (l.site || '').toLowerCase().trim();
     return US_STREAMING_SITES.has(key);
   });
@@ -348,10 +351,11 @@ function renderStreamingSection(links) {
   });
   const buttons = unique.map((l) => {
     const site = escapeHtml(l.site || 'Watch');
-    const color = l.color && /^#[0-9a-fA-F]{3,8}$/.test(l.color) ? l.color : '';
-    const icon = l.icon ? `<img class="stream-icon" src="${escapeHtml(l.icon)}" alt="" loading="lazy" onerror="this.style.display='none'"/>` : '';
+    const color = safeColor(l.color, '');
+    const iconSrc = safeImageUrl(l.icon);
+    const icon = iconSrc ? `<img class="stream-icon" src="${escapeHtml(iconSrc)}" alt="" loading="lazy" onerror="this.remove()"/>` : '';
     const style = color ? ` style="--stream-color: ${color};"` : '';
-    return `<a class="stream-btn" href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer"${style}>${icon}<span>${site}</span></a>`;
+    return `<a class="stream-btn" href="${escapeHtml(safeHref(l.url))}" target="_blank" rel="noopener noreferrer"${style}>${icon}<span>${site}</span></a>`;
   }).join('');
   return `
     <div class="detail-section">
@@ -365,18 +369,31 @@ function renderStreamingSection(links) {
 // typically "youtube" (most common) or "dailymotion". Render a clickable
 // thumbnail; tapping it loads the actual iframe (lazy-load keeps the page
 // snappy even when scrolling past the trailer section).
+//
+// The id ends up in an iframe URL, so it must look like a real video id — a
+// moderated field is still one an attacker could reach. Anything else and
+// there is simply no trailer.
+const TRAILER_ID = { youtube: /^[\w-]{6,20}$/, dailymotion: /^[a-zA-Z0-9]{5,20}$/ };
+function trailerEmbedUrl(site, id) {
+  if (!TRAILER_ID[site]?.test(id || '')) return '';
+  if (site === 'youtube') {
+    return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&hl=en&cc_lang_pref=en&cc_load_policy=1`;
+  }
+  return `https://www.dailymotion.com/embed/video/${id}?autoplay=1`;
+}
+
 function renderTrailerSection(trailer) {
   if (!trailer?.id || !trailer?.site) return '';
   const id = String(trailer.id);
   const site = String(trailer.site).toLowerCase();
-  if (site !== 'youtube' && site !== 'dailymotion') return '';
+  if (!trailerEmbedUrl(site, id)) return '';
   const thumb = trailer.thumbnail
     || (site === 'youtube' ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '');
   return `
     <div class="detail-section">
       <h4>Trailer</h4>
-      <div class="trailer-frame" data-trailer-site="${site}" data-trailer-id="${escapeHtml(id)}">
-        <div class="trailer-thumb" style="background-image:url('${thumb}');"></div>
+      <div class="trailer-frame" data-trailer-site="${site}" data-trailer-id="${id}">
+        <div class="trailer-thumb"${bgImageAttr(thumb)}></div>
         <button class="trailer-play" aria-label="Play trailer">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
         </button>
@@ -392,16 +409,15 @@ function wireTrailerFrame(body) {
   const frame = body.querySelector('.trailer-frame');
   if (!frame) return;
   const open = () => {
-    const site = frame.dataset.trailerSite;
-    const id = frame.dataset.trailerId;
-    let src = '';
-    if (site === 'youtube') {
-      src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&hl=en&cc_lang_pref=en&cc_load_policy=1`;
-    } else if (site === 'dailymotion') {
-      src = `https://www.dailymotion.com/embed/video/${id}?autoplay=1`;
-    }
+    // Re-validated here: dataset hands back the decoded value, whatever the
+    // markup said.
+    const src = trailerEmbedUrl(frame.dataset.trailerSite, frame.dataset.trailerId);
     if (!src) return;
-    frame.innerHTML = `<iframe src="${src}" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+    const iframe = document.createElement('iframe');
+    iframe.src = src;
+    iframe.title = 'Trailer';
+    iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.replaceChildren(iframe);
   };
   frame.addEventListener('click', open, { once: true });
 }
@@ -1701,8 +1717,8 @@ function updateAuthUI() {
     const watched = formatWatchTime(stats?.minutesWatched);
     card.innerHTML = `
       <div class="empty-icon profile-avatar">
-        ${u.avatar?.large || u.avatar?.medium
-          ? `<img src="${u.avatar.large || u.avatar.medium}" alt="${escapeHtml(u.name)}">`
+        ${safeImageUrl(u.avatar?.large || u.avatar?.medium)
+          ? `<img src="${escapeHtml(safeImageUrl(u.avatar.large || u.avatar.medium))}" alt="${escapeHtml(u.name)}">`
           : `<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>`}
       </div>
       <div class="empty-title">${escapeHtml(u.name)}</div>
@@ -1824,10 +1840,9 @@ function paintFollow(data) {
 
 function openFollowList(tab) {
   followTab = tab;
-  const ov = document.getElementById('follow-overlay');
-  ov.querySelector('.overlay-body').scrollTop = 0;
+  openPage('follow-overlay');
+  document.querySelector('#follow-overlay .overlay-body').scrollTop = 0;
   renderFollowList();
-  ov.classList.add('visible');
   // Opened before the counts landed (or after they failed): ask now.
   if (!followData) loadFollowing();
 }
@@ -1852,8 +1867,8 @@ function renderFollowList() {
     return;
   }
   list.innerHTML = d.people.map((u) => `
-    <button class="follow-row user-tap" type="button" data-user-id="${u.id}" data-user-name="${escapeHtml(u.name)}">
-      <span class="follow-row-avatar" style="background-image:url('${u.avatar?.medium || u.avatar?.large || ''}');"></span>
+    <button class="follow-row user-tap" type="button" data-user-id="${safeId(u.id)}" data-user-name="${escapeHtml(u.name)}">
+      <span class="follow-row-avatar"${bgImageAttr(u.avatar?.medium || u.avatar?.large)}></span>
       <span class="follow-row-name">${escapeHtml(u.name)}</span>
       <svg class="follow-row-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
     </button>`).join('')
@@ -1900,9 +1915,8 @@ document.getElementById('follow-list')?.addEventListener('click', (e) => {
 
 // ============ SETTINGS ============
 document.getElementById('settings-btn')?.addEventListener('click', () => {
-  const ov = document.getElementById('settings-overlay');
-  ov.querySelector('.overlay-body').scrollTop = 0;
-  ov.classList.add('visible');
+  openPage('settings-overlay');
+  document.querySelector('#settings-overlay .overlay-body').scrollTop = 0;
   checkPushHealth();
 });
 document.getElementById('signout-row')?.addEventListener('click', () => {
@@ -2026,8 +2040,9 @@ function onStatRowClick(e) {
   } else if (kind === 'year') {
     searchFilters.year = parseInt(value, 10);
   }
-  // From a friend's profile, the overlay has to go or Search opens under it.
-  closeOverlay('user-overlay');
+  // From a friend's profile every page has to go, or Search opens under
+  // them — under the show the profile was opened from, too.
+  closeAllPages();
   switchTab('search');
   applyFilters();
 }
@@ -2328,7 +2343,7 @@ async function saveListEdit() {
   }
   if (data?.SaveMediaListEntry) {
     if (state.activeTab === 'home') loadMyList();
-    openMedia(mid);
+    refreshMediaPage(mid);
   } else {
     showToast("Couldn't save — try again");
   }
@@ -2361,7 +2376,7 @@ async function removeFromList() {
   }
   closeListEditSheet();
   if (state.activeTab === 'home') loadMyList();
-  openMedia(mid);
+  refreshMediaPage(mid);
   showToast('Removed from your list', {
     actionLabel: 'Undo',
     onAction: async () => {
@@ -2372,7 +2387,7 @@ async function removeFromList() {
       if (restored?.SaveMediaListEntry?.id) {
         showToast('Restored');
         if (state.activeTab === 'home') loadMyList();
-        openMedia(mid);
+        refreshMediaPage(mid);
       } else {
         showToast("Couldn't restore — sorry");
       }
@@ -2556,10 +2571,10 @@ function activityActionText(act) {
     const raw = String(act.progress).trim();
     const isRange = raw.includes('-');
     const label = raw.replace(/\s*-\s*/g, '-');
-    const verb = episodeMatch[1].charAt(0).toUpperCase() + episodeMatch[1].slice(1);
+    const verb = escapeHtml(episodeMatch[1].charAt(0).toUpperCase() + episodeMatch[1].slice(1));
     return `${verb} ${isRange ? 'episodes' : 'episode'} <strong>${escapeHtml(label)}</strong>`;
   }
-  return status ? status.charAt(0).toUpperCase() + status.slice(1) : '';
+  return status ? escapeHtml(status.charAt(0).toUpperCase() + status.slice(1)) : '';
 }
 
 function renderReply(r) {
@@ -2567,7 +2582,7 @@ function renderReply(r) {
   const ravatar = ru?.avatar?.large || ru?.avatar?.medium || '';
   return `
     <div class="activity-reply">
-      <div class="activity-reply-avatar" style="background-image:url('${ravatar}');"></div>
+      <div class="activity-reply-avatar"${bgImageAttr(ravatar)}></div>
       <div class="activity-reply-body">
         <div class="activity-reply-head">
           <span class="activity-reply-user">${escapeHtml(ru?.name || 'unknown')}</span>
@@ -2609,12 +2624,13 @@ function renderActivity(act) {
       })();
 
   const thumb = (!isText && m)
-    ? `<div class="activity-thumb" data-media-id="${m.id}" style="background-color:${m.coverImage?.color || 'var(--surface-2)'};">${coverImg(m.coverImage?.large)}</div>`
+    ? `<div class="activity-thumb" data-media-id="${safeId(m.id)}" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</div>`
     : '';
 
-  const uid = u?.id || 0;
+  const uid = safeId(u?.id);
+  const aid = safeId(act.id);
   return `
-    <div class="activity-card" data-activity-id="${act.id}">
+    <div class="activity-card" data-activity-id="${aid}">
       <div class="activity-avatar user-tap" data-user-id="${uid}" data-user-name="${escapeHtml(name)}">${coverImg(avatar)}</div>
       <div class="activity-body">
         <div class="activity-meta-row">
@@ -2623,18 +2639,18 @@ function renderActivity(act) {
         </div>
         ${contentInner}
         <div class="activity-footer">
-          <button class="activity-action-btn like-btn${liked ? ' liked' : ''}" data-activity-id="${act.id}">
+          <button class="activity-action-btn like-btn${liked ? ' liked' : ''}" data-activity-id="${aid}">
             <svg viewBox="0 0 24 24" fill="${liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
             <span>${likes}</span>
           </button>
-          <button class="activity-action-btn reply-toggle" data-activity-id="${act.id}">
+          <button class="activity-action-btn reply-toggle" data-activity-id="${aid}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             <span class="reply-count">${replies}</span>
           </button>
         </div>
-        <div class="activity-replies" data-activity-id="${act.id}" data-replies="${replyData}">
+        <div class="activity-replies" data-activity-id="${aid}" data-replies="${replyData}">
           <div class="activity-reply-list"></div>
-          <form class="activity-reply-form" data-activity-id="${act.id}">
+          <form class="activity-reply-form" data-activity-id="${aid}">
             <input class="activity-reply-input" type="text" placeholder="Reply…" maxlength="500" />
             <button class="activity-reply-send" type="submit">Send</button>
           </form>
@@ -2758,11 +2774,16 @@ let activityReqId = 0;
 async function openActivity(activityId) {
   const id = parseInt(activityId, 10);
   if (!id) return;
+  openPage('activity-overlay', id);
+  loadActivity(id);
+}
+window.openActivity = openActivity;
+
+async function loadActivity(id) {
   const body = document.getElementById('activity-body');
   if (!body) return;
   const myReq = ++activityReqId;
 
-  document.getElementById('activity-overlay').classList.add('visible');
   body.innerHTML = `
     <div class="activity-card">
       <div class="activity-avatar skeleton"></div>
@@ -2815,7 +2836,6 @@ async function openActivity(activityId) {
   body.innerHTML = renderActivity(act);
   attachActivityHandlers(body);
 }
-window.openActivity = openActivity;
 
 // Wire taps, likes, reply expansion + submission for every activity card in the feed
 // Wired ONCE per feed element, not per card. The infinite scroller appends
@@ -2959,6 +2979,7 @@ async function submitReply(form) {
 // ============ CATEGORY OVERLAY ("See all") ============
 
 async function openCategory(sort, type, title, opts = {}) {
+  openPage('category-overlay', `${sort}:${type}:${title}`);
   categoryState.sort = sort;
   categoryState.type = type;
   categoryState.isSeasonal = !!opts.season;
@@ -2967,7 +2988,6 @@ async function openCategory(sort, type, title, opts = {}) {
   // Hide the sort dropdown for categories that ARE the sort (Trending / Top / Popular)
   const sortBar = document.querySelector('#category-overlay .sort-trigger-bar');
   if (sortBar) sortBar.hidden = !!opts.noSort;
-  document.getElementById('category-overlay').classList.add('visible');
   loadCategory();
 }
 
@@ -3001,7 +3021,7 @@ async function loadCategory() {
   await categoryScroller.reload();
 }
 
-document.getElementById('category-sort-btn').addEventListener('click', () => {
+onPageClick('category-overlay', '#category-sort-btn', () => {
   openSortModal(categoryState.sort, (newSort) => {
     categoryState.sort = newSort;
     document.getElementById('category-sort-label').textContent = labelForSort(newSort);
@@ -3009,10 +3029,193 @@ document.getElementById('category-sort-btn').addEventListener('click', () => {
   });
 });
 
+// ============ PAGE STACK ============
+// Every full-screen overlay is a page, and pages stack in the order they were
+// opened, whatever opened them: a show from a friend's list lands above the
+// friend, a relation above the show it belongs to, a show from Top 100 above
+// Top 100. Back (the button, Escape, the system gesture) pops one page and the
+// one under it is exactly as it was left — content, scroll, state.
+//
+// z-index comes from the stack (100 + depth), not from a fixed ladder: with a
+// ladder a page opened from a higher overlay sat underneath it, so the tap
+// seemed to do nothing.
+//
+// Each overlay is one DOM element, so a page opened in an overlay that is
+// already further down the stack (show → relation, profile → show → friend)
+// would overwrite that page. Instead the old page's .overlay-body is set
+// aside — the element itself, with its listeners and any request still
+// rendering into it — and a blank copy of the original markup takes its
+// place. Popping the page puts the old body back.
+//
+//   openPage(id, key)  → true: a new page; false: `key` is already the page
+//                        on top, so the caller re-renders it in place
+//   closePage(id)      → pop that overlay's newest page (closeOverlay is the
+//                        same thing, kept for the markup's onclick=)
+//   closeAllPages()    → for leaving every overlay at once (a jump to a tab)
+//   topPage()          → { id, key } of the page on top, or undefined
+const PAGE_Z = 100;            // below modals (200) and the lightbox
+const PAGE_STACK_MAX = 30;     // deeper than anyone browses; caps the DOM kept aside
+const pageStack = [];          // [{ id, key, saved }], oldest first
+// The overlays whose bodies carry listeners bound once at load. A blank copy
+// wouldn't have them, so these are never set aside; none of them can be
+// reached from a page above itself anyway.
+const PAGE_NO_SNAPSHOT = new Set(['settings-overlay', 'follow-overlay']);
+const PAGE_BLANKS = {};
+document.querySelectorAll('.overlay').forEach((el) => {
+  const body = el.querySelector('.overlay-body');
+  if (body && !PAGE_NO_SNAPSHOT.has(el.id)) PAGE_BLANKS[el.id] = body.cloneNode(true);
+});
+
+// Module state that belongs to the page on screen, set aside with its body.
+// save() runs as the page is covered by another in the same overlay;
+// restore(saved, body, entry) runs as it comes back. A scroller is bound to
+// its grid, so the set-aside page keeps its own and the new page gets a fresh
+// one. Request counters are never rewound — a page whose load was cut short
+// by the one above it just loads again (from cache) on return.
+const scrollerHooks = (getState, getScroller, setScroller) => ({
+  save: () => { const s = { state: { ...getState() }, scroller: getScroller() }; setScroller(null); return s; },
+  restore: (s) => { Object.assign(getState(), s.state); setScroller(s.scroller); },
+});
+const PAGE_HOOKS = {
+  'detail-overlay': {
+    save: () => ({ media: currentMedia }),
+    restore: (s, body) => {
+      currentMedia = detailPageMedia.get(body) || s.media;
+      if (currentMedia) document.getElementById('detail-title').textContent = pickTitle(currentMedia.title) || 'Detail';
+    },
+  },
+  'user-overlay': {
+    save: () => ({ ...userProfileState }),
+    restore: (s, body) => {
+      const { id, name, status, sort, counts } = s;
+      Object.assign(userProfileState, { id, name, status, sort, counts });
+      if (body.querySelector('#user-hero .skeleton')) loadUserProfile();
+      if (body.querySelector('#user-list-rows .skeleton')) loadUserList();
+      if (!counts) loadUserCounts();
+    },
+  },
+  'activity-overlay': {
+    restore: (s, body, entry) => { if (body.querySelector('.skeleton')) loadActivity(entry.key); },
+  },
+  'category-overlay': scrollerHooks(() => categoryState, () => categoryScroller, (v) => { categoryScroller = v; }),
+  'genre-overlay': scrollerHooks(() => genreState, () => genreScroller, (v) => { genreScroller = v; }),
+  'studio-overlay': scrollerHooks(() => studioState, () => studioScroller, (v) => { studioScroller = v; }),
+  'staff-overlay': {
+    save: () => { const s = { state: { ...staffState }, scroller: staffScroller }; staffScroller = null; return s; },
+    restore: (s, body) => {
+      Object.assign(staffState, s.state);
+      staffScroller = s.scroller;
+      if (body.querySelector('#staff-hero .skeleton')) loadStaffHero(staffState.id, staffState.name);
+    },
+  },
+};
+
+function topPage() { return pageStack[pageStack.length - 1]; }
+function lastPageIndex(id) {
+  for (let i = pageStack.length - 1; i >= 0; i--) if (pageStack[i].id === id) return i;
+  return -1;
+}
+
+// Paint order follows the stack. Only an overlay's newest page is in the DOM,
+// so that's the one whose depth it takes. A closed overlay keeps its last
+// z-index, so it slides out over what it covered rather than under it.
+function layoutPages() {
+  pageStack.forEach((e, i) => {
+    if (lastPageIndex(e.id) === i) document.getElementById(e.id).style.zIndex = String(PAGE_Z + i);
+  });
+}
+
+function openPage(id, key) {
+  const el = document.getElementById(id);
+  if (!el) return false;
+  const visible = el.classList.contains('visible');
+  const top = topPage();
+  if (visible && top?.id === id && (key === undefined || top.key === key)) return false;
+
+  const live = visible ? lastPageIndex(id) : -1;
+  if (live >= 0 && PAGE_BLANKS[id]) {
+    // Set the current page aside and give the new one a blank body.
+    const body = el.querySelector('.overlay-body');
+    const title = el.querySelector('.overlay-title');
+    pageStack[live].saved = {
+      body, scroll: body.scrollTop, title: title?.textContent,
+      state: PAGE_HOOKS[id]?.save?.(),
+    };
+    body.replaceWith(PAGE_BLANKS[id].cloneNode(true));
+  } else if (live >= 0) {
+    pageStack.splice(live, 1);     // can't keep two copies: just bring it up
+  } else {
+    const body = el.querySelector('.overlay-body');
+    if (body) body.scrollTop = 0;  // a new page starts at the top
+  }
+  pageStack.push({ id, key, saved: null });
+  while (pageStack.length > PAGE_STACK_MAX) {
+    const old = pageStack.shift();
+    if (lastPageIndex(old.id) < 0) document.getElementById(old.id).classList.remove('visible');
+  }
+  layoutPages();
+  if (visible && top?.id !== id) {
+    // Already up, lower in the stack: replay the slide-in, or it would just
+    // blink into place on top. (On top already, the new page simply replaces
+    // what's showing — sliding it in would flash whatever is underneath.)
+    el.style.transition = 'none';
+    el.classList.remove('visible');
+    void el.offsetWidth;
+    el.style.transition = '';
+  }
+  el.classList.add('visible');
+  return true;
+}
+
+function closePage(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const i = lastPageIndex(id);
+  if (i >= 0) pageStack.splice(i, 1);
+  const prev = lastPageIndex(id);
+  const entry = pageStack[prev];
+  if (entry?.saved) {
+    // An earlier page in this same overlay: put it back as it was left.
+    const { body, scroll, title, state: saved } = entry.saved;
+    entry.saved = null;
+    el.querySelector('.overlay-body').replaceWith(body);
+    body.scrollTop = scroll;
+    const titleEl = el.querySelector('.overlay-title');
+    if (titleEl && title !== undefined) titleEl.textContent = title;
+    PAGE_HOOKS[id]?.restore?.(saved || {}, body, entry);
+    layoutPages();
+    return;
+  }
+  el.classList.remove('visible');
+  layoutPages();
+}
+
+function closeAllPages() {
+  const ids = new Set(pageStack.map((e) => e.id));
+  pageStack.length = 0;
+  ids.forEach((id) => document.getElementById(id)?.classList.remove('visible'));
+}
+
+// Shows that are rendered from a page reload the one on screen after a write
+// (a rating, an edit), but only if it's still the page on top — a slow save
+// must not pull a page the user has left back up.
+function refreshMediaPage(id) {
+  const top = topPage();
+  if (top?.id === 'detail-overlay' && top.key === id) openMedia(id);
+}
+
+// A click on `selector` anywhere in an overlay, whichever body it has now.
+function onPageClick(overlayId, selector, fn) {
+  document.getElementById(overlayId)?.addEventListener('click', (e) => {
+    const el = e.target.closest(selector);
+    if (el) fn(el, e);
+  });
+}
+
 // ============ LAYER DISMISSAL / FOCUS ============
-// Overlays and modals stack (overlays 100-105, modals 200, lightbox 10000),
-// so Escape has to close the TOP one rather than all of them or an arbitrary
-// one. Anything not listed here is a plain .overlay and just loses .visible.
+// Pages stack from 100 up (see PAGE STACK), modals sit at 200 and the
+// lightbox at 10000, so Escape has to close the TOP one rather than all of
+// them or an arbitrary one. Anything not listed here is a page.
 const LAYER_CLOSERS = {
   'lightbox':        () => closeLightbox(),
   'sort-modal':      () => closeSortModal(),
@@ -3027,13 +3230,13 @@ function closeTopLayer() {
   const open = Array.from(document.querySelectorAll(LAYER_SELECTOR))
     .filter((el) => el.classList.contains('visible'));
   if (!open.length) return false;
-  // Read the painted z-index rather than the inline attribute — several
-  // overlays get theirs from the stylesheet, not from a style="" attribute.
+  // Read the painted z-index: pages get theirs from the stack, modals and the
+  // lightbox from the stylesheet.
   const z = (el) => parseInt(getComputedStyle(el).zIndex, 10) || 0;
   const top = open.reduce((a, b) => (z(b) >= z(a) ? b : a));
   const closer = LAYER_CLOSERS[top.id];
   if (closer) closer();
-  else closeOverlay(top.id);
+  else closePage(top.id);
   return true;
 }
 
@@ -3131,18 +3334,18 @@ new MutationObserver((mutations) => {
 }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
 function closeOverlay(id) {
-  document.getElementById(id).classList.remove('visible');
+  closePage(id);
 }
 
 // ============ GENRE OVERLAY ============
 
 async function openGenre(genre, type) {
+  openPage('genre-overlay', `${genre}:${type || 'ANIME'}`);
   genreState.genre = genre;
   genreState.type = type || 'ANIME';
   genreState.sort = 'POPULARITY_DESC';
   document.getElementById('genre-title').textContent = genre;
   document.getElementById('genre-sort-label').textContent = labelForSort(genreState.sort);
-  document.getElementById('genre-overlay').classList.add('visible');
   loadGenre();
 }
 
@@ -3180,7 +3383,7 @@ async function loadGenre() {
   await genreScroller.reload();
 }
 
-document.getElementById('genre-sort-btn').addEventListener('click', () => {
+onPageClick('genre-overlay', '#genre-sort-btn', () => {
   openSortModal(genreState.sort, (newSort) => {
     genreState.sort = newSort;
     document.getElementById('genre-sort-label').textContent = labelForSort(newSort);
@@ -3203,12 +3406,12 @@ function studioSortLabel(v) {
 }
 
 async function openStudio(id, name) {
+  openPage('studio-overlay', id);
   studioState.id = id;
   studioState.name = name;
   studioState.sort = 'POPULARITY_DESC';
   document.getElementById('studio-title').textContent = name;
   document.getElementById('studio-sort-label').textContent = studioSortLabel(studioState.sort);
-  document.getElementById('studio-overlay').classList.add('visible');
   loadStudio();
 }
 
@@ -3272,7 +3475,7 @@ async function loadStudio() {
   await studioScroller.reload();
 }
 
-document.getElementById('studio-sort-btn').addEventListener('click', () => {
+onPageClick('studio-overlay', '#studio-sort-btn', () => {
   openSortModal(studioState.sort, (newSort) => {
     studioState.sort = newSort;
     document.getElementById('studio-sort-label').textContent = studioSortLabel(newSort);
@@ -3289,6 +3492,7 @@ function openCharacter(charId) {
   if (!edge) return;
   const char = edge.node;
   const vas = edge.voiceActors || [];
+  openPage('character-overlay', charId);
   document.getElementById('character-title').textContent = char.name?.userPreferred || 'Character';
   const body = document.getElementById('character-body');
 
@@ -3299,7 +3503,7 @@ function openCharacter(charId) {
   const sub = edge.role ? `${edge.role.toLowerCase()} character` : 'Character';
   body.innerHTML = `
     <div class="staff-hero">
-      <div class="staff-hero-image" style="background-image:url('${char.image?.large || ''}');"></div>
+      <div class="staff-hero-image"${bgImageAttr(char.image?.large)}></div>
       <div class="staff-hero-info">
         <div class="staff-hero-name">${escapeHtml(char.name?.userPreferred || '')}</div>
         <div class="staff-hero-sub">${escapeHtml(sub)}</div>
@@ -3308,8 +3512,8 @@ function openCharacter(charId) {
     ${vas.length ? `
       <div class="va-list">
         ${vas.map(va => `
-          <div class="va-row" data-va-id="${va.id}" data-va-name="${escapeHtml(va.name?.userPreferred || '')}">
-            <div class="va-image" style="background-image:url('${va.image?.large || ''}');"></div>
+          <div class="va-row" data-va-id="${safeId(va.id)}" data-va-name="${escapeHtml(va.name?.userPreferred || '')}">
+            <div class="va-image"${bgImageAttr(va.image?.large)}></div>
             <div class="va-info">
               <div class="va-name">${escapeHtml(va.name?.userPreferred || '')}</div>
               <div class="va-lang">${escapeHtml(va.languageV2 || 'Voice actor')}</div>
@@ -3327,7 +3531,6 @@ function openCharacter(charId) {
       openVA(parseInt(row.dataset.vaId, 10), row.dataset.vaName);
     });
   });
-  document.getElementById('character-overlay').classList.add('visible');
 }
 
 // ============ STAFF (VOICE ACTOR) OVERLAY ============
@@ -3346,17 +3549,18 @@ function staffSortLabel(v) {
 }
 
 async function openVA(id, name) {
+  if (!id) return;
+  openPage('staff-overlay', id);
   staffState.id = id;
   staffState.name = name;
   staffState.sort = 'POPULARITY_DESC';
-  document.getElementById('staff-title').textContent = name;
+  document.getElementById('staff-title').textContent = name || 'Voice Actor';
   document.getElementById('staff-sort-label').textContent = staffSortLabel(staffState.sort);
-  loadStaffHero(id);
-  document.getElementById('staff-overlay').classList.add('visible');
+  loadStaffHero(id, name);
   loadStaff();
 }
 
-document.getElementById('staff-sort-btn').addEventListener('click', () => {
+onPageClick('staff-overlay', '#staff-sort-btn', () => {
   openSortModal(staffState.sort, (newSort) => {
     staffState.sort = newSort;
     document.getElementById('staff-sort-label').textContent = staffSortLabel(newSort);
@@ -3364,25 +3568,45 @@ document.getElementById('staff-sort-btn').addEventListener('click', () => {
   }, 'Sort by', STAFF_SORT_OPTIONS);
 });
 
-async function loadStaffHero(id) {
+// Bumped per load, so a slow answer for the person opened before can't land
+// on the one opened after.
+let staffHeroReq = 0;
+
+// opts.fresh: from a Retry tap — skip the cache, go to the network.
+async function loadStaffHero(id, name, opts = {}) {
+  const my = ++staffHeroReq;
   const hero = document.getElementById('staff-hero');
+  if (!hero) return;
   hero.innerHTML = `
     <div class="staff-hero">
       <div class="staff-hero-image skeleton"></div>
       <div class="staff-hero-info">
-        <div class="skeleton" style="height: 18px; width: 60%; border-radius: 4px;"></div>
-        <div class="skeleton" style="height: 12px; width: 40%; border-radius: 4px; margin-top: 6px;"></div>
+        <div class="skeleton skel-line-lg"></div>
+        <div class="skeleton skel-line-sm"></div>
       </div>
     </div>
   `;
   const q = `query ($id: Int) { Staff(id: $id) { name { userPreferred } image { large } languageV2 primaryOccupations } }`;
-  const data = await anilist(q, { id });
+  const data = await anilist(q, { id }, { fresh: !!opts.fresh });
+  if (my !== staffHeroReq) return;
   const s = data?.Staff;
-  if (!s) return;
+  if (!s) {
+    // The name came with the tap, so the page still says who this is.
+    hero.innerHTML = `
+      <div class="staff-hero">
+        <div class="staff-hero-image"></div>
+        <div class="staff-hero-info">
+          <div class="staff-hero-name">${escapeHtml(name || 'Voice actor')}</div>
+          <div class="staff-hero-sub">Couldn't load details. <button class="retry-btn" type="button">Retry</button></div>
+        </div>
+      </div>`;
+    hero.querySelector('.retry-btn')?.addEventListener('click', () => loadStaffHero(id, name, { fresh: true }));
+    return;
+  }
   const sub = s.languageV2 ? `${s.languageV2} voice actor` : (s.primaryOccupations?.[0] || 'Staff');
   hero.innerHTML = `
     <div class="staff-hero">
-      <div class="staff-hero-image" style="background-image:url('${s.image?.large || ''}');"></div>
+      <div class="staff-hero-image"${bgImageAttr(s.image?.large)}></div>
       <div class="staff-hero-info">
         <div class="staff-hero-name">${escapeHtml(s.name?.userPreferred || '')}</div>
         <div class="staff-hero-sub">${escapeHtml(sub)}</div>
@@ -3465,9 +3689,7 @@ async function loadStaff() {
 // Fetches list entries from people you follow who have this anime, then
 // renders a horizontal row of their avatars above the Genres section.
 // Signed-in only — `isFollowing: true` needs auth to know who "you" are.
-async function loadDetailFriends(mediaId) {
-  const section = document.getElementById('detail-friends');
-  if (!section) return;
+async function loadDetailFriends(mediaId, body) {
   const q = `query ($mediaId: Int) {
     Page(page: 1, perPage: 30) {
       mediaList(mediaId: $mediaId, isFollowing: true, sort: UPDATED_TIME_DESC) {
@@ -3485,9 +3707,11 @@ async function loadDetailFriends(mediaId) {
   } catch (e) {
     return; // silently fail — this is a nice-to-have, not core content
   }
-  // Bail if the user opened a different anime while we were fetching
-  if (!currentMedia || currentMedia.id !== mediaId) return;
-  if (!entries.length) return; // leave section hidden
+  // Bail if this page shows a different anime by now. Looked up after the
+  // wait: a refresh re-renders the page, section and all.
+  if (detailPageMedia.get(body)?.id !== mediaId) return;
+  const section = body.querySelector('#detail-friends');
+  if (!section || !entries.length) return; // leave section hidden
 
   const STATUS_TITLES = {
     CURRENT: 'Watching', PLANNING: 'Planning', COMPLETED: 'Completed',
@@ -3500,8 +3724,8 @@ async function loadDetailFriends(mediaId) {
       const status = e.status || '';
       const title = `${e.user.name} · ${STATUS_TITLES[status] || 'On list'}${e.score ? ` · ${e.score}★` : ''}`;
       return `
-        <div class="friend-avatar user-tap" data-user-id="${e.user.id}" data-user-name="${escapeHtml(e.user.name)}" data-status="${escapeHtml(status)}" title="${escapeHtml(title)}">
-          <div class="friend-avatar-img" style="background-image:url('${src}');"></div>
+        <div class="friend-avatar user-tap" data-user-id="${safeId(e.user.id)}" data-user-name="${escapeHtml(e.user.name)}" data-status="${escapeHtml(status)}" title="${escapeHtml(title)}">
+          <div class="friend-avatar-img"${bgImageAttr(src)}></div>
           <div class="friend-avatar-name">${escapeHtml(e.user.name)}</div>
         </div>`;
     }).join('');
@@ -3524,7 +3748,11 @@ async function loadDetailFriends(mediaId) {
 
 // Bumped on every openMedia so a slow response for an anime the user has
 // already navigated away from can't overwrite the one they're looking at.
+// detailReqOf holds the newest request per detail body, detailPageMedia the
+// show each body is rendering (see openMedia).
 let detailReqId = 0;
+const detailReqOf = new WeakMap();
+const detailPageMedia = new WeakMap();
 
 // Fetches the below-the-fold sections and fills in the placeholders left by
 // openMedia. Every write re-checks that the user is still on the same anime,
@@ -3563,15 +3791,15 @@ function clearSection(body, sectionSel) {
   if (holder) holder.innerHTML = '';
 }
 
-async function loadDetailExtras(mediaId, body, pendingCards, pendingChars) {
-  const myReq = detailReqId;
-  const stale = () => myReq !== detailReqId || !currentMedia || currentMedia.id !== mediaId;
+async function loadDetailExtras(mediaId, body, pending) {
+  const myReq = detailReqOf.get(body);
+  const stale = () => detailReqOf.get(body) !== myReq;
 
   // Both halves read the same below-the-fold response (one request); they
   // stay separate renderers, each with its own fallback query.
   await Promise.all([
-    renderDetailCards(mediaId, body, stale, pendingCards),
-    renderDetailCharacters(mediaId, body, stale, pendingChars),
+    renderDetailCards(mediaId, body, stale, pending),
+    renderDetailCharacters(mediaId, body, stale, pending),
   ]);
 }
 
@@ -3590,11 +3818,12 @@ async function renderDetailCharacters(mediaId, body, stale, pending) {
 
   // openCharacter looks the tapped character up on currentMedia, which is
   // built from the CORE query — without this the lookup misses and every
-  // character tap silently does nothing (the v4.37 regression).
-  Object.assign(currentMedia, data);
+  // character tap silently does nothing (the v4.37 regression). The page's
+  // own copy, never the cached response (see openMedia).
+  Object.assign(detailPageMedia.get(body), data);
 
   charsRow.innerHTML = charEdges.map((e) => `
-    <div class="character-card" data-character-id="${e.node.id}">
+    <div class="character-card" data-character-id="${safeId(e.node.id)}">
       <div class="character-image">${coverImg(e.node.image?.large)}</div>
       <div class="character-name">${escapeHtml(e.node.name?.userPreferred || '')}</div>
       <div class="character-role">${e.role ? escapeHtml(e.role.toLowerCase()) : ''}</div>
@@ -3625,7 +3854,7 @@ async function renderDetailCards(mediaId, body, stale, pending) {
     clearSection(body, '[data-relations-section]');
     return;
   }
-  Object.assign(currentMedia, data);
+  Object.assign(detailPageMedia.get(body), data);
 
   // Recommendations
   const recs = (data.recommendations?.edges || [])
@@ -3681,14 +3910,14 @@ function detailHeadHtml(m, seed) {
   const titleText = pickTitle(m.title);
   // The small cover is already in the browser's cache from the list; layered
   // under the big one, the art is there on the first frame and sharpens.
-  const layers = [...new Set([cover.extraLarge, cover.large].filter(Boolean))]
-    .map(u => `url('${escapeHtml(u)}')`).join(', ');
+  const layers = escapeHtml([...new Set([cover.extraLarge, cover.large].map(safeImageUrl).filter(Boolean))]
+    .map(cssUrl).join(', '));
   const tint = safeTint(cover.color);
-  const banner = m.bannerImage ? `url('${escapeHtml(m.bannerImage)}')` : (seed ? 'none' : layers || 'none');
+  const banner = safeImageUrl(m.bannerImage) ? escapeHtml(cssUrl(m.bannerImage)) : (seed ? 'none' : layers || 'none');
 
   const sub = [];
   const studio = m.studios?.nodes?.[0];
-  if (studio) sub.push(`<span class="sub-studio" data-studio-id="${studio.id}" data-studio-name="${escapeHtml(studio.name)}">${escapeHtml(studio.name)}</span>`);
+  if (studio) sub.push(`<span class="sub-studio" data-studio-id="${safeId(studio.id)}" data-studio-name="${escapeHtml(studio.name)}">${escapeHtml(studio.name)}</span>`);
   const seasonText = m.season ? `${capitalize(m.season)} ${m.seasonYear || ''}`.trim() : (m.startDate?.year || '');
   if (seasonText) sub.push(escapeHtml(String(seasonText)));
   const fmt = FORMAT_OPTIONS.find(o => o.value === m.format)?.label;
@@ -3728,11 +3957,11 @@ function detailHeadHtml(m, seed) {
   } else {
     const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
     const list = entry
-      ? `<button class="btn-primary list-btn-on" id="detail-list-btn" data-media-id="${m.id}">${CHECK}
+      ? `<button class="btn-primary list-btn-on" id="detail-list-btn" data-media-id="${safeId(m.id)}">${CHECK}
           <span id="detail-list-label">${escapeHtml(listStatusLabel(entry.status))}</span>${entry.progress != null
             ? `<span class="list-btn-prog" id="detail-list-prog">${entry.progress}/${m.episodes || '?'}</span>` : ''}
         </button>`
-      : `<button class="btn-primary" id="detail-list-btn" data-media-id="${m.id}">+ Add to list</button>`;
+      : `<button class="btn-primary" id="detail-list-btn" data-media-id="${safeId(m.id)}">+ Add to list</button>`;
     // +1 without opening the sheet, while there's an episode left to count.
     const watching = entry && (entry.status === 'CURRENT' || entry.status === 'REPEATING');
     const room = !m.episodes || (entry?.progress || 0) < m.episodes;
@@ -3740,7 +3969,7 @@ function detailHeadHtml(m, seed) {
       ? '<button class="btn-secondary detail-plus" id="detail-plus-btn" type="button" aria-label="Add one episode">+1</button>' : '';
     actions = list + plus;
   }
-  const share = seed ? '' : `<button class="icon-btn" id="detail-share-btn" type="button" aria-label="Share" data-share-id="${m.id}" data-share-title="${escapeHtml(titleText || 'this anime')}">
+  const share = seed ? '' : `<button class="icon-btn" id="detail-share-btn" type="button" aria-label="Share" data-share-id="${safeId(m.id)}" data-share-title="${escapeHtml(titleText || 'this anime')}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>
     </button>`;
 
@@ -3829,33 +4058,33 @@ async function bumpDetailProgress(m) {
 
 // opts.fresh: from a Retry tap — skip the cache, go to the network.
 async function openMedia(id, opts = {}) {
-  // Tapping a card inside Studio / Character / Staff / Genre / Category
-  // would otherwise just update the detail overlay underneath — invisible
-  // to the user. Close those first so the detail comes to the front.
-  ['studio-overlay', 'character-overlay', 'staff-overlay', 'genre-overlay', 'category-overlay']
-    .forEach((overlayId) => {
-      const el = document.getElementById(overlayId);
-      if (el) el.classList.remove('visible');
-    });
-
-  const overlay = document.getElementById('detail-overlay');
+  id = safeId(id);
+  if (!id) return;
+  // A show is a page of its own, above whatever it was tapped in — a studio,
+  // a friend's list, another show's relations — and Back returns there (see
+  // PAGE STACK). The show already on top (a Retry, a refresh after an edit)
+  // is re-rendered in place instead.
+  openPage('detail-overlay', id);
   const body = document.getElementById('detail-body');
+  // Every render into this body takes a number; anything older that lands
+  // later is dropped. Per body, not global: a page set aside under another
+  // show keeps loading into its own body, and is complete when Back returns.
+  const myReq = ++detailReqId;
+  detailReqOf.set(body, myReq);
   // Re-opening the show that's already up (after a rating or an edit) keeps
   // the page as it is until the fresh copy lands, rather than blanking it.
-  const refresh = overlay.classList.contains('visible') && currentMedia?.id === id
-    && !!body.querySelector('.detail-head');
+  const refresh = detailPageMedia.get(body)?.id === id && !!body.querySelector('.detail-head');
   if (!refresh) {
     // Paint the header straight away from whatever the app already holds on
     // this show — the row or card that was just tapped came from the cache —
     // and skeleton the rest. Only a show nothing has ever listed starts blank.
+    currentMedia = null;   // until this show's own copy lands
     const seed = peekCachedMedia(id);
     document.getElementById('detail-title').textContent = seed ? (pickTitle(seed.title) || '') : '';
     body.innerHTML = (seed ? detailHeadHtml(seed, true) : '') + detailSkeletonHtml(!seed);
     body.scrollTop = 0;
   }
-  overlay.classList.add('visible');
 
-  const myReq = ++detailReqId;
   const fresh = !!opts.fresh;
   // Start the below-the-fold query alongside the core one rather than after
   // it. They're independent, and chaining them cost a full round trip before
@@ -3868,7 +4097,7 @@ async function openMedia(id, opts = {}) {
 
   const q = `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CORE} } }`;
   const data = await anilist(q, { id }, { fresh });
-  if (myReq !== detailReqId) return;   // a newer openMedia superseded this one
+  if (detailReqOf.get(body) !== myReq) return;   // a newer render into this page superseded this one
   const m = data?.Media;
   if (!m) {
     if (refresh) return;   // keep the page that's up; the write itself succeeded
@@ -3879,9 +4108,17 @@ async function openMedia(id, opts = {}) {
     return;
   }
 
-  currentMedia = m;
+  // A copy: the sections below the fold are added to it as they land, and
+  // `m` is the cached response itself — writing them into it bloated every
+  // persisted show to several times its size.
+  const page = { ...m };
+  detailPageMedia.set(body, page);
   const titleText = pickTitle(m.title);
-  document.getElementById('detail-title').textContent = titleText || 'Detail';
+  // A page set aside meanwhile gets these back from PAGE_HOOKS on return.
+  if (body.isConnected) {
+    currentMedia = page;
+    document.getElementById('detail-title').textContent = titleText || 'Detail';
+  }
   const desc = (m.description || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
 
   const descLong = desc && desc.length > 280;
@@ -3924,7 +4161,7 @@ async function openMedia(id, opts = {}) {
   // Fire the friends-watching lookup in the background so the main render
   // isn't blocked on it. Only signed-in users get meaningful results —
   // AniList's isFollowing filter needs a token to know who "you" are.
-  if (state.user) loadDetailFriends(m.id);
+  if (state.user) loadDetailFriends(m.id, body);
 
   // Wire the cover art → fullscreen lightbox with the biggest available image
   const coverEl = body.querySelector('.detail-cover');
@@ -3950,7 +4187,7 @@ async function openMedia(id, opts = {}) {
   // Skeletons first so the gap below the fold reads as "loading" instead of
   // "finished, but missing three sections".
   showDetailSkeletons(body);
-  loadDetailExtras(m.id, body, belowPending, belowPending);
+  loadDetailExtras(m.id, body, belowPending);
 
   // Wire up genre pills → genre overlay
   body.querySelectorAll('.genre-pill').forEach(pill => {
@@ -4016,7 +4253,7 @@ async function saveScore(score) {
   }
   if (data?.SaveMediaListEntry) {
     closeRateModal();
-    openMedia(mid); // refresh detail page so pill + button reflect the new score
+    refreshMediaPage(mid); // so the pill and button show the new score
   }
 }
 window.closeRateModal = closeRateModal;
@@ -4203,9 +4440,7 @@ document.querySelectorAll('#relations-seg .seg-btn').forEach(b => {
     state.strictRelations = b.dataset.relations === 'strict';
     savePrefs();
     // If detail page is open, re-render to reflect the filter change
-    if (currentMedia && document.getElementById('detail-overlay').classList.contains('visible')) {
-      openMedia(currentMedia.id);
-    }
+    if (currentMedia) refreshMediaPage(currentMedia.id);
   });
 });
 
@@ -4926,11 +5161,10 @@ async function fetchNotifications(reset) {
 }
 
 async function openNotifications() {
-  const overlay = document.getElementById('notif-overlay');
-  const body = document.getElementById('notif-body');
-  if (!overlay || !body) return;
   notifUnreadCutoff = notifState.unread;
-  overlay.classList.add('visible');
+  openPage('notif-overlay');
+  const body = document.getElementById('notif-body');
+  if (!body) return;
   body.innerHTML = `<div style="padding: 40px 20px; text-align:center; color:var(--text-dim);">Loading…</div>`;
   try {
     const items = await fetchNotifications(true);
@@ -4968,8 +5202,8 @@ function renderNotifRow(n, idx) {
   const unread = idx < notifUnreadCutoff ? ' unread' : '';
   const { text, avatar, cover, timeText } = notifRowContent(n);
   const thumb = cover
-    ? `<div class="notif-cover" style="background-image:url('${cover}');"></div>`
-    : `<div class="notif-avatar" style="background-image:url('${avatar || ''}');"></div>`;
+    ? `<div class="notif-cover"${bgImageAttr(cover)}></div>`
+    : `<div class="notif-avatar"${bgImageAttr(avatar)}></div>`;
   return `<div class="notif-item${unread}" data-notif-index="${idx}">
     ${thumb}
     <div class="notif-body-col">
@@ -4989,7 +5223,7 @@ function notifRowContent(n) {
   switch (n.__typename || n.type) {
     case 'AiringNotification':
       return {
-        text: `Episode <strong>${n.episode}</strong> of <strong>${title}</strong> aired.`,
+        text: `Episode <strong>${escapeHtml(String(n.episode ?? ''))}</strong> of <strong>${title}</strong> aired.`,
         cover: media?.coverImage?.large,
         timeText,
       };
@@ -5025,8 +5259,8 @@ function notifOsPayload(n) {
   };
 }
 
+// Opens above the list, so Back comes back to it.
 function handleNotifTap(n) {
-  closeOverlay('notif-overlay');
   if (n.media?.id) return openMedia(n.media.id);
   // Before the profile: "X liked your activity" is about the activity, and
   // X's profile was only ever a stand-in for having nowhere better to send it.
