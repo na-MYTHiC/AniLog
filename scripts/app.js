@@ -167,6 +167,7 @@ async function loadUserProfile(opts = {}) {
     User(id: $id) {
       id name
       avatar { large medium }
+      mediaListOptions { scoreFormat }
       statistics { anime { ${VIEWER_STATS_FIELDS} } }
     }
   }`;
@@ -183,6 +184,11 @@ async function loadUserProfile(opts = {}) {
     stats.hidden = true;
     return;
   }
+  // Opened by id alone (a ?user= launch URL), the header waits for the name.
+  if (!userProfileState.name && u.name) {
+    userProfileState.name = u.name;
+    document.getElementById('user-title').textContent = u.name;
+  }
   const s = u.statistics?.anime;
   const avatar = u.avatar?.large || u.avatar?.medium || '';
   hero.innerHTML = `
@@ -195,7 +201,7 @@ async function loadUserProfile(opts = {}) {
     </div>`;
   stats.hidden = !s;
   if (s) {
-    stats.innerHTML = statsHtml(s, 'Scores');
+    stats.innerHTML = statsHtml(s, 'Scores', u.mediaListOptions?.scoreFormat);
   }
 }
 
@@ -423,9 +429,24 @@ function wireTrailerFrame(body) {
 }
 
 // ============ THEME PICKER (dropdown row + modal list) ============
+// The colour each swatch shows is the one the theme actually applies, so on
+// Light it's the deeper lightColor — Snow's pale blue swatch used to sit next
+// to every control turning slate.
+function themeSwatchColor(t) {
+  return (state.theme === 'light' && t?.lightColor) || t?.color || state.accent;
+}
+
 function openThemeModal() {
   buildThemeList();
   document.getElementById('theme-modal').classList.add('visible');
+  // Eleven rows don't fit a phone's sheet: start with the chosen one in view.
+  // By hand, because scrollIntoView also scrolls every ancestor that can.
+  const list = document.getElementById('theme-list');
+  const opt = list.querySelector('.theme-option.active');
+  if (opt) {
+    const below = opt.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+    if (below > 0) list.scrollTop += below + 8;
+  }
 }
 function closeThemeModal() {
   document.getElementById('theme-modal').classList.remove('visible');
@@ -433,18 +454,22 @@ function closeThemeModal() {
 
 function buildThemeList() {
   const list = document.getElementById('theme-list');
-  const check = '<svg class="theme-option-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
-  list.innerHTML = THEMES.map(t => `
-    <div class="theme-option" data-theme-id="${t.id}">
-      <div class="theme-option-swatch" style="background:${t.color};"></div>
-      <div class="theme-option-name">${t.name}</div>
-      ${state.themeId === t.id ? check : ''}
-    </div>
-  `).join('');
-  list.querySelectorAll('.theme-option').forEach(opt => {
-    opt.addEventListener('click', () => selectTheme(opt.dataset.themeId));
-  });
+  const check = '<svg class="theme-option-check" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+  list.innerHTML = THEMES.map(t => {
+    const on = state.themeId === t.id;
+    return `
+    <button class="theme-option${on ? ' active' : ''}" type="button" data-theme-id="${escapeHtml(t.id)}" aria-pressed="${on}">
+      <span class="theme-option-swatch" style="--swatch:${escapeHtml(safeColor(themeSwatchColor(t)))}"></span>
+      <span class="theme-option-name">${escapeHtml(t.name)}</span>
+      ${on ? check : ''}
+    </button>`;
+  }).join('');
 }
+// Delegated: the list is rebuilt on every open.
+document.getElementById('theme-list')?.addEventListener('click', (e) => {
+  const opt = e.target.closest('.theme-option');
+  if (opt) selectTheme(opt.dataset.themeId);
+});
 
 function selectTheme(id) {
   const theme = THEMES.find(t => t.id === id);
@@ -457,18 +482,13 @@ function selectTheme(id) {
   closeThemeModal();
 }
 
-// Reflects the active preset on the settings row swatch + label
+// Reflects the active preset on the settings row swatch + label. Also run on
+// a theme change, since Light swaps every swatch to its lightColor.
 function updateThemeStripUI() {
   const triggerSwatch = document.getElementById('theme-trigger-swatch');
   const active = THEMES.find(t => t.id === state.themeId);
-  if (triggerSwatch) triggerSwatch.style.background = active?.color || state.accent;
+  if (triggerSwatch) triggerSwatch.style.setProperty('--swatch', safeColor(themeSwatchColor(active)));
   document.getElementById('theme-name').textContent = active?.name || 'Iris';
-}
-// If the saved themeId points at the removed 'custom' option, snap to Iris
-if (state.themeId === 'custom') {
-  state.themeId = 'iris';
-  state.accent = THEMES.find(t => t.id === 'iris').color;
-  applyTheme();
 }
 updateThemeStripUI();
 
@@ -480,16 +500,13 @@ syncSegState('density-seg', 'density', state.density);
 syncSegState('list-style-seg', 'style', LIST_STYLES.includes(state.listStyle) ? state.listStyle : 'classic');
 syncSegState('list-tint-seg', 'tint', state.listTint ? 'on' : 'off');
 syncSegState('landing-seg', 'landing', state.landing);
-syncSegState('lang-seg', 'lang', state.preferEnglish ? 'english' : 'default');
+syncSegState('lang-seg', 'lang', state.preferEnglish ? 'english' : 'romaji');
 syncSegState('relations-seg', 'relations', state.strictRelations ? 'strict' : 'all');
 syncSegState('rotation-seg', 'rotation', state.allowRotation ? 'auto' : 'locked');
 applyOrientation();
 Object.entries(state.notifs).forEach(([key, on]) => {
   const seg = document.querySelector(`.seg[data-notif="${key}"]`);
-  if (!seg) return;
-  seg.querySelectorAll('.seg-btn').forEach(b => {
-    b.classList.toggle('active', (b.dataset.on === 'true') === on);
-  });
+  if (seg) syncSegButtons(seg.querySelectorAll('.seg-btn'), (b) => (b.dataset.on === 'true') === on);
 });
 
 // ============ TAB SWITCHING ============
@@ -501,17 +518,24 @@ const tabScroll = {};
 let tabsBooted = false;
 function switchTab(tab) {
   const content = document.getElementById('content');
+  // A landing tab saved by an older build that no longer exists.
+  if (!document.getElementById('tab-' + tab)) tab = 'home';
   if (tabsBooted && tab === state.activeTab) {
-    content.scrollTo({ top: 0, behavior: 'smooth' });
+    content.scrollTo({ top: 0, behavior: scrollBehavior() });
     return;
   }
   if (tabsBooted) tabScroll[state.activeTab] = content.scrollTop;
   tabsBooted = true;
   state.activeTab = tab;
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('tab-' + tab).classList.add('active');
-  document.querySelector(`.nav-btn[data-tab="${tab}"]`).classList.add('active');
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + tab));
+  // aria-current as well as the class, so the selected tab isn't conveyed by
+  // colour alone.
+  document.querySelectorAll('.nav-btn').forEach((b) => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
   content.scrollTop = tabScroll[tab] || 0;
 
   if (tab === 'search') loadSearchTab();
@@ -524,13 +548,6 @@ function switchTab(tab) {
 document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
-
-// ============ ANILIST API ============
-
-
-
-// Filter relation edges by anime-only + strict/all setting
-
 
 // ============ SEARCH TAB ============
 // Genre carousels shown on the pre-search screen.
@@ -2063,36 +2080,75 @@ renderListTitle();
 syncListSortLabel();
 
 // ============ MY LIST (authenticated) ============
-function updateAuthUI() {
-  const card = document.getElementById('profile-card');
-  if (!card) return;
-  if (state.user) {
+const PROFILE_ICON = '<svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>';
+const OFFLINE_ICON = '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l22 22"/><path d="M16.7 13.7a5 5 0 0 0-7.4 0"/><path d="M5 10.5a10 10 0 0 1 3-2"/><path d="M19.6 10.5a10 10 0 0 0-4.3-2.6"/><path d="M12 20h.01"/></svg>';
+
+// The Profile hero, in the same three states as Home (see below): signed in,
+// signed out, and signed in but AniList hasn't answered — which is not
+// "Guest", and offering to sign in again there can't fix a network problem.
+// The fourth, "don't know yet", is a skeleton for the boot round trip.
+function renderProfileCard(card, mode) {
+  if (card.dataset.mode === mode && mode !== 'user') return;
+  card.dataset.mode = mode;
+  if (mode === 'user') {
     const u = state.user;
-    const stats = u.statistics?.anime;
-    // Days, matching the Watched tile in the statistics block directly below.
-    // These two sat next to each other quoting the same figure in different
-    // units.
-    const watched = formatWatchTime(stats?.minutesWatched);
+    const avatar = safeImageUrl(u.avatar?.large || u.avatar?.medium);
+    // The counts are a dash until they land, rather than a bare "Following".
     card.innerHTML = `
       <div class="empty-icon profile-avatar">
-        ${safeImageUrl(u.avatar?.large || u.avatar?.medium)
-          ? `<img src="${escapeHtml(safeImageUrl(u.avatar.large || u.avatar.medium))}" alt="${escapeHtml(u.name)}">`
-          : `<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>`}
+        ${avatar ? `<img src="${escapeHtml(avatar)}" alt="">` : PROFILE_ICON}
       </div>
       <div class="empty-title">${escapeHtml(u.name)}</div>
-      <div class="empty-text">
-        <strong>${stats?.count || 0}</strong> anime · <strong>${watched}</strong> watched
-      </div>
       <div class="profile-follow">
-        <button type="button" class="profile-follow-btn" data-follow="following"><strong id="hero-following-n"></strong> Following</button>
-        <button type="button" class="profile-follow-btn" data-follow="followers"><strong id="hero-followers-n"></strong> Followers</button>
-      </div>
-    `;
+        <button type="button" class="profile-follow-btn" data-follow="following"><strong id="hero-following-n">–</strong> Following</button>
+        <button type="button" class="profile-follow-btn" data-follow="followers"><strong id="hero-followers-n">–</strong> Followers</button>
+      </div>`;
     card.querySelectorAll('.profile-follow-btn').forEach((b) => {
       b.addEventListener('click', () => openFollowList(b.dataset.follow));
     });
     if (followData) paintFollow(followData);
+  } else if (mode === 'offline') {
+    card.innerHTML = `
+      <div class="empty-icon">${OFFLINE_ICON}</div>
+      <div class="empty-title">Couldn't reach AniList</div>
+      <div class="empty-text">You're still signed in — your profile shows up as soon as AniList answers.</div>
+      <button class="btn-primary" type="button" id="profile-retry-btn">Try again</button>`;
+    card.querySelector('#profile-retry-btn').addEventListener('click', retryViewer);
+  } else if (mode === 'pending') {
+    card.innerHTML = `
+      <div class="empty-icon profile-avatar skeleton"></div>
+      <div class="skeleton skel-line skel-profile-name"></div>`;
+  } else {
+    card.innerHTML = `
+      <div class="empty-icon profile-avatar">${PROFILE_ICON}</div>
+      <div class="empty-title">Guest</div>
+      <div class="empty-text">Sign in with AniList to sync your library across devices.</div>
+      <button class="btn-primary" type="button" id="profile-signin-btn">Sign in with AniList</button>`;
+    card.querySelector('#profile-signin-btn').addEventListener('click', () => signIn());
   }
+}
+
+// "Try again" on Home's and Profile's couldn't-reach-AniList panels.
+async function retryViewer(e) {
+  const btn = e?.currentTarget;
+  if (btn) { btn.disabled = true; btn.textContent = 'Retrying…'; }
+  try {
+    const ok = await fetchViewer({ fresh: true });
+    if (!ok) showToast('Still can’t reach AniList');
+  } finally {
+    if (btn?.isConnected) { btn.disabled = false; btn.textContent = 'Try again'; }
+  }
+}
+
+function updateAuthUI() {
+  const card = document.getElementById('profile-card');
+  if (!card) return;
+  const signedIn = !!state.user;
+  const hasToken = !!state.accessToken;
+  // A Viewer fetch has to come back empty before this says "offline"; until
+  // then a token without a profile is just the boot round trip.
+  const knownOffline = hasToken && !signedIn && window.__anilogViewerFailed === true;
+  renderProfileCard(card, signedIn ? 'user' : knownOffline ? 'offline' : hasToken ? 'pending' : 'guest');
   const account = document.getElementById('account-group');
   if (account) account.hidden = !state.user;
   const signoutSub = document.getElementById('signout-sub');
@@ -2101,18 +2157,11 @@ function updateAuthUI() {
   // is a connection problem — showing "Sign in to see your list" there claims
   // the user is signed out, which is both wrong and actively unhelpful: the
   // obvious response is to redo OAuth, which cannot fix an unreachable API.
+  // And a fourth, "don't know yet": keying the offline panel purely on "token
+  // but no user" flashed "Couldn't reach AniList" on every healthy launch.
   const homeEmpty = document.getElementById('home-empty');
   const homeOffline = document.getElementById('home-offline');
   const myGrid = document.getElementById('my-list-grid');
-  //
-  // Three states, and the third is "don't know yet". Keying the offline panel
-  // purely on "token but no user" showed it during the normal boot window
-  // before the Viewer call returns, so every healthy launch flashed
-  // "Couldn't reach AniList" for a round trip. It only appears once a fetch
-  // has actually come back empty.
-  const signedIn = !!state.user;
-  const hasToken = !!state.accessToken;
-  const knownOffline = hasToken && !signedIn && window.__anilogViewerFailed === true;
   if (homeEmpty) homeEmpty.hidden = signedIn || hasToken;
   if (homeOffline) homeOffline.hidden = !knownOffline;
   if (myGrid) myGrid.hidden = !signedIn;
@@ -2130,6 +2179,12 @@ function updateAuthUI() {
   // could only ever be zeroes.
   const statsSection = document.getElementById('stats-section');
   if (statsSection) statsSection.hidden = !signedIn;
+  // Signed in while Profile was already open (a slow boot, or Profile as the
+  // landing tab): switchTab's load ran before there was a user to load for.
+  if (signedIn && state.activeTab === 'profile' && !document.querySelector('#stats-body > *')) {
+    loadProfileStats();
+    if (!followData) loadFollowing();
+  }
 
   // Signing in or out changes whether there's a token to reveal.
   refreshSetupCodes();
@@ -2164,17 +2219,26 @@ let followingReqId = 0;
 // until the first request succeeds.
 let followData = null;
 let followTab = 'following';
+// The last request came back empty and there's nothing to show instead: the
+// list offers Retry rather than skeletons that never resolve.
+let followFailed = false;
 
-async function loadFollowing() {
+async function loadFollowing(opts = {}) {
   if (!state.user) return;
   const myReq = ++followingReqId;
+  followFailed = false;
+  if (!followData && isFollowListOpen()) renderFollowList();
   const data = await anilist(FOLLOW_QUERY, { id: state.user.id }, {
-    priority: 'low',
+    priority: opts.fresh ? undefined : 'low',
+    fresh: !!opts.fresh,
     onFresh: (fresh) => { if (followingReqId === myReq) paintFollow(fresh); },
   });
   if (followingReqId !== myReq) return;
+  followFailed = !data?.following;
   paintFollow(data);
 }
+
+const isFollowListOpen = () => document.getElementById('follow-overlay')?.classList.contains('visible');
 
 function paintFollow(data) {
   // A failed request is not "you follow nobody": keep what's up, or say so.
@@ -2187,14 +2251,15 @@ function paintFollow(data) {
     });
     followData = { following: list('following'), followers: list('followers') };
   }
+  if (followData) followFailed = false;
   ['following', 'followers'].forEach((k) => {
-    const n = followData ? formatNum(followData[k].total) : '';
+    const n = followData ? formatNum(followData[k].total) : '–';
     const seg = document.getElementById(`${k}-count`);
     const hero = document.getElementById(`hero-${k}-n`);
     if (seg) seg.textContent = n;
     if (hero) hero.textContent = n;
   });
-  if (document.getElementById('follow-overlay')?.classList.contains('visible')) renderFollowList();
+  if (isFollowListOpen()) renderFollowList();
 }
 
 function openFollowList(tab) {
@@ -2213,9 +2278,15 @@ function renderFollowList() {
   syncSegState('follow-seg', 'follow', followTab);
   if (title) title.textContent = followTab === 'following' ? 'Following' : 'Followers';
   if (!followData) {
-    list.innerHTML = followingReqId
-      ? Array(6).fill(`<div class="follow-row"><span class="follow-row-avatar skeleton"></span><span class="skeleton skel-line-sm"></span></div>`).join('')
-      : '';
+    if (followFailed) {
+      list.innerHTML = `<div class="state-panel" role="status">
+        <p class="state-panel-text">Couldn't load ${followTab === 'following' ? 'who you follow' : 'your followers'}.</p>
+        <button class="retry-btn" type="button">Retry</button>
+      </div>`;
+      list.querySelector('.retry-btn').addEventListener('click', () => loadFollowing({ fresh: true }));
+      return;
+    }
+    list.innerHTML = Array(6).fill(`<div class="follow-row"><span class="follow-row-avatar skeleton"></span><span class="skeleton skel-line-sm"></span></div>`).join('');
     return;
   }
   const d = followData[followTab];
@@ -2273,12 +2344,21 @@ document.getElementById('follow-list')?.addEventListener('click', (e) => {
 });
 
 // ============ SETTINGS ============
-document.getElementById('settings-btn')?.addEventListener('click', () => {
+// Opened from the gear on Profile, and from the push alerts that need it
+// (the health toast, a re-link notification), which land on Profile first so
+// Back goes where the gear is.
+function openSettings() {
+  if (state.activeTab !== 'profile') { closeAllPages(); switchTab('profile'); }
   openPage('settings-overlay');
   document.querySelector('#settings-overlay .overlay-body').scrollTop = 0;
   checkPushHealth();
-});
+}
+document.getElementById('settings-btn')?.addEventListener('click', openSettings);
 document.getElementById('signout-row')?.addEventListener('click', () => {
+  // Signing out drops edits that haven't reached AniList yet, so say so.
+  const waiting = pendingWriteCount();
+  const what = waiting === 1 ? "1 change hasn't" : `${waiting} changes haven't`;
+  if (waiting && !confirm(`${what} synced to AniList yet and will be lost. Sign out anyway?`)) return;
   closeOverlay('settings-overlay');
   signOut();
 });
@@ -2303,11 +2383,12 @@ async function loadProfileStats(opts = {}) {
   const q = `query ($id: Int) {
     User(id: $id) {
       id
+      mediaListOptions { scoreFormat }
       statistics { anime { ${VIEWER_STATS_FIELDS} } }
       favourites { anime(perPage: 25) { pageInfo { total } nodes { ${MEDIA_FRAGMENT} } } }
     }
   }`;
-  const paint = (r) => { paintStats(r?.User?.statistics?.anime); paintFavourites(r?.User); };
+  const paint = (r) => { paintStats(r?.User?.statistics?.anime, r?.User?.mediaListOptions?.scoreFormat); paintFavourites(r?.User); };
   const data = await anilist(q, { id: state.user.id }, {
     fresh: !!opts.fresh,
     onFresh: (fresh) => { if (statsReqId === myReq) paint(fresh); },
@@ -2336,31 +2417,30 @@ function paintFavourites(user) {
   renderCarouselInto(row, nodes);
 }
 
-function paintStats(s) {
+function paintStats(s, scoreFormat) {
   const body = document.getElementById('stats-body');
   if (!body) return;
   // A failed request is not an empty profile — leave a previous paint alone
   // and offer a retry only when there's nothing to leave.
   if (!s) {
     if (body.querySelector('.stat-tiles') && !body.querySelector('.skeleton')) return;
-    body.innerHTML = `<div class="stat-block" style="border-bottom:none">
-      <div class="muted-note">Couldn't load your statistics.
-        <button class="retry-btn" type="button" style="margin-left:8px;">Retry</button>
-      </div>
+    body.innerHTML = `<div class="state-panel is-inline" role="status">
+      <p class="state-panel-text">Couldn't load your statistics.</p>
+      <button class="retry-btn" type="button">Retry</button>
     </div>`;
     body.querySelector('.retry-btn')?.addEventListener('click', () => loadProfileStats({ fresh: true }));
     return;
   }
 
-  body.innerHTML = statsHtml(s);
+  body.innerHTML = statsHtml(s, undefined, scoreFormat);
 }
 
 // The statistics block, for you or for someone you follow — everything at
-// once, no Show more. Three tiles: Mean is gone, because AniList returns
-// meanScore on the account's own scale (10-point, 100-point, 5-star…) and
-// dividing it by ten was only right for one of them — a 10-point user saw 0.8
-// for a mean of 8.
-function statsHtml(s, scoresLabel) {
+// once, no Show more. Three tiles; no mean score, which AniList gives on the
+// account's own scale and which the score chart already shows the shape of.
+// `scoreFormat` is the account's mediaListOptions.scoreFormat, which the
+// score chart needs to read the scores at all (see renderStatHist).
+function statsHtml(s, scoresLabel, scoreFormat) {
   return `
     <div class="stat-tiles">
       ${statTile(formatNum(s.count || 0), 'Titles')}
@@ -2368,7 +2448,7 @@ function statsHtml(s, scoresLabel) {
       ${statTile(formatWatchTime(s.minutesWatched), 'Watched')}
     </div>
     ${renderStatStack(s.statuses)}
-    ${renderStatHist(s.scores, scoresLabel)}
+    ${renderStatHist(s.scores, scoresLabel, scoreFormat)}
     ${renderStatBars('Top genres', (s.genres || []).map(g => ({ name: g.genre, count: g.count })), 'genre')}
     ${renderStatBars('Formats', (s.formats || []).map(f => ({
       // The option list's own label, not capitalize() — that turns "TV"
@@ -3983,32 +4063,69 @@ function armBackTrap() {
 
 if (!HAS_CLOSE_WATCHER) window.addEventListener('popstate', handleBack);
 
-// Returning focus to whatever opened a layer, so closing one doesn't strand
-// keyboard focus at the top of the document. Watching the class attribute
-// means every layer is covered without touching any of the open/close call
-// sites — including ones added later.
+// Focus follows the top layer, and everything under it is inert.
 //
-// Focus is deliberately NOT moved INTO the layer on open: on mobile that can
-// scroll the page or raise the keyboard when the first focusable happens to
-// be a text field, which would be a visible regression for the common case.
+//   - A layer that opens takes focus on its back/close button, or its heading
+//     for a sheet — never its first field, which on a phone would scroll the
+//     page or raise the keyboard. A screen reader or keyboard user lands in
+//     the dialog that just opened instead of behind it.
+//   - Everything under the top layer is inert: the tab content, the bottom
+//     nav and the pages underneath. (Closed layers are visibility:hidden in
+//     the stylesheet, which takes them out of the tab order on its own and
+//     lets an opener focus into one synchronously.)
+//   - Closing a layer returns focus to whatever had it when the layer opened,
+//     the lightbox included.
+// Watching the class attribute covers every layer without touching any of
+// the open/close call sites — including ones added later. And style: Back to
+// an earlier page in the same overlay changes only its z-index (see
+// layoutPages), and that changes which layer is on top.
 const _layerFocusReturn = new WeakMap();
-new MutationObserver((mutations) => {
-  for (const m of mutations) {
-    const el = m.target;
-    if (!(el instanceof HTMLElement) || !el.matches(LAYER_SELECTOR)) continue;
-    const visible = el.classList.contains('visible');
-    const tracked = _layerFocusReturn.has(el);
-    if (visible && !tracked) {
-      _layerFocusReturn.set(el, document.activeElement);
-    } else if (!visible && tracked) {
-      const prev = _layerFocusReturn.get(el);
-      _layerFocusReturn.delete(el);
-      if (prev && prev !== document.body && document.contains(prev)) {
-        try { prev.focus({ preventScroll: true }); } catch (err) {}
-      }
+let _focusTop = null;
+
+function layerZ(el) { return parseInt(getComputedStyle(el).zIndex, 10) || 0; }
+
+function layerEntryPoint(layer) {
+  const btn = layer.querySelector('.back-btn, .lightbox-close');
+  if (btn) return btn;
+  const heading = document.getElementById(layer.getAttribute('aria-labelledby') || '')
+    || layer.querySelector('h2, h3');
+  if (heading && !heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+  return heading || layer;
+}
+
+function syncLayers() {
+  const layers = Array.from(document.querySelectorAll(LAYER_SELECTOR));
+  const open = layers.filter((el) => el.classList.contains('visible'));
+  const top = open.length ? open.reduce((a, b) => (layerZ(b) >= layerZ(a) ? b : a)) : null;
+  // Before anything turns inert: that would move focus out from under us.
+  open.forEach((el) => {
+    if (!_layerFocusReturn.has(el)) _layerFocusReturn.set(el, document.activeElement);
+  });
+  const closed = layers.filter((el) => !el.classList.contains('visible') && _layerFocusReturn.has(el));
+
+  [document.getElementById('content'), document.querySelector('.bottombar')].forEach((el) => {
+    if (el) el.inert = !!top;
+  });
+  layers.forEach((el) => { el.inert = !!top && el !== top && open.includes(el); });
+
+  let restored = false;
+  closed.forEach((el) => {
+    const prev = _layerFocusReturn.get(el);
+    _layerFocusReturn.delete(el);
+    if (!restored && prev && prev !== document.body && prev.isConnected && !prev.closest('[inert]')
+        && (!top || top.contains(prev))) {
+      try { prev.focus({ preventScroll: true }); restored = document.activeElement === prev; } catch (err) {}
     }
+  });
+  if (top && top !== _focusTop && !top.contains(document.activeElement)) {
+    try { layerEntryPoint(top).focus({ preventScroll: true }); } catch (err) {}
   }
-}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  _focusTop = top;
+}
+new MutationObserver((mutations) => {
+  if (mutations.some((m) => m.target instanceof HTMLElement && m.target.matches(LAYER_SELECTOR))) syncLayers();
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+syncLayers();
 
 function closeOverlay(id) {
   closePage(id);
@@ -4934,6 +5051,24 @@ document.getElementById('rate-clear-btn').addEventListener('click', () => saveSc
 function openSignInModal() { document.getElementById('signin-modal').classList.add('visible'); }
 function closeSignInModal() { document.getElementById('signin-modal').classList.remove('visible'); }
 
+// A plain new tab, cut from this one: it signs itself in through the
+// redirect, and the storage listener below brings this page along.
+document.getElementById('signin-manual-link')?.addEventListener('click', () => {
+  const win = window.open(ANILIST_AUTH_URL, '_blank');
+  if (win) { try { win.opener = null; } catch (e) {} }
+  else window.location.href = ANILIST_AUTH_URL;
+});
+
+// A sign-in finished in another tab — the manual link above, or a redirect
+// sign-in in a second window. Both write the token to the shared prefs, so a
+// signed-out page picks it up rather than staying a guest until reloaded.
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'anilog-prefs' || state.accessToken) return;
+  try {
+    if (JSON.parse(e.newValue || '{}').accessToken) window.location.reload();
+  } catch (err) {}
+});
+
 // Surface any OAuth error we captured on the redirect callback so the user
 // actually sees what AniList returned (instead of a silent dead end).
 (function maybeShowOAuthError() {
@@ -5009,6 +5144,7 @@ document.querySelectorAll('#theme-seg .seg-btn').forEach(b => {
     syncSegState('theme-seg', 'theme', b.dataset.theme);
     state.theme = b.dataset.theme;
     applyTheme();
+    updateThemeStripUI();
     savePrefs();
   });
 });
@@ -5062,6 +5198,8 @@ document.querySelectorAll('#lang-seg .seg-btn').forEach(b => {
     if (state.activeTab === 'search') refreshSearchTitles();
     if (state.activeTab === 'seasonal') loadSeasonal();
     refreshBrowseOverlays();
+    // The Favourites row under Settings (on Profile) repaints from cache too.
+    if (state.user) loadProfileStats();
   });
 });
 
@@ -5118,8 +5256,7 @@ document.querySelectorAll('.seg[data-notif]').forEach(seg => {
   const key = seg.dataset.notif;
   seg.querySelectorAll('.seg-btn').forEach(b => {
     b.addEventListener('click', () => {
-      seg.querySelectorAll('.seg-btn').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
+      syncSegButtons(seg.querySelectorAll('.seg-btn'), (x) => x === b);
       state.notifs[key] = b.dataset.on === 'true';
       savePrefs();
     });
@@ -5276,12 +5413,14 @@ async function enablePush() {
 
 // Clipboard writes need a user gesture and fail outright on http:// origins,
 // so every copy path falls back to selecting the text for a manual copy.
-async function copyField(id, label) {
+// `suffix` finishes the success toast, so a caller with more to say still
+// shows one toast rather than stacking a second.
+async function copyField(id, label, suffix = '') {
   const field = document.getElementById(id);
   if (!field?.value) return;
   try {
     await navigator.clipboard.writeText(field.value);
-    showToast(`${label} copied`);
+    showToast(`${label} copied${suffix}`);
   } catch (e) {
     field.select();
     showToast('Press and hold to copy');
@@ -5291,10 +5430,13 @@ async function copyField(id, label) {
 // Copy, then jump straight to that secret's edit page on GitHub. The window
 // has to be opened FIRST: awaiting the clipboard before window.open() spends
 // the user gesture, and Android Chrome then blocks the open as a popup.
+// No 'noopener' feature: with it window.open() returns null whether or not
+// the tab opened, so every tap reported a blocked popup. The opener is cut by
+// hand instead.
 function copyAndOpenSecret(fieldId, secretName, label) {
-  const win = window.open(`${GITHUB_SECRETS}/${secretName}`, '_blank', 'noopener');
-  copyField(fieldId, label);
-  if (!win) showToast('Copied — popup blocked, open GitHub manually');
+  const win = window.open(`${GITHUB_SECRETS}/${secretName}`, '_blank');
+  if (win) { try { win.opener = null; } catch (e) {} }
+  copyField(fieldId, label, win ? '' : ' — open GitHub to paste it, the new tab was blocked');
 }
 
 // Last-resort recovery for a bad cached copy of the app: a half-built shell, a
@@ -5334,9 +5476,22 @@ async function repairApp() {
     if (navigator.serviceWorker) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update().catch(() => {});
+      // An unchanged worker doesn't reinstall, so nothing would put the
+      // manifest and icons back: the next offline start had none. Ask the
+      // running worker to refill its cache now, and wait for it (briefly).
+      const worker = reg?.active;
+      if (worker) {
+        await new Promise((resolve) => {
+          const ch = new MessageChannel();
+          const timer = setTimeout(resolve, 15000);
+          ch.port1.onmessage = () => { clearTimeout(timer); resolve(); };
+          worker.postMessage({ type: 'anilog-recache' }, [ch.port2]);
+        });
+      }
     }
   } catch (e) { /* reload anyway — a partial clear still beats the bad state */ }
   // Cache-busted so the reload can't be served by the HTTP cache either.
+  // openFromLaunchUrl strips the parameter again.
   location.replace(location.pathname + '?repaired=' + Date.now());
 }
 
@@ -5394,6 +5549,12 @@ async function refreshSetupCodes() {
     } catch (e) { /* no registration yet — treated as not subscribed */ }
   }
 
+  if (sub) {
+    let copied = null;
+    try { copied = localStorage.getItem(PUSH_COPIED_ENDPOINT_KEY); } catch (e) {}
+    if (copied && copied !== sub.endpoint) markPushNeedsRelink();
+  }
+
   if (subWrap) subWrap.hidden = !sub;
   if (tokenWrap) tokenWrap.hidden = !state.accessToken;
 
@@ -5430,21 +5591,23 @@ refreshPushStatus();
 function showUpdateBanner() {
   const el = document.getElementById('update-banner');
   if (el) el.hidden = false;
+  const status = document.getElementById('update-status');
+  if (status) status.textContent = 'Update downloaded — reload to apply';
 }
 window.anilogShowUpdateBanner = showUpdateBanner;
 
 document.getElementById('update-banner-dismiss')?.addEventListener('click', () => {
   const el = document.getElementById('update-banner');
   if (el) el.hidden = true;
-  // Not remembered: the next foreground check raises it again. Dismiss means
-  // "not now", and an update that stays pending should keep asking.
+  // Not remembered: the next return to the foreground raises it again (see
+  // index.html). Dismiss means "not now", and a pending update keeps asking.
 });
 
 document.getElementById('update-banner-reload')?.addEventListener('click', () => {
   const btn = document.getElementById('update-banner-reload');
   if (btn) { btn.disabled = true; btn.textContent = 'Reloading…'; }
-  // The new worker is already in control by the time this banner exists, so
-  // a plain reload picks up the new shell from its cache. Nothing to wait on.
+  // The banner is only raised once the new worker controls the page, so a
+  // plain reload picks up the new shell from its cache. Nothing to wait on.
   window.location.reload();
 });
 
@@ -5458,45 +5621,76 @@ if (window.__anilogUpdatePending) showUpdateBanner();
 // button that says so. Also the only way to tell "already latest" apart from
 // "the check silently failed", which is what drove people to reinstall.
 //
-// No reload here: a new worker calls skipWaiting(), and the controllerchange
-// listener in index.html does the single reload once it takes over.
+// A found update is followed until it has actually taken over: the banner
+// comes from controllerchange (index.html), never from here. Raising it as
+// soon as one was found offered a Reload that the OLD worker still served,
+// and then a second banner — and promised an update that a failed install
+// would never deliver.
+const UPDATE_INSTALL_TIMEOUT = 60000;
+
+// Resolves 'activated' or 'failed' once `worker` gets there.
+function whenWorkerSettles(worker) {
+  return new Promise((resolve) => {
+    const done = (v) => { clearTimeout(timer); worker.removeEventListener('statechange', onState); resolve(v); };
+    const onState = () => {
+      if (worker.state === 'activated') done('activated');
+      else if (worker.state === 'redundant') done('failed');
+    };
+    const timer = setTimeout(() => done('failed'), UPDATE_INSTALL_TIMEOUT);
+    worker.addEventListener('statechange', onState);
+    onState();
+  });
+}
+
 async function checkForUpdate() {
   const btn = document.getElementById('update-check-btn');
   const status = document.getElementById('update-status');
+  const say = (t) => { if (status) status.textContent = t; };
   // Checking the value, not the key: some embedded webviews expose the
   // property as undefined, where `'serviceWorker' in navigator` is still true.
   if (!navigator.serviceWorker) {
-    if (status) status.textContent = 'Updates need a browser with service workers';
+    say('Updates need a browser with service workers');
+    return;
+  }
+  // Already downloaded and in control; the page just hasn't reloaded.
+  if (window.__anilogUpdatePending) {
+    anilogUpdateReady();
     return;
   }
   if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+  say('');
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     if (!reg) {
-      if (status) status.textContent = 'Not installed as an app yet';
+      say('Not installed as an app yet');
       return;
     }
     // updatefound is the reliable signal — by the time update() resolves, a
     // skipWaiting() worker may already have moved past reg.installing.
-    let found = false;
-    const onFound = () => { found = true; };
+    let found = null;
+    const onFound = () => { found = reg.installing; };
     reg.addEventListener('updatefound', onFound);
     await reg.update();
-    await new Promise((r) => setTimeout(r, 700));
+    await new Promise((r) => setTimeout(r, 300));
     reg.removeEventListener('updatefound', onFound);
 
-    if (found || reg.installing || reg.waiting) {
-      // The worker waits now rather than taking over, so this hands off to
-      // the banner instead of claiming a reload is already happening.
-      if (status) status.textContent = 'Update ready — see the banner';
-      if (reg.waiting) reg.waiting.postMessage({ type: 'anilog-skip-waiting' });
-      anilogUpdateReady();
-    } else {
-      if (status) status.textContent = 'Up to date';
+    const incoming = found || reg.installing || reg.waiting;
+    if (!incoming) {
+      say('Up to date');
       showToast('You’re on the latest version');
+      return;
+    }
+    say('Downloading update…');
+    if (reg.waiting) reg.waiting.postMessage({ type: 'anilog-skip-waiting' });
+    const result = await whenWorkerSettles(incoming);
+    if (result === 'failed') {
+      say('The update didn’t finish downloading — try again later');
+    } else if (!window.__anilogUpdatePending) {
+      // Activated; controllerchange (and the banner) follows within a moment.
+      say('Update downloaded — reload to apply');
     }
   } catch (e) {
-    if (status) status.textContent = 'Check failed — are you online?';
+    say('Check failed — are you online?');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Check for updates'; }
   }
@@ -5528,7 +5722,11 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   // the update reload lands.
   if (d.type === 'anilog-open') openFromNotification(d);
   else if (d.type === 'anilog-open-media' && d.mediaId) openMedia(d.mediaId);
-  else if (d.type === 'anilog-push-resubscribed') markPushNeedsRelink();
+  else if (d.type === 'anilog-push-resubscribed') {
+    markPushNeedsRelink();
+    // Sent with `open` when the re-link notification itself was tapped.
+    if (d.open) openSettings();
+  }
 });
 
 // A rotated push subscription is invisible from inside the app — the endpoint
@@ -5536,14 +5734,22 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
 // 410 while the Actions tab stays green. The only symptom is notifications
 // quietly stopping, which is exactly how this went unnoticed twice.
 //
-// The flag is persisted because the worker can rotate a subscription while no
-// page is open, and it stays set until the code has actually been copied.
+// The worker can rotate a subscription while no page is open, and it has no
+// way to write localStorage. So the page also remembers which endpoint was
+// last copied to GitHub and compares on every load (refreshSetupCodes): a
+// different live endpoint means the secret is stale, however it happened.
+// The flag stays set until the new code has actually been copied.
+const PUSH_COPIED_ENDPOINT_KEY = 'anilog-push-copied-endpoint';
 function markPushNeedsRelink() {
   try { localStorage.setItem('anilog-push-relink', '1'); } catch (e) {}
   refreshPushRelinkNotice();
 }
 
 function clearPushNeedsRelink() {
+  try {
+    const endpoint = JSON.parse(document.getElementById('push-subscription')?.value || '{}').endpoint;
+    if (endpoint) localStorage.setItem(PUSH_COPIED_ENDPOINT_KEY, endpoint);
+  } catch (e) {}
   try {
     localStorage.removeItem('anilog-push-relink');
     // When the code was last copied: the sender reads its secrets at the start
@@ -5626,23 +5832,27 @@ async function checkPushHealth() {
   return verdict;
 }
 
-// Cold start from a notification tap: ./?media=123, ./?activity=456, or
-// ./?user=789&name=Foo.
+// Cold start from a notification tap: ./?media=123, ./?activity=456,
+// ./?user=789&name=Foo, or ./?relink=1 (the push re-link alert). Also tidies
+// away ?repaired=, the cache-buster Repair app reloads with.
 (function openFromLaunchUrl() {
   const params = new URLSearchParams(window.location.search || '');
   const mediaId = parseInt(params.get('media') || '', 10) || null;
   const activityId = parseInt(params.get('activity') || '', 10) || null;
   const userId = parseInt(params.get('user') || '', 10) || null;
-  if (!mediaId && !activityId && !userId) return;
+  const relink = params.get('relink') === '1';
+  if (!mediaId && !activityId && !userId && !relink && !params.has('repaired')) return;
 
   // Drop the params before opening, so a refresh doesn't reopen the overlay
   // and the URL doesn't stay dirty.
-  history.replaceState(null, '', window.location.pathname);
+  history.replaceState(null, '', window.location.pathname + window.location.hash);
+  if (relink) markPushNeedsRelink();
 
   // Deferred: the overlay handlers below this line aren't wired yet.
   setTimeout(() => {
     try {
-      openFromNotification({ mediaId, activityId, userId, userName: params.get('name') || '' });
+      if (relink) openSettings();
+      else openFromNotification({ mediaId, activityId, userId, userName: params.get('name') || '' });
     } catch (e) { /* boot continues regardless */ }
   }, 0);
 })();
@@ -5977,8 +6187,9 @@ function prefetchMedia(id) {
   // for every card the user brushes past would waste most of that data.
   const q = `query ($id: Int) { Media(id: $id) { ${MEDIA_DETAIL_CORE} } }`;
   // Low priority: a guess about what might be tapped must never sit in front
-  // of a request the user is actually waiting on.
-  anilist(q, { id }, { priority: 'low' }).catch(() => {});
+  // of a request the user is actually waiting on. A busy budget drops it
+  // (anilist() resolves null), and then the next touch may try again.
+  anilist(q, { id }, { priority: 'low' }).then((d) => { if (!d) _prefetchedMediaIds.delete(id); });
 }
 function _mediaIdFromEvent(e) {
   const el = e.target?.closest?.('[data-media-id]');
@@ -6034,16 +6245,7 @@ armBackTrap();
 document.addEventListener('pointerup', () => { if (!backExitTimer) armBackTrap(); },
   { capture: true, passive: true });
 // Manual retry from the "couldn't reach AniList" state.
-document.getElementById('home-retry-btn')?.addEventListener('click', async () => {
-  const btn = document.getElementById('home-retry-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Retrying…'; }
-  try {
-    const ok = await fetchViewer({ fresh: true });
-    if (!ok && typeof showToast === 'function') showToast('Still can\u2019t reach AniList');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Try again'; }
-  }
-});
+document.getElementById('home-retry-btn')?.addEventListener('click', retryViewer);
 
 updateAuthUI();
 if (state.accessToken) {
@@ -6069,7 +6271,7 @@ _idle(async () => {
   if (v?.level === 'bad') {
     showToast('Push notifications need attention', {
       actionLabel: 'Fix',
-      onAction: () => { switchTab('profile'); document.getElementById('settings-btn')?.click(); },
+      onAction: openSettings,
     });
   }
 }, { timeout: 6000 });

@@ -376,11 +376,14 @@ function safeId(v) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-// Pick title respecting the English preference toggle
+// The title in the language Settings asks for. "Romaji" means romaji, not
+// userPreferred: that's the AniList account's own choice, which is English or
+// native script for plenty of people. The others are fallbacks for titles
+// that don't have the one asked for.
 function pickTitle(t) {
   if (!t) return '';
-  if (state.preferEnglish && t.english) return t.english;
-  return t.userPreferred || t.romaji || t.english || '';
+  if (state.preferEnglish) return t.english || t.romaji || t.userPreferred || '';
+  return t.romaji || t.userPreferred || t.english || '';
 }
 
 
@@ -549,11 +552,14 @@ function scrollBehavior() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
 
-// aria-pressed as well as the class: the selected segment was conveyed by
-// colour alone.
+// Marks the chosen option of a segmented control. aria-pressed carries the
+// same state to screen readers, which can't see the accent fill.
 function syncSegState(segId, key, value) {
-  document.querySelectorAll(`#${segId} .seg-btn`).forEach(b => {
-    const on = b.dataset[key] === value;
+  syncSegButtons(document.querySelectorAll(`#${segId} .seg-btn`), (b) => b.dataset[key] === value);
+}
+function syncSegButtons(buttons, isOn) {
+  buttons.forEach((b) => {
+    const on = !!isOn(b);
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', String(on));
   });
@@ -1301,20 +1307,34 @@ function renderStatStack(statuses) {
     </div>`;
 }
 
-// Score distribution, bucketed to the 1-10 scale the app's own rate modal
-// writes. AniList reports whatever scale the account is set to, so a 100-point
-// score is folded into the matching ten-point bucket instead of being dropped.
+// Score distribution, drawn on the account's own scale. AniList reports each
+// score in the format the account rates in (mediaListOptions.scoreFormat), so
+// a 5-star 4 is not a 10-point 4: treating every value up to 10 as ten-point
+// put a 5-star user's favourites mid-chart and a 100-point 10 next to the 95s.
+// Stars and smileys get their own five and three columns; the 100-point and
+// decimal scales fold into ten. Without a known format (an older cached
+// response) anything over 10 is read as 100-point, which is all it can tell.
 //
 // Not tappable, unlike the bars below it. "The 23 titles you rated 8" would
 // need a score-filtered list view, which the app doesn't have — so the columns
 // are drawn as what they are rather than as buttons that lead somewhere vague.
-function renderStatHist(scores, label = 'Your scores') {
-  const buckets = Array(10).fill(0);
+const SCORE_SCALES = {
+  POINT_5: { n: 5, bucket: (r) => Math.round(r), axis: ['1★', '3★', '5★'], mid: 3, name: (i) => `${i} star${i === 1 ? '' : 's'}` },
+  POINT_3: { n: 3, bucket: (r) => Math.round(r), axis: ['Disliked', 'Mixed', 'Liked'], mid: 2, name: (i) => ['disliked', 'mixed', 'liked'][i - 1] },
+  POINT_100: { n: 10, bucket: (r) => Math.round(r / 10) },
+  POINT_10_DECIMAL: { n: 10, bucket: (r) => Math.round(r > 10 ? r / 10 : r) },
+  POINT_10: { n: 10, bucket: (r) => Math.round(r) },
+};
+const SCORE_SCALE_DEFAULT = { n: 10, bucket: (r) => Math.round(r > 10 ? r / 10 : r), axis: ['1', '5', '10'], mid: 5, name: (i) => String(i) };
+
+function renderStatHist(scores, label = 'Your scores', format) {
+  const scale = { ...SCORE_SCALE_DEFAULT, ...SCORE_SCALES[format] };
+  const buckets = Array(scale.n).fill(0);
   (scores || []).forEach((s) => {
     const raw = Number(s?.score);
     if (!Number.isFinite(raw) || raw <= 0) return;
-    const ten = raw > 10 ? Math.round(raw / 10) : Math.round(raw);
-    buckets[Math.min(10, Math.max(1, ten)) - 1] += s.count || 0;
+    const i = Math.min(scale.n, Math.max(1, scale.bucket(raw)));
+    buckets[i - 1] += s.count || 0;
   });
   const max = Math.max(...buckets);
   if (!max) return '';
@@ -1323,11 +1343,11 @@ function renderStatHist(scores, label = 'Your scores') {
       <span class="field-label">${escapeHtml(label)}</span>
       <div class="stat-hist">
         ${buckets.map((n, i) => `
-          <div class="stat-hist-col" role="img" aria-label="${n} rated ${i + 1}">
+          <div class="stat-hist-col" role="img" aria-label="${n} rated ${escapeHtml(scale.name(i + 1))}">
             <span class="stat-hist-bar" style="height:${(n / max * 100).toFixed(1)}%"></span>
           </div>`).join('')}
       </div>
-      <div class="stat-hist-axis"><span>1</span><span>5</span><span>10</span></div>
+      <div class="stat-hist-axis" aria-hidden="true" style="--hist-n:${scale.n};--hist-mid:${scale.mid}">${scale.axis.map(a => `<span>${escapeHtml(a)}</span>`).join('')}</div>
     </div>`;
 }
 
@@ -1359,20 +1379,19 @@ function renderStatBars(label, rows, kind) {
 // Matches the shape of the real block (tiles, then three graphics) so the
 // card doesn't change height when the data lands.
 function statsSkeleton() {
-  const bar = (w, h, mt) => `<div class="skeleton" style="height:${h}; width:${w}; border-radius: 999px; margin-top:${mt};"></div>`;
   return `
     <div class="stat-tiles">
       ${Array(3).fill(`<div class="stat-tile">
-        ${bar('60%', '19px', '0')}
-        ${bar('80%', '10px', '7px')}
+        <div class="skeleton skel-stat skel-stat-value"></div>
+        <div class="skeleton skel-stat skel-stat-label"></div>
       </div>`).join('')}
     </div>
     <div class="stat-block">
-      ${bar('30%', '11px', '0')}
-      ${bar('100%', 'var(--stat-bar-h)', '12px')}
+      <div class="skeleton skel-stat skel-stat-heading"></div>
+      <div class="skeleton skel-stat skel-stat-stack"></div>
     </div>
     <div class="stat-block">
-      ${bar('30%', '11px', '0')}
-      ${bar('100%', 'var(--chart-h)', '12px')}
+      <div class="skeleton skel-stat skel-stat-heading"></div>
+      <div class="skeleton skel-stat skel-stat-chart"></div>
     </div>`;
 }

@@ -64,6 +64,33 @@ const state = {
 };
 const cache = {};
 
+// ============ SAVED PREFERENCES ============
+// Loaded before the OAuth capture below, which saves the new token: saving
+// first wrote the defaults over every preference a redirect sign-in came back
+// to.
+try {
+  const saved = JSON.parse(localStorage.getItem('anilog-prefs') || '{}');
+  Object.assign(state, saved);
+  // Migration: the "Score" list sort used to be SCORE_DESC (user's personal
+  // score, per AniList's MediaListSort). We now sort by community score via
+  // a client-side sentinel. Upgrade any existing pref so users don't stay
+  // stuck on personal-score ordering.
+  if (state.listSort === 'SCORE_DESC') state.listSort = 'MEDIA_AVERAGE_SCORE_DESC';
+  // Migration: grid used to be a list/grid switch in the List bar (listView),
+  // separate from the style. It's now the Grid style, so anyone who had the
+  // grid on keeps it.
+  if (state.listView === 'grid') state.listStyle = 'grid';
+  delete state.listView;
+  // Backward compat: prefs stored before the preset-only theme picker had
+  // a themeId of 'custom'. Snap any legacy custom to Iris so we always
+  // resolve to one of the presets.
+  if (!saved.themeId || saved.themeId === 'custom') {
+    const match = THEMES.find(t => t.color.toLowerCase() === (state.accent || '').toLowerCase());
+    state.themeId = match ? match.id : 'iris';
+    if (!match) state.accent = THEMES.find(t => t.id === 'iris').color;
+  }
+} catch (e) {}
+
 // ============ OAUTH CALLBACK CAPTURE ============
 // AniList redirects back here after sign-in. Three possible shapes:
 //   1) #access_token=...                  — implicit grant success
@@ -81,9 +108,12 @@ let pendingOAuthError = null;
     const params = new URLSearchParams(hash.substring(1));
     const token = params.get('access_token');
     if (token) {
+      // A new token can be a different account, so the saved profile goes;
+      // the Viewer request at boot fetches the right one.
+      if (token !== state.accessToken) state.user = null;
       state.accessToken = token;
       captured = true;
-      try { localStorage.setItem('anilog-prefs', JSON.stringify(state)); } catch (e) {}
+      savePrefs();
     }
   }
 
@@ -122,28 +152,6 @@ let pendingOAuthError = null;
   }
 })();
 
-try {
-  const saved = JSON.parse(localStorage.getItem('anilog-prefs') || '{}');
-  Object.assign(state, saved);
-  // Migration: the "Score" list sort used to be SCORE_DESC (user's personal
-  // score, per AniList's MediaListSort). We now sort by community score via
-  // a client-side sentinel. Upgrade any existing pref so users don't stay
-  // stuck on personal-score ordering.
-  if (state.listSort === 'SCORE_DESC') state.listSort = 'MEDIA_AVERAGE_SCORE_DESC';
-  // Migration: grid used to be a list/grid switch in the List bar (listView),
-  // separate from the style. It's now the Grid style, so anyone who had the
-  // grid on keeps it.
-  if (state.listView === 'grid') state.listStyle = 'grid';
-  delete state.listView;
-  // Backward compat: prefs stored before the preset-only theme picker had
-  // a themeId of 'custom'. Snap any legacy custom to Iris so we always
-  // resolve to one of the 10 presets.
-  if (!saved.themeId || saved.themeId === 'custom') {
-    const match = THEMES.find(t => t.color.toLowerCase() === (state.accent || '').toLowerCase());
-    state.themeId = match ? match.id : 'iris';
-    if (!match) state.accent = THEMES.find(t => t.id === 'iris').color;
-  }
-} catch (e) {}
 
 // Always compute the current anime season from today's date so the Seasonal
 // tab defaults to whatever's actually airing. Never saved (see savePrefs):

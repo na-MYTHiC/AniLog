@@ -208,7 +208,6 @@ const VIEWER_STATS_FIELDS = `
   count
   episodesWatched
   minutesWatched
-  meanScore
   statuses { status count }
   scores { score count }
   genres { genre count }

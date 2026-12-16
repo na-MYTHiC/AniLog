@@ -603,7 +603,8 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
       bars: document.querySelectorAll('.stat-bar-row').length,
       skeletons: document.querySelectorAll('#stats-body .skeleton').length,
       more: !!document.querySelector('#stats-body .stat-more'),
-      // The card above must agree with the Watched tile.
+      // The card above used to repeat the Titles and Watched tiles in a line
+      // of its own; the tiles say it once.
       card: document.getElementById('profile-card').textContent,
     }));
     check('section visible with no skeletons left',
@@ -614,8 +615,8 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
     check('watched shown in days', /^\d+d( \d+h)?$|^\d+h$|^\d+m$/.test(st.tiles[2]), `"${st.tiles[2]}"`);
     check('tile labels as designed',
       st.labels.join(',') === 'Titles,Episodes,Watched', st.labels.join(','));
-    check('profile card uses the same unit as the tile',
-      st.card.includes(st.tiles[2]), `tile="${st.tiles[2]}"`);
+    check('profile card doesn\'t repeat the tiles',
+      !st.card.includes(st.tiles[2]) && !/ watched/.test(st.card), JSON.stringify(st.card.replace(/\s+/g, ' ').trim()));
     check('status bar drawn with a legend', st.segs === 3 && st.legend === 3,
       `${st.segs} segs / ${st.legend} legend rows`);
     check('ten histogram columns', st.cols === 10, `${st.cols}`);
