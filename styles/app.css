@@ -475,8 +475,8 @@
 .nav-btn span { font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0.2px; }
 /* The active tab: accent, and a heavier label and stroke. Colour alone was
    the only cue, and with a grey accent (old Snow on Light) the selected tab
-   looked like the rest. app.js should also set aria-current="page"; the
-   attribute selector styles it the same so either can drive it. */
+   looked like the rest. switchTab sets aria-current="page" along with the
+   class, so the state reaches screen readers too. */
 .nav-btn.active,
 .nav-btn[aria-current="page"] { color: var(--accent-text); }
 .nav-btn.active span,
@@ -699,6 +699,7 @@
   border-radius: 50%;
   border: 2px solid var(--border);
   flex-shrink: 0;
+  background: var(--swatch, var(--accent));
 }
 .theme-trigger-chevron {
   color: var(--text-dim);
@@ -715,7 +716,13 @@
 .theme-option {
   display: flex; align-items: center;
   gap: 14px;
+  width: 100%;
   padding: 14px var(--gutter);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -727,7 +734,7 @@
   border-radius: 50%;
   flex-shrink: 0;
   border: 2px solid var(--border);
-  background: var(--surface-2);
+  background: var(--swatch, var(--surface-2));
 }
 .theme-option-name {
   flex: 1;
@@ -1095,9 +1102,10 @@
   padding: 24px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease;
+  visibility: hidden;   /* out of the tab order once faded (see .modal-backdrop) */
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
 }
-.lightbox.visible { opacity: 1; pointer-events: auto; }
+.lightbox.visible { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity 0.2s ease, visibility 0s; }
 .lightbox-img {
   max-width: 100%;
   max-height: 100%;
@@ -1667,9 +1675,12 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
   z-index: 200;
   display: flex; align-items: flex-end; justify-content: center;
   opacity: 0; pointer-events: none;
-  transition: opacity 0.25s ease;
+  /* Hidden once faded, like .overlay: transparent alone left a closed
+     sheet's buttons in the keyboard's tab order. */
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0s linear 0.25s;
 }
-.modal-backdrop.visible { opacity: 1; pointer-events: auto; }
+.modal-backdrop.visible { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity 0.25s ease, visibility 0s; }
 .modal {
   background: var(--surface);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -2738,6 +2749,14 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
   flex-shrink: 0;
 }
 
+/* statsSkeleton(): the same footprint as the real block. */
+.skel-stat { border-radius: var(--radius-pill); }
+.skel-stat-value { width: 60%; height: 19px; }
+.skel-stat-label { width: 80%; height: 10px; margin-top: 7px; }
+.skel-stat-heading { width: 30%; height: 11px; }
+.skel-stat-stack { width: 100%; height: var(--stat-bar-h); margin-top: 12px; }
+.skel-stat-chart { width: 100%; height: var(--chart-h); margin-top: 12px; }
+
 .stat-hist {
   display: flex;
   align-items: flex-end;
@@ -2873,6 +2892,8 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
    (the Settings gear) right — so the two tabs start the same way. */
 .profile-bar { border-bottom: none; }
 .profile-card { padding: 12px var(--gutter) 8px; }
+/* The hero while the boot-time Viewer request is out. */
+.skel-profile-name { height: 20px; width: 40%; margin: 0 auto 12px; border-radius: var(--radius-xs); }
 .profile-card .empty-text { margin-bottom: 14px; }
 /* Following / Followers under your name, as on an AniList profile. Each one
    jumps to the Social card below and opens that list. */
@@ -3015,6 +3036,11 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
   line-height: 1.55;
 }
 .text-link { color: var(--accent-text); }
+/* A link-looking action that opens something rather than going somewhere. */
+.link-btn {
+  padding: 0; border: 0; background: none;
+  font: inherit; text-decoration: underline; cursor: pointer;
+}
 
 /* ============ HOME: BAR, STATUS RAIL, LIST GRID ============ */
 

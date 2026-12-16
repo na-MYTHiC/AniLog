@@ -41,8 +41,10 @@ function handler(S, opts={}){
       unreadNotificationCount:0,statistics:{anime:STATS(S.entries.size)}}});
 
     // Profile statistics and the user-profile overlay both read User(id:).
+    // opts.scoreFormat / opts.scores: an account rating on another scale.
     if(/User\s*\(/.test(q)) return J({User:{id:v.id||42,name:'me',siteUrl:'https://anilist.co/user/me',
-      avatar:{large:IMG,medium:IMG},statistics:{anime:STATS(S.entries.size)},
+      avatar:{large:IMG,medium:IMG},mediaListOptions:{scoreFormat:opts.scoreFormat||'POINT_10'},
+      statistics:{anime:{...STATS(S.entries.size),...(opts.scores?{scores:opts.scores}:{})}},
       favourites:{anime:{pageInfo:{total:5},nodes:Array.from({length:5},(_,i)=>withEntry(1000+i))}}}});
 
     // Profile → Following. 13 people, so the grid has more than its first

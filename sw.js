@@ -1,19 +1,23 @@
 // AniLog service worker — minimal app-shell cache.
 //
-// Strategy:
-//   - On install, pre-cache the static app shell (HTML, CSS, JS, icon).
-//   - For navigations (HTML), serve the cached shell immediately and refresh
-//     it in the background. Network-first cost a full round-trip on EVERY
-//     launch — the one thing standing between the user and an otherwise
-//     entirely cache-served startup. It also handed back new HTML while the
-//     CSS/JS below still came from the old cache, so the page ran mismatched
-//     until the update reload landed; serving both from the same cache is
-//     self-consistent, and the controllerchange reload in index.html still
-//     swaps everything over atomically once a new version activates.
-//   - For other same-origin assets (CSS / JS / icon), serve from cache
-//     first for instant loads, then fetch in the background.
-//   - For everything else (AniList GraphQL, AniList images), bypass —
-//     we don't want stale data or 1+ GB of cover-image storage.
+// One cache per build (VERSION), filled whole at install and never written
+// with another build's files. That is what keeps the HTML, CSS and JS a page
+// runs on from the same deploy.
+//   - Install precaches the shell and checks that the HTML it got is this
+//     build's (the anilog-build meta in index.html carries VERSION). A deploy
+//     half-propagated through the CDN, or a stale HTTP cache, fails the
+//     install instead of pairing one build's HTML with another's scripts; the
+//     next update check simply tries again.
+//   - Navigations are served from that cache — no network round trip on
+//     launch. They used to be revalidated in the background, which wrote the
+//     NEXT build's index.html into THIS build's cache, so a cold start before
+//     the new worker took over ran new HTML on old JS. A new build reaches the
+//     page only by a new worker installing its own cache (index.html checks
+//     for one on load and on every return to the foreground).
+//   - Other same-origin files are cache-first; a miss (something that isn't
+//     in SHELL) goes to the network and is kept.
+//   - Everything else (AniList GraphQL, AniList images) bypasses the worker —
+//     no stale data, no gigabytes of cover art.
 
 const VERSION = 'anilog-v126';
 const SHELL = [
@@ -44,35 +48,53 @@ const SHELL = [
 // install must FAIL rather than activate — see below.
 const CRITICAL = SHELL.slice(0, 10);   // './' through './manifest.json'
 
+// Fills this build's cache with the shell.
+//
+// `cache: 'reload'` forces each request past the browser's HTTP cache. Plain
+// addAll() is allowed to satisfy these from the HTTP cache, which on GitHub
+// Pages (10-min max-age) can hand the new SW version the exact stale files it
+// was created to replace — a new cache name holding old bytes, so the deploy
+// silently doesn't take.
+//
+// The HTML must be this build's: its anilog-build meta has to name VERSION.
+// Both copies ('./' and './index.html') are checked, since either can be the
+// one a CDN edge still serves from the last deploy.
+async function precacheShell() {
+  const cache = await caches.open(VERSION);
+  const store = async (url) => {
+    const res = await fetch(new Request(url, { cache: 'reload' }));
+    if (!res.ok) throw new Error(`${url} -> ${res.status}`);
+    if (url === './' || url.endsWith('.html')) {
+      const html = await res.clone().text();
+      if (!html.includes(`<meta name="anilog-build" content="${VERSION}">`)) {
+        throw new Error(`${url} is not build ${VERSION}`);
+      }
+    }
+    await cache.put(url, res);
+  };
+
+  // Icons and other extras may fail without consequence.
+  const optional = SHELL.filter((u) => !CRITICAL.includes(u));
+  await Promise.all(optional.map((u) => store(u).catch(() => null)));
+
+  // The shell itself may not. Every failure here used to be swallowed, and
+  // because install is followed immediately by skipWaiting() and an activate
+  // that deletes the previous cache, one bad moment on mobile data could
+  // retire a working worker in favour of one holding a half-built shell — and
+  // if index.html was the file that missed, the navigation handler has nothing
+  // to serve at all. Throwing fails the install instead, which leaves the
+  // existing worker in charge and simply retries on the next update check. A
+  // version that can't be fully fetched is not one to switch to.
+  await Promise.all(CRITICAL.map(store));
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(VERSION);
-    // `cache: 'reload'` forces each request past the browser's HTTP cache.
-    // Plain addAll() is allowed to satisfy these from the HTTP cache, which
-    // on GitHub Pages (10-min max-age) can hand the new SW version the exact
-    // stale files it was created to replace — a new cache name holding old
-    // bytes, so the deploy silently doesn't take.
-    const store = async (url) => {
-      const res = await fetch(new Request(url, { cache: 'reload' }));
-      if (!res.ok) throw new Error(`${url} -> ${res.status}`);
-      await cache.put(url, res);
-    };
-
-    // Icons and other extras may fail without consequence.
-    const optional = SHELL.filter((u) => !CRITICAL.includes(u));
-    await Promise.all(optional.map((u) => store(u).catch(() => null)));
-
-    // The shell itself may not. Every failure here used to be swallowed, and
-    // because install is followed immediately by skipWaiting() and an activate
-    // that deletes the previous cache, one bad moment on mobile data could
-    // retire a working worker in favour of one holding a half-built shell —
-    // and if index.html was the file that missed, the navigation handler has
-    // nothing to serve at all. Throwing fails the install instead, which
-    // leaves the existing worker in charge and simply retries on the next
-    // update check. A version that can't be fully fetched is not one to
-    // switch to.
-    await Promise.all(CRITICAL.map(store));
-  })());
+  // A failed install leaves nothing behind: a half-filled cache would sit
+  // there unused until the next successful deploy's activate swept it.
+  event.waitUntil(precacheShell().catch(async (e) => {
+    await caches.delete(VERSION);
+    throw e;
+  }));
   // Activate as soon as this installs. v4.49 tried holding back so the page
   // could offer a choice first, and that created a trap: any client running
   // older code had no way to release the waiting worker, so it sat there
@@ -82,10 +104,19 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Defensive: if a worker ever does end up waiting, the page can release it
-// rather than being stuck again.
 self.addEventListener('message', (event) => {
-  if (event.data?.type === 'anilog-skip-waiting') self.skipWaiting();
+  const type = event.data?.type;
+  // Defensive: if a worker ever does end up waiting, the page can release it
+  // rather than being stuck again.
+  if (type === 'anilog-skip-waiting') self.skipWaiting();
+  // Repair app (app.js) has just emptied every cache. Refill this build's
+  // now, while online, rather than leave the icons and manifest to 404 the
+  // next time the app starts offline. Answers on the port either way, so the
+  // page knows when it can reload.
+  if (type === 'anilog-recache') {
+    const reply = (ok) => event.ports?.[0]?.postMessage({ ok });
+    event.waitUntil(precacheShell().then(() => reply(true), () => reply(false)));
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -167,19 +198,22 @@ self.addEventListener('pushsubscriptionchange', (event) => {
       endpoint = fresh?.endpoint || null;
     } catch (e) { /* re-subscribe refused; the page still needs telling */ }
 
-    // Survives a closed app: the page reads this on next open.
+    // An open page is told directly. A closed one finds out on its next
+    // load all the same: it compares the live endpoint with the one last
+    // copied to GitHub (refreshSetupCodes in app.js), since nothing here can
+    // write the localStorage flag it reads.
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     clients.forEach((c) => c.postMessage({ type: 'anilog-push-resubscribed', endpoint }));
 
     // Nothing open to tell, and this is exactly the case where the user would
-    // otherwise never find out.
+    // otherwise never find out. ?relink=1 opens Settings with the notice up.
     if (!clients.length) {
       await self.registration.showNotification('AniLog push needs re-linking', {
         body: 'Tap to copy a new code for the PUSH_SUBSCRIPTION secret.',
         icon: './assets/icons/icon-192.png',
         badge: './assets/icons/badge-96.png',
         tag: 'push-relink',
-        data: { url: './', relink: true },
+        data: { url: './?relink=1', relink: true },
       });
     }
   })());
@@ -200,6 +234,10 @@ self.addEventListener('notificationclick', (event) => {
         // Tell the page what to open, rather than navigating (which would
         // throw away the loaded app). Sent even with no target — the page
         // ignores a message it can't act on.
+        if (data.relink) {
+          client.postMessage({ type: 'anilog-push-resubscribed', open: true });
+          return;
+        }
         client.postMessage({
           type: 'anilog-open',
           mediaId: data.mediaId || null,
@@ -222,20 +260,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
 
-  // HTML navigations: cache-first, revalidate in the background
+  // HTML navigations: this build's shell, from this build's cache. Not
+  // written back from the network — see the header.
   if (req.mode === 'navigate') {
-    const networkUpdate = fetch(req).then(async (res) => {
-      if (res && res.ok) {
-        const cache = await caches.open(VERSION);
-        await cache.put('./index.html', res.clone());
-      }
-      return res;
-    });
-
-    // Registered synchronously, before any await. Calling waitUntil() after
-    // the handler has yielded can throw once the event is no longer active.
-    event.waitUntil(networkUpdate.catch(() => {}));
-
     event.respondWith((async () => {
       // Scoped to VERSION rather than a bare caches.match(), which searches
       // every cache and could hand back the previous build's shell while the
@@ -243,9 +270,10 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(VERSION);
       const cached = await cache.match('./index.html');
       if (cached) return cached;
-      // Nothing cached yet — first ever visit, or install didn't finish.
+      // Nothing cached — Repair app has just emptied it (and is refilling
+      // it). The network's copy is served but not kept.
       try {
-        return await networkUpdate;
+        return await fetch(req);
       } catch (e) {
         return Response.error();
       }

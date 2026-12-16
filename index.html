@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>AniLog</title>
+<!-- The build this HTML belongs to. Must equal VERSION in sw.js: the worker
+     refuses to install a shell whose HTML names another build, so one
+     version's page never runs on another's scripts. Bump both together. -->
+<meta name="anilog-build" content="anilog-v126">
 <!-- The saved theme, applied before the first frame. app.js does this too,
      but only once every script has loaded — until then the page painted in
      the default Dark and then switched, so an AMOLED launch went black
@@ -450,12 +454,12 @@
       <div class="settings-group">
         <div class="settings-row">
           <div>
-            <div class="settings-label">English titles</div>
-            <div class="settings-sub">Prefer English names where available</div>
+            <div class="settings-label">Titles</div>
+            <div class="settings-sub">English or romaji, where AniList has both</div>
           </div>
           <div class="seg" id="lang-seg" role="group" aria-label="Titles">
             <button class="seg-btn active" type="button" data-lang="english">English</button>
-            <button class="seg-btn" type="button" data-lang="default">Romaji</button>
+            <button class="seg-btn" type="button" data-lang="romaji">Romaji</button>
           </div>
         </div>
         <div class="settings-row">
@@ -585,7 +589,10 @@
         <div class="settings-row">
           <div>
             <div class="settings-label">App version</div>
-            <div class="settings-sub" id="update-status">v5.10</div>
+            <!-- The check's result has its own line, so it never replaces the
+                 version number. -->
+            <div class="settings-sub">v5.10</div>
+            <div class="settings-sub" id="update-status" role="status"></div>
           </div>
           <button class="btn-secondary" type="button" id="update-check-btn">Check for updates</button>
         </div>
@@ -870,10 +877,12 @@
 
       <!-- Manual access-token paste — escape hatch when the OAuth redirect fails -->
       <div class="signin-advanced" id="signin-advanced" hidden>
+        <!-- Opens ANILIST_AUTH_URL (config.js) from app.js, so the client id
+             lives in one place. -->
         <p class="signin-help">
-          If the redirect keeps erroring, you can paste an AniList access token directly.
-          To get one, open <a href="https://anilist.co/api/v2/oauth/authorize?client_id=42596&amp;response_type=token" target="_blank" rel="noopener" class="text-link">this AniList URL</a>
-          in a new tab, sign in, click <strong>Authorize</strong>, and copy the value of <code>access_token</code> from the URL bar that opens.
+          If the sign-in window keeps failing, open <button type="button" id="signin-manual-link" class="text-link link-btn">AniList's sign-in page</button>
+          in a new tab and tap <strong>Authorize</strong>. The AniLog tab it opens signs you in, and this one follows
+          as soon as it does. Already have an access token? Paste it here.
         </p>
         <textarea id="signin-token-input" class="signin-token-input" placeholder="Paste your access_token here" rows="3"></textarea>
         <div class="modal-actions">
@@ -933,26 +942,23 @@
 // Register the service worker so AniLog can be installed as a PWA
 // and survive offline. Best-effort — silently ignored if unsupported.
 //
-// The reload on controllerchange fixes the classic "needs two refreshes"
-// PWA trap: the SW serves assets cache-first, so on the refresh that
-// discovers a new deploy the page has ALREADY rendered with the old cached
-// JS/CSS. Reloading once when the new worker takes over means a single
-// refresh is always enough.
-//
-// The worker always activates (sw.js calls skipWaiting); the page never
-// reloads on its own. Every update raises the banner and waits for a tap.
+// The worker always activates as soon as it has installed (sw.js calls
+// skipWaiting), but the page never reloads on its own: a new worker taking
+// control raises the update banner, and a tap on Reload loads the new build
+// from the new worker's cache. Announcing only once controllerchange has
+// fired is what makes that single reload enough — announced any earlier,
+// Reload could still be served by the old worker (the "needs two refreshes"
+// trap).
 //
 // v4.50 reloaded silently when the update landed within 8s of page load, on
 // the theory that a just-opened app has nothing worth preserving. In practice
-// that covered nearly every update — the check runs on load and the worker
-// activates a second or two later — so the banner essentially never appeared
-// and updates stayed exactly as invisible as before.
+// that covered nearly every update, so updates stayed invisible.
 //
 // Nothing can strand: ignore the banner and the next cold start is served
-// from the new worker's cache regardless.
+// from the new worker's cache regardless. A dismissed banner comes back the
+// next time the app returns to the foreground, while the update is pending.
 window.__anilogUpdatePending = false;
 function anilogUpdateReady() {
-  if (window.__anilogUpdatePending) return;
   window.__anilogUpdatePending = true;
   if (typeof window.anilogShowUpdateBanner === 'function') window.anilogShowUpdateBanner();
 }
@@ -972,7 +978,7 @@ if ('serviceWorker' in navigator && navigator.serviceWorker) {
     // updateViaCache:'none' makes the browser bypass its HTTP cache when it
     // checks sw.js for a new version. GitHub Pages serves sw.js with
     // max-age=600, so without this a deploy could go unnoticed for ten
-    // minutes — and now that navigations are served from cache, this update
+    // minutes — and since navigations are served from cache, this update
     // check is the ONLY thing that notices a new build.
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
       .then((reg) => {
@@ -987,7 +993,9 @@ if ('serviceWorker' in navigator && navigator.serviceWorker) {
         // conditional request that 304s unless sw.js actually changed. This
         // is the auto-check on open.
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+          if (document.visibilityState !== 'visible') return;
+          if (window.__anilogUpdatePending) anilogUpdateReady();
+          else reg.update().catch(() => {});
         });
       })
       .catch(() => {});
