@@ -25,11 +25,11 @@ const FAIL_WORDS=/Couldn't load|Couldn.t load|Retry/i;
     let dead=false;
     await page.route('**/*', async r=>{
       const u=r.request().url();
-      if(dead && !u.startsWith('data:') && !u.includes('localhost:8099'))
+      if(dead && !u.startsWith('data:') && !u.includes('//localhost:'))
         return r.fulfill({status:500,body:'err'});
       return handler(S)(r);
     });
-    await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(2200);
     dead=true;
     await page.evaluate((a)=>eval(a), action());

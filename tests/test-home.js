@@ -37,7 +37,7 @@ async function boot(b, prefs = {}, wrap) {
   const seen = [];
   const h = handler(S, { onRequest: (q, v) => seen.push({ q, v }) });
   await page.route('**/*', wrap ? wrap(h, S) : h);
-  await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+  await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(2600);
   return { page, S, seen };
 }
@@ -252,7 +252,7 @@ const truth = (S) => {
     const page = await b.newPage({ viewport: { width: w, height: 860 } });
     await page.addInitScript((p) => localStorage.setItem('anilog-prefs', JSON.stringify(p)), { ...BASE, density, listStatus: 'ALL' });
     await page.route('**/*', handler(S));
-    await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
     await page.waitForTimeout(2400);
     const g = await page.evaluate(async () => {
       const bellEl = document.getElementById('notif-bell');
@@ -293,7 +293,7 @@ const truth = (S) => {
       localStorage.setItem('anilog-prefs', JSON.stringify(p));
     }, { p: BASE, watcher });
     await page.route('**/*', handler(S));
-    await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
     await page.waitForTimeout(2400);
     await page.mouse.click(200, 400);           // a real gesture, as on a phone
     // The system back: a close request on the watcher, or a history back.

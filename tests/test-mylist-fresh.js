@@ -14,7 +14,7 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
     await page.addInitScript(()=>localStorage.setItem('anilog-prefs',
       JSON.stringify({theme:'dark',themeId:'iris',accessToken:'TOK'})));
     await page.route('**/*', handler(S));
-    await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(2500);
     const before=await page.evaluate(()=>document.querySelectorAll('#my-list-grid .list-row-wrap').length);
     await page.evaluate(async()=>{
@@ -40,13 +40,13 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
       JSON.stringify({theme:'dark',themeId:'iris',accessToken:'TOK'})));
     await page.route('**/*', async r=>{
       const u=r.request().url();
-      if(!u.startsWith('data:')&&!u.includes('localhost:8099')){
+      if(!u.startsWith('data:')&&!u.includes('//localhost:')){
         const q=JSON.parse(r.request().postData()||'{}').query||'';
         if(q.includes('MediaListCollection')) return r.fulfill({status:500,body:'err'});
       }
       return handler(S)(r);
     });
-    await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(7000);
     const t=await page.evaluate(()=>(document.getElementById('my-list-grid')||{}).textContent||'');
     console.log('[list request fails, nothing cached]');

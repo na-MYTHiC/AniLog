@@ -30,7 +30,7 @@ async function boot(b, opts = {}) {
     onRequest: (q, v) => seen.push({ q, v }),
     ...opts,
   }));
-  await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+  await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(2200);
   return { page, S, seen };
 }
@@ -208,13 +208,13 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
     let allowViewer = true;
     await page.route('**/*', async (route) => {
       const u = route.request().url();
-      if (u.startsWith('data:') || u.includes('localhost:8099')) return route.continue();
+      if (u.startsWith('data:') || u.includes('//localhost:')) return route.continue();
       const q = JSON.parse(route.request().postData() || '{}').query || '';
       // Fail only the schedule's own query, so the rest of the app still boots.
       if (q.includes('status: RELEASING')) return route.abort('failed');
       return handler(S)(route);
     });
-    await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
     await page.waitForTimeout(3500);
     await page.evaluate(() => switchTab('seasonal'));
     await page.waitForTimeout(4000);
@@ -660,12 +660,12 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
     await page.addInitScript((p) => localStorage.setItem('anilog-prefs', JSON.stringify(p)), PREFS);
     await page.route('**/*', async (route) => {
       const u = route.request().url();
-      if (u.startsWith('data:') || u.includes('localhost:8099')) return route.continue();
+      if (u.startsWith('data:') || u.includes('//localhost:')) return route.continue();
       const q = JSON.parse(route.request().postData() || '{}').query || '';
       if (/User\s*\(/.test(q) && q.includes('statistics')) return route.abort('failed');
       return handler(S)(route);
     });
-    await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
     await page.waitForTimeout(2500);
     await page.evaluate(() => switchTab('profile'));
     await page.waitForTimeout(4500);

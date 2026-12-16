@@ -29,7 +29,7 @@ const STATS=(n)=>({count:n,minutesWatched:9000,episodesWatched:140,meanScore:78,
 function handler(S, opts={}){
   return async (route)=>{
     const u=route.request().url();
-    if(u.startsWith('data:')||u.includes('localhost:8099'))return route.continue();
+    if(u.startsWith('data:')||u.includes('//localhost:'))return route.continue();
     const body=JSON.parse(route.request().postData()||'{}');
     const q=body.query||'', v=body.variables||{};
     if(opts.onRequest) opts.onRequest(q,v);

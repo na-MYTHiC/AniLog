@@ -116,7 +116,7 @@ const VIEWS = [
     const page = await b.newPage({ viewport: { width: 393, height: 852 } });
     await page.addInitScript(() => localStorage.setItem('anilog-prefs', JSON.stringify({ theme: 'amoled', accessToken: null })));
     await page.route('**/scripts/*.js', async (route) => { await new Promise(r => setTimeout(r, 2500)); return route.continue(); });
-    await page.goto('http://localhost:8099/index.html', { waitUntil: 'commit' });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'commit' });
     await page.waitForTimeout(600);
     const early = await page.evaluate(() => ({
       theme: document.documentElement.getAttribute('data-theme'),
@@ -137,7 +137,7 @@ const VIEWS = [
     await page.addInitScript((p) => localStorage.setItem('anilog-prefs', JSON.stringify(p)),
       { theme: 'dark', density: 'comfortable', themeId: 'iris', accent: '#7c5cff', accessToken: 'TOK' });
     await page.route('**/*', handler(S));
-    await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
     await page.waitForTimeout(2300);
 
     const overflow = [];
@@ -200,7 +200,7 @@ const VIEWS = [
     await page.addInitScript((p) => localStorage.setItem('anilog-prefs', JSON.stringify(p)),
       { theme: 'dark', density: 'comfortable', themeId: 'iris', accent: '#7c5cff', accessToken: 'TOK' });
     await page.route('**/*', handler(S));
-    await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
     await page.waitForTimeout(2300);
     // Open every layer that owns a text field so none is measured while
     // display:none (where computed font-size still resolves, but let's be sure
@@ -297,7 +297,7 @@ const VIEWS = [
 
   {
     const page = await b.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
     const d = await page.evaluate(() => getComputedStyle(document.querySelector('.status-scrim')).display);
     check('no status strip across a desktop window', d === 'none', d);
     await page.close();

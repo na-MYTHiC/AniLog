@@ -14,7 +14,7 @@ const MEDIA=Array.from({length:12},(_,i)=>media(i));
   await page.addInitScript(()=>localStorage.setItem('anilog-prefs',
     JSON.stringify({theme:'dark',themeId:'iris',accessToken:'TOK'})));
   await page.route('**/*',async r=>{const u=r.request().url();
-    if(u.startsWith('data:')||u.includes('localhost:8099'))return r.continue();
+    if(u.startsWith('data:')||u.includes('//localhost:'))return r.continue();
     const q=JSON.parse(r.request().postData()||'{}').query||'';
     const J=d=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:d})});
     if(q.includes('SaveMediaListEntry'))return J({SaveMediaListEntry:{id:7,progress:0,status:'PLANNING',score:0}});
@@ -23,7 +23,7 @@ const MEDIA=Array.from({length:12},(_,i)=>media(i));
     const al=[...q.matchAll(/^\s*(\w+):\s*Page\(/gm)].map(m=>m[1]);
     if(al.length){const d={};al.forEach(a=>d[a]={pageInfo:{hasNextPage:false},media:MEDIA});return J(d);}
     return J({Page:{pageInfo:{hasNextPage:false},media:MEDIA}});});
-  await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+  await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
   await page.waitForTimeout(1800);
   // Build a realistic cache: browse everything, open a bunch of detail pages.
   for (const t of ['search','seasonal','social','profile','home']) {

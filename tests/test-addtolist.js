@@ -22,7 +22,7 @@ const MEDIA=()=>Array.from({length:12},(_,i)=>media(i));
   await page.addInitScript(()=>localStorage.setItem('anilog-prefs',
     JSON.stringify({theme:'dark',themeId:'iris',accessToken:'TOK'})));
   await page.route('**/*',async r=>{const u=r.request().url();
-    if(u.startsWith('data:')||u.includes('localhost:8099'))return r.continue();
+    if(u.startsWith('data:')||u.includes('//localhost:'))return r.continue();
     const q=JSON.parse(r.request().postData()||'{}').query||'';
     const v=JSON.parse(r.request().postData()||'{}').variables||{};
     reqs.push(q.includes('SaveMediaListEntry')?'MUTATION':q.includes('Viewer')?'Viewer'
@@ -40,7 +40,7 @@ const MEDIA=()=>Array.from({length:12},(_,i)=>media(i));
     if(q.includes('Media(id:'))return send({Media:{...media(5),bannerImage:IMG,description:'d',meanScore:80,favourites:1,duration:24,studios:{nodes:[{id:1,name:'S'}]},tags:[],trailer:null,source:'MANGA',countryOfOrigin:'JP',externalLinks:[],synonyms:[],endDate:{year:2024,month:1,day:1}}});
     return send({Page:{pageInfo:{hasNextPage:false},media:MEDIA()}});});
 
-  await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+  await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
   await page.waitForTimeout(2200);
   // Warm every tab, the way a real session would be.
   for (const t of ['search','seasonal','social','profile','home']) {

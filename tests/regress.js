@@ -12,7 +12,7 @@ const MEDIA=TITLES.map((t,i)=>({id:1000+i,title:{userPreferred:t,english:t,romaj
   mediaListEntry:i%4?null:{status:'CURRENT'},startDate:{year:2023,month:1},genres:['Action'],popularity:100}));
 const LIST=MEDIA.slice(0,6).map((m,i)=>({id:i,status:'CURRENT',score:8,progress:3,media:m}));
 const stub=(mode)=>async r=>{const u=r.request().url();
-  if(u.startsWith('data:')||u.includes('localhost:8099'))return r.continue();
+  if(u.startsWith('data:')||u.includes('//localhost:'))return r.continue();
   if(mode==='dead')return r.fulfill({status:500,body:'err'});
   const q=JSON.parse(r.request().postData()||'{}').query||'';
   const J=d=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:d})});
@@ -36,11 +36,11 @@ const check=(name,ok,detail)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAI
     const page=await b.newPage({viewport:{width:412,height:915}});
     const errs=[],bad=[];
     page.on('pageerror',e=>errs.push(e.message));
-    page.on('response',r=>{if(r.url().includes('localhost:8099')&&r.status()>=400)bad.push(r.status()+' '+r.url());});
+    page.on('response',r=>{if(r.url().includes('//localhost:')&&r.status()>=400)bad.push(r.status()+' '+r.url());});
     await page.addInitScript(d=>localStorage.setItem('anilog-prefs',
       JSON.stringify({theme:'dark',themeId:'iris',density:d,accessToken:'TOK'})),density);
     await page.route('**/*',stub('ok'));
-    await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(2000);
     console.log(`[${density}]`);
     check('home list renders', await page.evaluate(()=>document.querySelectorAll('.list-row').length)>0);
@@ -77,8 +77,8 @@ const check=(name,ok,detail)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAI
     await page.addInitScript(()=>{localStorage.setItem('anilog-prefs',
       JSON.stringify({theme:'dark',themeId:'iris',accessToken:'TOK'}));
       Object.defineProperty(navigator,'onLine',{get:()=>false});});
-    await page.route('**/*',async r=>{ if(!r.request().url().includes('localhost:8099')&&!r.request().url().startsWith('data:')) served++; return stub('ok')(r); });
-    await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+    await page.route('**/*',async r=>{ if(!r.request().url().includes('//localhost:')&&!r.request().url().startsWith('data:')) served++; return stub('ok')(r); });
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(2500);
     console.log('[navigator.onLine lies about being offline]');
     check('still makes requests', served>0, `${served} request(s)`);
@@ -92,7 +92,7 @@ const check=(name,ok,detail)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAI
     await page.addInitScript(()=>localStorage.setItem('anilog-prefs',
       JSON.stringify({theme:'dark',themeId:'iris',accessToken:'TOK'})));
     await page.route('**/*',stub('dead'));
-    await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(6000);
     const st=await page.evaluate(()=>({
       offline:(()=>{const e=document.getElementById('home-offline');return !!(e&&e.offsetParent);})(),

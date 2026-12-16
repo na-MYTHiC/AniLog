@@ -14,7 +14,7 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
   await page.route('**/*', handler(S,{onRequest:(q,v)=>{
     if(Object.keys(v).some(k=>k.startsWith('__'))) seen.push('LEAKED '+JSON.stringify(v));
   }}));
-  await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+  await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
   await page.waitForTimeout(2500);
 
   const rows=()=>page.evaluate(()=>document.querySelectorAll('#my-list-grid .list-row-wrap').length);

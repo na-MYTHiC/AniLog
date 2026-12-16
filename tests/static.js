@@ -5,4 +5,4 @@ http.createServer((req,res)=>{let p=path.join(ROOT,decodeURIComponent(req.url.sp
   if(p.endsWith('/'))p+='index.html';
   fs.readFile(p,(e,d)=>{if(e){res.writeHead(404);return res.end('404');}
     res.writeHead(200,{'Content-Type':T[path.extname(p)]||'application/octet-stream','Cache-Control':'no-store'});res.end(d);});
-}).listen(8099,'127.0.0.1',()=>console.log('up'));
+}).listen(+process.env.PORT||8099,'127.0.0.1',()=>console.log('up'));

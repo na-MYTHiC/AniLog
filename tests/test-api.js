@@ -40,14 +40,14 @@ async function boot(b, { intercept, rate, seed, prefs } = {}) {
   const h = handler(S);
   await page.route('**/*', async (r) => {
     const u = r.request().url();
-    if (u.startsWith('data:') || u.includes('localhost:8099')) return r.continue();
+    if (u.startsWith('data:') || u.includes('//localhost:')) return r.continue();
     const { q, v } = parse(r);
     const entry = { t: Date.now(), q, v, status: 200 };
     log.push(entry);
     if (intercept && await intercept(r, q, v, entry)) return;
     return h(r);
   });
-  await page.goto('http://localhost:8099/index.html', { waitUntil: 'load' });
+  await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(2200);
   return { page, log, errs, S };
 }

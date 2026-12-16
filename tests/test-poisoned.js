@@ -25,12 +25,12 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
     }, variant);
     await page.route('**/*', async r=>{
       const u=r.request().url();
-      if(!u.startsWith('data:')&&!u.includes('localhost:8099')){ reqs++; inflight++; peak=Math.max(peak,inflight);
+      if(!u.startsWith('data:')&&!u.includes('//localhost:')){ reqs++; inflight++; peak=Math.max(peak,inflight);
         const res=await handler(S)(r); inflight--; return res; }
       return handler(S)(r);
     });
     const t0=Date.now();
-    await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
+    await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(4000);
     const rows=await page.evaluate(()=>document.querySelectorAll('#my-list-grid .list-row-wrap').length);
     console.log(`[${variant}]`);
