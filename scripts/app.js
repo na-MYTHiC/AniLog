@@ -4265,7 +4265,13 @@ async function bumpDetailProgress(body) {
   const prog = body.querySelector('#detail-list-prog');
   if (btn) btn.disabled = true;
   if (prog) prog.textContent = `${next}/${m.episodes || '?'}`;
-  const done = total !== Infinity && next === total;
+  // The list's own rule (autoListStatus, where it exists): reaching the last
+  // episode completes a show only from Watching or no status — a rewatch
+  // stays a rewatch.
+  const autoStatus = typeof autoListStatus === 'function'
+    ? autoListStatus(entry.status, next, m.episodes || 0)
+    : (total !== Infinity && next === total && (!entry.status || entry.status === 'CURRENT') ? 'COMPLETED' : null);
+  const done = autoStatus === 'COMPLETED' && autoStatus !== entry.status;
   const vars = { mediaId: m.id, progress: next };
   if (done) vars.status = 'COMPLETED';
   const mutation = `mutation ($mediaId: Int, $progress: Int${done ? ', $status: MediaListStatus' : ''}) {
@@ -4279,8 +4285,8 @@ async function bumpDetailProgress(body) {
       showToast("Couldn't save — try again");
       return;
     }
+    // List rows and this header repaint from the write's own event.
     if (res.queued) showToast(res.message || 'Saved offline — will sync when you reconnect');
-    if (state.user) loadMyList();
   } finally {
     detailBumping.delete(m.id);
   }

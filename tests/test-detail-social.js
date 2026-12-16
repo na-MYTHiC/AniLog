@@ -266,6 +266,19 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     check('rated → added as Planning with the score, action row repaints', added?.status === 'PLANNING' && added?.score === 7 && label === 'Planning',
       JSON.stringify({ added, label }));
 
+    // +1 to the last episode: Watching completes, a rewatch stays a rewatch.
+    S.entries.get(1000).progress = 11; S.entries.get(1000).status = 'CURRENT';
+    S.entries.get(1005).progress = 11; S.entries.get(1005).status = 'REPEATING';
+    for (const id of [1000, 1005]) {
+      await page.evaluate((i) => { Object.keys(cache).filter((k) => k.includes('externalLinks')).forEach((k) => { delete cache[k]; }); openMedia(i); }, id);
+      await wait(page, 1300);
+      await page.evaluate(() => document.getElementById('detail-plus-btn').click());
+      await wait(page, 900);
+    }
+    check('+1 to the end: Watching completes, Rewatching stays',
+      S.entries.get(1000).status === 'COMPLETED' && S.entries.get(1005).status === 'REPEATING' && S.entries.get(1005).progress === 12,
+      JSON.stringify([S.entries.get(1000), S.entries.get(1005)]));
+
     // Share: a refused sheet falls back to the clipboard.
     await page.evaluate(() => {
       navigator.share = () => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' }));

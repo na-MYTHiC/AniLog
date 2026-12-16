@@ -716,19 +716,19 @@ async function fetchRelationEdges(ids) {
     }
   }`;
 
-  try {
-    const pages = await Promise.all(chunks.map((chunk) =>
-      // Low priority: this runs below the fold, and yielding the fast lane
-      // keeps a tap on another card responsive while the walk continues.
-      anilist(batched, { ids: chunk }, { priority: 'low' })
-    ));
-    const media = pages.flatMap((d) => d?.Page?.media || []);
-    // A non-empty frontier that comes back with nothing means the batch form
-    // isn't doing what we think it is — take the fallback rather than
-    // silently reporting the franchise as one season long.
-    if (media.length) return media.flatMap((m) => m.relations?.edges || []);
-    if (!ids.length) return [];
-  } catch (e) { /* fall through */ }
+  if (!ids.length) return [];
+  // Low priority: this runs below the fold, and yielding the fast lane
+  // keeps a tap on another card responsive while the walk continues.
+  const pages = await Promise.all(chunks.map((chunk) => anilist(batched, { ids: chunk }, { priority: 'low' })));
+  const media = pages.flatMap((d) => d?.Page?.media || []);
+  if (media.length) return media.flatMap((m) => m.relations?.edges || []);
+  // The batch failed or was dropped (a busy budget, AniList unreachable):
+  // one request per id would only be dropped or refused in turn, a dozen
+  // times over. The walk stops here; the relations already found stay up.
+  if (pages.every((d) => !d)) return [];
+  // It answered, with nothing: the batch form isn't doing what we think it
+  // is — take the per-id fallback rather than silently reporting the
+  // franchise as one season long.
 
   const single = `query ($id: Int) { Media(id: $id) { relations { edges { ${RELATION_EDGE_FIELDS} } } } }`;
   const responses = await Promise.all(ids.map(async (id) => {
