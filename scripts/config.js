@@ -113,7 +113,7 @@ const MEDIA_DETAIL_CORE = `
 // several times the payload of relations and recommendations combined. They
 // were once fetched as two parallel requests so the light half could paint
 // first; they now go out together as MEDIA_DETAIL_BELOW (see there for why),
-// and are kept as separate fragments for the per-section fallbacks.
+// and are kept as two fragments only because each reads better on its own.
 const MEDIA_DETAIL_CHARACTERS = `
   id
   characters(sort: ROLE, perPage: 12) {
