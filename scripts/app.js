@@ -3191,7 +3191,9 @@ function syncMyListMembership(mediaId, entry) {
 // would a real button. One delegated handler covers My List, the schedule and
 // other people's lists, whoever wired the click.
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter' && e.key !== ' ') return;
+  // A grid card is also a .card, which CARD KEYS (SEASONAL section) already
+  // opens — defaultPrevented keeps it from opening twice.
+  if (e.defaultPrevented || (e.key !== 'Enter' && e.key !== ' ')) return;
   const t = e.target;
   if (!(t instanceof Element) || !t.matches('.list-row[role="button"], .list-card[role="button"]')) return;
   if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
