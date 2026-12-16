@@ -4844,8 +4844,9 @@ async function refreshUnreadCount() {
   const q = `query { Viewer { unreadNotificationCount } }`;
   // Low priority: a background poll must never take budget from whatever the
   // user is looking at. Dropped, it just tries again next cycle (and a failed
-  // read is not a zero: the badge keeps what it had).
-  const data = await anilist(q, {}, { priority: 'low' });
+  // read is not a zero: the badge keeps what it had). Never cached — a poll
+  // answered from a 15-minute cache detects nothing.
+  const data = await anilist(q, {}, { priority: 'low', cache: false });
   if (!data?.Viewer) return;
   const prev = notifState.unread;
   const now = data?.Viewer?.unreadNotificationCount || 0;
@@ -4918,7 +4919,9 @@ async function fetchNotifications(reset) {
       }
     }
   }`;
-  const data = await anilist(q, { reset: !!reset });
+  // Never from cache: a notification list is only meaningful live, and a
+  // cached one also meant the reset never reached AniList.
+  const data = await anilist(q, { reset: !!reset }, { cache: false });
   return data?.Page?.notifications || [];
 }
 

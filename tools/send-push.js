@@ -18,7 +18,6 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
-const webpush = require('web-push');
 
 const STATE_PATH = path.join(__dirname, 'push-state.json');
 const CONFIG_PATH = path.join(__dirname, '..', 'scripts', 'config.js');
@@ -120,6 +119,9 @@ async function fetchNotifications(token, perPage) {
           ... on ActivityLikeNotification    { id createdAt context activityId user { id name avatar { large } } }
           ... on ActivityReplyNotification   { id createdAt context activityId user { id name avatar { large } } }
           ... on ActivityMentionNotification { id createdAt context activityId user { id name avatar { large } } }
+          ... on ActivityMessageNotification { id createdAt context activityId user { id name avatar { large } } }
+          ... on ActivityReplyLikeNotification { id createdAt context activityId user { id name avatar { large } } }
+          ... on ActivityReplySubscribedNotification { id createdAt context activityId user { id name avatar { large } } }
         }
       }
     }`;
@@ -207,9 +209,28 @@ function targetUrl(p) {
   return './';
 }
 
+// AniList text can arrive HTML-escaped ("Frieren: Beyond Journey&#39;s End",
+// "Tom&amp;Jerry"). A system notification is plain text and shows entities
+// literally, so they're decoded here. Named entities beyond the few AniList
+// uses are left alone rather than guessed at.
+const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+function decodeEntities(text) {
+  if (typeof text !== 'string') return text;
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === '#') {
+      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    }
+    const named = NAMED_ENTITIES[e.toLowerCase()];
+    return named === undefined ? m : named;
+  });
+}
+
 function toPayload(n) {
-  const title = n.media?.title?.english || n.media?.title?.userPreferred || n.media?.title?.romaji;
+  const rawTitle = n.media?.title?.english || n.media?.title?.userPreferred || n.media?.title?.romaji;
+  const title = decodeEntities(rawTitle) || 'a show you follow';
   const u = n.user;
+  const name = decodeEntities(u?.name) || 'Someone';
   const fromUser = (body, tag) => ({
     title: 'AniLog',
     body,
@@ -230,13 +251,19 @@ function toPayload(n) {
         mediaId: n.media?.id || null,
       };
     case 'FollowingNotification':
-      return fromUser(`${u?.name} started following you.`, `follow-${n.id}`);
+      return fromUser(`${name} started following you.`, `follow-${n.id}`);
     case 'ActivityLikeNotification':
-      return fromUser(`${u?.name} liked your activity.`, `like-${n.id}`);
+      return fromUser(`${name} liked your activity.`, `like-${n.id}`);
+    case 'ActivityReplyLikeNotification':
+      return fromUser(`${name} liked your reply.`, `replylike-${n.id}`);
     case 'ActivityReplyNotification':
-      return fromUser(`${u?.name} replied to your activity.`, `reply-${n.id}`);
+      return fromUser(`${name} replied to your activity.`, `reply-${n.id}`);
+    case 'ActivityReplySubscribedNotification':
+      return fromUser(`${name} replied to an activity you follow.`, `replysub-${n.id}`);
     case 'ActivityMentionNotification':
-      return fromUser(`${u?.name} mentioned you.`, `mention-${n.id}`);
+      return fromUser(`${name} mentioned you.`, `mention-${n.id}`);
+    case 'ActivityMessageNotification':
+      return fromUser(`${name} sent you a message.`, `message-${n.id}`);
     default:
       return null;
   }
@@ -263,6 +290,9 @@ async function main() {
     return;
   }
 
+  // Required here rather than at the top so the payload helpers can be loaded
+  // (and tested) without the push library installed.
+  const webpush = require('web-push');
   webpush.setVapidDetails('https://na-mythic.github.io/AniLog/', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
   const state = readState();
@@ -389,6 +419,9 @@ async function main() {
 
   writeState(health({ lastId: newestSeen, sentAt: now, dead: [...dead] }));
 }
+
+module.exports = { toPayload, decodeEntities, targetUrl };
+if (require.main !== module) return;
 
 main().catch((err) => {
   console.error(err.message);

@@ -162,8 +162,11 @@ try {
   state.seasonYear = year;
 })();
 
+// Guarded: a full or unavailable localStorage must not throw out of every
+// settings handler. The in-memory state still applies for this session.
 function savePrefs() {
-  localStorage.setItem('anilog-prefs', JSON.stringify(state));
+  try { localStorage.setItem('anilog-prefs', JSON.stringify(state)); }
+  catch (e) { console.warn('AniLog: could not save settings', e); }
 }
 
 // Mutable runtime state (not persisted). Each lives next to its first consumer
