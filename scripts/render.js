@@ -397,32 +397,62 @@ function listSortLabel(v) { return LIST_SORT_OPTIONS.find(o => o.value === v)?.l
 // ============ THEME / DENSITY / SEG STATE ============
 
 function applyTheme() {
-  document.documentElement.setAttribute('data-theme', state.theme);
-  // Resolve the effective accent. Bright themes (Snow) become invisible on a
-  // white surface, so they carry a `lightColor` we swap in for the light theme.
+  const root = document.documentElement;
+  root.setAttribute('data-theme', state.theme);
+  const light = state.theme === 'light';
+  // The accent is resolved by measuring, not by a lookup: three tokens, each
+  // held to WCAG AA (4.5:1) against what it is actually drawn on. A luminance
+  // cutoff used to choose the text on accent fills, and accents were used as
+  // text as-is — seven of the eleven failed on Light, and Snow on Light was
+  // the Planning grey.
+  //   --accent       fills: primary buttons, active segments, bars, rings
+  //   --accent-on    text on those fills: white or ink, whichever reads better
+  //   --accent-text  the accent AS text: links, counts, the active tab
+  // Light uses the theme's own darker `lightColor` for both fill and text, so
+  // buttons keep their colour instead of going pale; the nudging below is the
+  // backstop for any colour that still falls short.
   const themeDef = (typeof THEMES !== 'undefined' ? THEMES : []).find(t => t.id === state.themeId);
-  const effectiveAccent = (state.theme === 'light' && themeDef?.lightColor) || state.accent;
-  document.documentElement.style.setProperty('--accent', effectiveAccent);
-  const hex = effectiveAccent.replace('#', '');
-  const r = parseInt(hex.substr(0, 2), 16);
-  const g = parseInt(hex.substr(2, 2), 16);
-  const b = parseInt(hex.substr(4, 2), 16);
-  document.documentElement.style.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.15)`);
-  // Pick a legible foreground for accent-background surfaces. Pale accents
-  // (Snow) need dark text; everything else stays with white. Uses relative
-  // luminance so any future light-hued theme picks up the right color too.
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  document.documentElement.style.setProperty('--accent-on', lum > 0.7 ? '#0d0d12' : '#ffffff');
-  // Read the theme's own --bg rather than repeating it here. This used to be a
-  // parallel ternary listing the same three hex values the stylesheet already
-  // defines, which is one edit away from the status bar and the app disagreeing.
-  // It also has to match what the document paints, because Android tints the
-  // status bar from this and the gesture bar from the page background.
-  const themeColor = getComputedStyle(document.documentElement)
-    .getPropertyValue('--bg').trim() || '#0d0d12';
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', themeColor);
-  // Icon is now a static black & white SVG (see assets/icons/icon.svg) — no theme-driven
-  // override. The browser tab + apple-touch-icon point straight at the file.
+  const base = themeDef ? (light && themeDef.lightColor) || themeDef.color : state.accent;
+  const rgb = (hex) => {
+    let h = String(hex || '').trim().replace('#', '');
+    if (h.length === 3) h = h.replace(/./g, c => c + c);
+    return /^[0-9a-f]{6}$/i.test(h) ? [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)) : null;
+  };
+  const toHex = (c) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
+  const lum = (hex) => {
+    const [r, g, b] = rgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const INK = '#0d0d12';
+  // Step a colour toward black or white until `ok` holds (or 100% of the way).
+  const nudge = (c, pole, ok) => { let out = c; for (let i = 1; i <= 25 && !ok(out); i++) out = mix(c, pole, i * 0.04); return out; };
+  // The theme's three surfaces, read from the stylesheet rather than repeated
+  // here. An accent read as text sits on any of them, and on the accent-soft
+  // wash (genre pills, the selected sort row), which lowers contrast.
+  const cs = getComputedStyle(root);
+  const surfaces = ['--bg', '--surface', '--surface-2'].map(v => cs.getPropertyValue(v).trim()).filter(rgb);
+  const worst = (c, fill) => Math.min(...surfaces.flatMap(s => [contrast(c, s), contrast(c, mix(s, fill, 0.15))]));
+  const start = rgb(base) ? toHex(rgb(base)) : '#7c5cff';
+  let fill = start;
+  let text = start;
+  if (surfaces.length) {
+    if (light) {
+      fill = text = nudge(start, '#000000', c => worst(c, c) >= 4.5);
+    } else {
+      fill = nudge(start, '#000000', c => Math.max(contrast(c, '#ffffff'), contrast(c, INK)) >= 4.5);
+      text = nudge(start, '#ffffff', c => worst(c, fill) >= 4.5);
+    }
+  }
+  const [r, g, b] = rgb(fill);
+  root.style.setProperty('--accent', fill);
+  root.style.setProperty('--accent-text', text);
+  root.style.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.15)`);
+  root.style.setProperty('--accent-on', contrast(fill, '#ffffff') >= contrast(fill, INK) ? '#ffffff' : INK);
+  // Android tints the status bar from this and the gesture bar from the page
+  // background, so it has to be the theme's own --bg.
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', cs.getPropertyValue('--bg').trim() || '#0d0d12');
 }
 function applyDensity() {
   document.documentElement.setAttribute('data-density', state.density);

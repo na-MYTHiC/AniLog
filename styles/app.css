@@ -14,7 +14,7 @@
   min-height: var(--tap);
   padding: 10px 14px;
   border-radius: var(--radius-sm);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
@@ -27,7 +27,7 @@
 /* Trailing chevron: smaller and dimmer than the leading icon so the two
    don't read as a matched pair of equal-weight icons. */
 .sort-trigger > svg:last-child {
-  color: var(--text-faint);
+  color: var(--text-decor);
   flex-shrink: 0;
   width: 13px; height: 13px;
   margin-left: -1px;
@@ -37,17 +37,9 @@
   .sort-trigger:hover { background: color-mix(in srgb, var(--surface-2) 80%, var(--text)); }
 }
 .sort-trigger strong {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
   margin-left: 2px;
-}
-/* The Home tab shows two of these side by side. Without an equal split they
-   size to their text and land at different widths, which is most of what
-   made the row look unconsidered. */
-.list-controls .sort-trigger {
-  flex: 1;
-  justify-content: center;
-  min-width: 0;
 }
 /* Holds one or two controls. Flex (rather than the block it used to be) so
    the Seasonal tab can sit its view switch next to the control that applies
@@ -85,7 +77,7 @@
    so the current value is obvious the moment the sheet opens. */
 .sort-option:has(.sort-option-check) {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 @media (hover: hover) {
   /* Excludes the selected row, which would otherwise lose its accent tint the
@@ -94,15 +86,15 @@
 }
 .sort-option-name {
   flex: 1;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 500;
 }
 .sort-option-check {
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 .sort-option-count {
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--text-faint);
   flex-shrink: 0;
@@ -110,24 +102,11 @@
 .sort-option:has(.sort-option-check) .sort-option-count { color: inherit; opacity: 0.7; }
 
 /* Notification bell — the last control in Home's bar, so it scrolls away
-   with the header rather than floating over the list. Round, where the bar's
-   other controls are square, because it's a destination, not a display
-   option. position: relative anchors the count badge. */
-.notif-bell {
-  position: relative;
-  flex-shrink: 0;
-  background: var(--surface-2);
-  border: none;
-  color: var(--text);
-  width: var(--tap); height: var(--tap);
-  border-radius: 50%;
-  padding: 0; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-}
-@media (hover: hover) {
-  .notif-bell:hover { background: color-mix(in srgb, var(--surface-2) 80%, var(--text)); }
-}
-.notif-bell:active { transform: scale(0.94); }
+   with the header rather than floating over the list. An .icon-btn like the
+   Profile gear beside it in spirit: it was round "because it's a
+   destination", but so is the gear, and two shapes for one kind of control
+   was the inconsistency. position: relative anchors the count badge. */
+.notif-bell { position: relative; }
 
 /* Bell badge — small pill anchored to the top-right of the bell icon */
 .notif-count-badge {
@@ -135,10 +114,10 @@
   top: 3px; right: 3px;
   min-width: 16px; height: 16px;
   padding: 0 4px;
-  border-radius: 999px;
-  background: #ef4444;
+  border-radius: var(--radius-pill);
+  background: var(--badge);
   color: #fff;
-  font-size: 10px; font-weight: 700;
+  font-size: var(--fs-micro); font-weight: 700;
   line-height: 16px; text-align: center;
   pointer-events: none;
   box-shadow: 0 0 0 2px var(--bg);
@@ -196,11 +175,11 @@
 
 /* Permission-prompt row at the top of the notifications overlay */
 .notif-perm-prompt {
-  margin: 8px 20px 12px;
+  margin: 8px var(--gutter) 12px;
   padding: 12px 14px;
   background: var(--accent-soft);
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--text);
   display: flex; gap: 10px; align-items: center;
 }
@@ -208,8 +187,8 @@
   min-height: var(--tap-sm);
   margin-left: auto;
   background: var(--accent); color: var(--accent-on);
-  border: none; padding: 6px 12px; border-radius: 8px;
-  font-size: 12px; font-weight: 700; cursor: pointer;
+  border: none; padding: 6px 12px; border-radius: var(--radius-sm);
+  font-size: var(--fs-sm); font-weight: 700; cursor: pointer;
 }
 
 .content {
@@ -259,14 +238,16 @@
   margin-bottom: var(--section-head-gap);
 }
 .section-title {
+  margin: 0;
   font-size: var(--section-title-size);
   font-weight: 700; letter-spacing: -0.3px;
 }
 /* The negative margin keeps the header's optical height unchanged while the
    link becomes tappable — it measured 41x16. */
 .section-link {
-  font-size: 13px; color: var(--accent);
+  font-size: var(--fs-md); color: var(--accent-text);
   text-decoration: none; font-weight: 600; cursor: pointer;
+  background: none; border: 0; font-family: inherit;
   display: inline-flex; align-items: center;
   min-height: var(--tap-sm);
   padding: 0 2px;
@@ -274,19 +255,21 @@
 }
 
 .carousel {
-  /* Margin instead of padding so the scroll viewport itself is inset
-     from the screen edges. With padding, scrolled-into-view cards
-     ran flush with the screen edge — they now stop at the margin. */
   display: flex; gap: var(--card-gap);
   /* Cards size to their own content; without this, stretch makes the tallest
      card set the height of every other one. */
   align-items: flex-start;
   overflow-x: auto;
-  /* --gutter, not a flat 20px. Section headers have always used the gutter, so
-     at Compact (16px) and Spacious (22px) every carousel sat a few pixels out
-     of line with the title directly above it. */
-  margin: 0 var(--gutter);
-  padding: 0 0 4px;
+  /* The scroller runs the full width of the screen and the gutter is padding
+     inside it, so cards rest in line with the title above (--gutter, not a
+     flat 20px) but scroll out under the screen edge. It used to be inset by
+     a margin, which cut the last card off flat at the gutter, and — since a
+     horizontal scroller clips vertically too — sheared the cover shadows off
+     into a flat grey band. The vertical padding is room for that shadow;
+     the negative margins give the space back so the row's rhythm is unchanged. */
+  margin: -8px 0 -16px;
+  padding: 8px var(--gutter) 20px;
+  scroll-padding-inline: var(--gutter);
   /* No scroll snapping. Mandatory snapping handed every flick to the snap
      animation; proximity was meant to spare hard flicks, but with cards ~90px
      apart a flick ALWAYS ends near a snap point, so on a phone it still
@@ -294,10 +277,9 @@
      carousel scrolls on the native momentum curve, like the lists do. */
   scrollbar-width: none;
 }
-/* When a carousel sits inside a detail-section, the section already
-   contributes its own 20px side padding — zero out the carousel's
-   margin so the inset doesn't double. */
-.detail-section .carousel { margin-left: 0; margin-right: 0; }
+/* Inside a detail section the section already pads by the gutter; pull the
+   scroller back out to the screen edges so it bleeds the same way. */
+.detail-section .carousel { margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); }
 .carousel::-webkit-scrollbar { display: none; }
 
 .card {
@@ -490,9 +472,17 @@
   position: relative;
 }
 .nav-btn svg { width: 24px; height: 24px; stroke-width: 2; }
-.nav-btn span { font-size: 10px; font-weight: 600; letter-spacing: 0.2px; }
-/* Accent color alone marks the active tab — no pill/background behind it. */
-.nav-btn.active { color: var(--accent); }
+.nav-btn span { font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0.2px; }
+/* The active tab: accent, and a heavier label and stroke. Colour alone was
+   the only cue, and with a grey accent (old Snow on Light) the selected tab
+   looked like the rest. app.js should also set aria-current="page"; the
+   attribute selector styles it the same so either can drive it. */
+.nav-btn.active,
+.nav-btn[aria-current="page"] { color: var(--accent-text); }
+.nav-btn.active span,
+.nav-btn[aria-current="page"] span { font-weight: 800; }
+.nav-btn.active svg,
+.nav-btn[aria-current="page"] svg { stroke-width: 2.5; }
 
 .empty {
   padding: 60px var(--gutter);
@@ -506,9 +496,9 @@
   display: flex; align-items: center; justify-content: center;
   color: var(--text-dim);
 }
-.empty-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+.empty-title { font-size: var(--fs-xl); font-weight: 700; margin-bottom: 6px; }
 .empty-text {
-  font-size: 13px; color: var(--text-dim);
+  font-size: var(--fs-md); color: var(--text-dim);
   line-height: 1.5; max-width: 280px;
   margin: 0 auto 20px;
 }
@@ -517,7 +507,7 @@
   border: none;
   min-height: var(--tap);
   padding: 11px 22px; border-radius: var(--radius-sm);
-  font-size: 14px; font-weight: 600;
+  font-size: var(--fs-body); font-weight: 600;
   cursor: pointer;
   transition: transform 0.15s ease, filter 0.2s ease;
 }
@@ -532,27 +522,30 @@
   border: 1px solid var(--border);
   min-height: var(--tap);
   padding: 11px 22px; border-radius: var(--radius-sm);
-  font-size: 14px; font-weight: 600;
+  font-size: var(--fs-body); font-weight: 600;
   cursor: pointer;
 }
 @media (hover: hover) {
   .btn-secondary:hover { background: var(--surface-2); }
 }
 
-/* Failed-load states with an in-place retry */
+/* A failed carousel row. It sits inside the carousel, which already pads by
+   the gutter — 20px more here put the text at twice the gutter. */
 .load-failed {
   display: flex; align-items: center; gap: 10px;
-  padding: 18px 20px;
+  padding: 18px 0;
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .retry-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--tap-sm);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  color: var(--accent);
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 12px; font-weight: 700;
+  color: var(--accent-text);
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-sm); font-weight: 700;
   font-family: inherit;
   cursor: pointer;
   transition: background 0.15s ease, transform 0.12s ease;
@@ -575,7 +568,7 @@
   border: none;
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-size: 22px; font-weight: 700; line-height: 1;
+  font-size: var(--fs-3xl); font-weight: 700; line-height: 1;
   cursor: pointer;
   transition: background 0.15s ease, transform 0.12s ease;
 }
@@ -603,7 +596,7 @@
   min-width: 2.5ch;
   background: none; border: none; outline: none;
   color: var(--text);
-  font-size: 18px; font-weight: 700;
+  font-size: var(--fs-2xl); font-weight: 700;
   text-align: right;
   font-family: inherit;
   /* Native spinners fight the +/- buttons and shrink the tap target */
@@ -613,7 +606,7 @@
 .progress-input::-webkit-outer-spin-button,
 .progress-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .progress-total {
-  font-size: 14px; font-weight: 600;
+  font-size: var(--fs-body); font-weight: 600;
   color: var(--text-dim);
   white-space: nowrap;
 }
@@ -621,12 +614,12 @@
 /* Offline-edit indicator. Only rendered when the write queue is non-empty,
    so it stays invisible in the normal case. */
 .pending-writes {
-  margin: 4px 20px 0;
+  margin: 4px var(--gutter) 0;
   padding: 10px 14px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-align: center;
 }
@@ -650,9 +643,9 @@
 /* The label column takes the space the control doesn't, instead of being
    whatever is left after the control sizes itself to its text. */
 .settings-row > div:first-child { flex: 1; min-width: 0; }
-.settings-label { font-size: 14px; font-weight: 500; line-height: 1.3; }
+.settings-label { font-size: var(--fs-body); font-weight: 500; line-height: 1.3; }
 .settings-sub {
-  font-size: 12px; color: var(--text-dim);
+  font-size: var(--fs-sm); color: var(--text-dim);
   line-height: 1.4;
   margin-top: 3px;
 }
@@ -688,9 +681,11 @@
   padding: 0 11px;
   background: none; border: none;
   color: var(--text-dim);
-  font-size: 12.5px; font-weight: 600;
-  border-radius: 8px; cursor: pointer;
+  font-size: var(--fs-sm); font-weight: 600;
+  /* Nested inside the track's 2px padding, so 2px tighter than the track. */
+  border-radius: calc(var(--radius-sm) - 2px); cursor: pointer;
   white-space: nowrap;
+  font-family: inherit;
 }
 .seg-btn.active { background: var(--accent); color: var(--accent-on); }
 
@@ -712,7 +707,7 @@
 .theme-list {
   max-height: 55vh;
   overflow-y: auto;
-  margin: 8px -20px 0;
+  margin: 8px calc(-1 * var(--gutter)) 0;
   padding: 0;
   scrollbar-width: none;
 }
@@ -720,7 +715,7 @@
 .theme-option {
   display: flex; align-items: center;
   gap: 14px;
-  padding: 14px 20px;
+  padding: 14px var(--gutter);
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -736,11 +731,11 @@
 }
 .theme-option-name {
   flex: 1;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 500;
 }
 .theme-option-check {
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 
@@ -753,16 +748,19 @@
 }
 .search-field { position: relative; flex: 1; min-width: 0; }
 /* The filter button, beside the field. Filled once anything is set — the one
-   state that must be impossible to miss — with the count on its corner. */
-.filter-btn { position: relative; width: 48px; height: 48px; border-radius: var(--radius); }
+   state that must be impossible to miss — with the count on its corner.
+   Two classes, because .icon-btn is declared later in this file and a lone
+   .filter-btn lost to it: the button came out 44px and --radius-sm beside a
+   48px, --radius field. */
+.icon-btn.filter-btn { position: relative; width: 48px; height: 48px; border-radius: var(--radius); }
 .filter-btn.on { background: var(--accent); color: var(--accent-on); }
 .filter-btn.on circle { fill: var(--accent); }
 .filter-count {
   position: absolute; top: -5px; right: -5px;
   min-width: 18px; height: 18px; padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--text); color: var(--bg);
-  font-size: 11px; font-weight: 800; line-height: 18px; text-align: center;
+  font-size: var(--fs-xs); font-weight: 800; line-height: 18px; text-align: center;
 }
 .search-input {
   width: 100%;
@@ -776,11 +774,16 @@
      field smaller than that, and then leaves you zoomed — the single most
      obvious "this wasn't built for a phone" tell in the app. Same reason for
      the other three fields below. */
-  font-size: 16px;
+  font-size: var(--fs-xl);
   outline: none;
   transition: border-color 0.2s ease;
 }
 .search-input:focus { border-color: var(--accent); }
+/* type="search" for the right keyboard and semantics, minus the browser's own
+   field styling and its clear button — the field draws its own. */
+.search-input { -webkit-appearance: none; appearance: none; }
+.search-input::-webkit-search-cancel-button,
+.search-input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
 .search-icon {
   position: absolute;
   left: 14px; top: 50%;
@@ -788,27 +791,40 @@
   color: var(--text-dim);
   pointer-events: none;
 }
+/* A 36px target around a 22px disc: the disc is drawn by ::before, so the
+   field looks the same while a near miss still clears it. */
 .search-clear {
   position: absolute;
-  right: 12px; top: 50%;
+  right: 5px; top: 50%;
   transform: translateY(-50%);
-  background: var(--surface-2);
+  background: none;
   border: none;
   color: var(--text-dim);
-  width: 22px; height: 22px;
-  border-radius: 50%;
+  width: var(--tap-sm); height: var(--tap-sm);
+  padding: 0;
   cursor: pointer;
   display: none;
   align-items: center; justify-content: center;
+  isolation: isolate;
+}
+.search-clear::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  z-index: -1;
 }
 .search-clear.visible { display: flex; }
 
 /* Seasonal's bar is .list-bar (see HOME). What's left here is the line of
    context at the end of the control row. */
-.seasonal-controls { align-items: center; }
+/* Wraps on a narrow phone: at 320px the schedule's scope switch ran off the
+   tab ("All airin"). */
+.seasonal-controls { align-items: center; flex-wrap: wrap; }
 .seasonal-sub {
   margin-left: auto;
-  font-size: 12px; font-weight: 600;
+  font-size: var(--fs-sm); font-weight: 600;
   color: var(--text-dim);
   white-space: nowrap;
 }
@@ -818,7 +834,7 @@
   padding: 0 4px;
   background: none; border: 0;
   font: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
 }
 @media (hover: hover) {
@@ -829,13 +845,14 @@
    filter sheet, the day rail and the recent searches now agree. */
 .chip {
   flex-shrink: 0;
+  font-family: inherit;
   display: inline-flex; align-items: center; justify-content: center;
   min-height: var(--tap-sm);
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-dim);
   padding: 0 15px; border-radius: var(--radius-pill);
-  font-size: 12.5px; font-weight: 600;
+  font-size: var(--fs-sm); font-weight: 600;
   cursor: pointer; white-space: nowrap;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
@@ -845,13 +862,14 @@
   color: var(--accent-on);
 }
 /* A count riding inside a chip — days on the schedule rail, lists on the Home
-   rail. Inside rather than under, so a rail stays one line tall. */
+   rail. Inside rather than under, so a rail stays one line tall. A colour
+   rather than opacity: at 60% it read at 2.5:1. */
 .chip .chip-n {
   margin-left: 6px;
   font-weight: 800;
-  opacity: 0.6;
+  color: var(--text-faint);
 }
-.chip.active .chip-n { opacity: 0.8; }
+.chip.active .chip-n { color: inherit; }
 
 /* Overlays */
 .overlay {
@@ -877,9 +895,17 @@
 }
 
 .overlay-header {
-  height: var(--topbar-h);
+  /* Grows by the top inset. The installed iPhone app draws under the status
+     bar (viewport-fit=cover + black-translucent), and every overlay header
+     sat inside it — back arrow under the clock. .content pads by the inset;
+     overlays cover .content, so they have to as well. */
+  height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
   flex-shrink: 0;
-  padding: 0 12px;
+  /* The back arrow is drawn ~12px inside its 44px box, so this puts the
+     glyph on the page gutter, in line with the content below it. */
+  padding-left: max(calc(var(--gutter) - 12px), env(safe-area-inset-left, 0px));
+  padding-right: max(calc(var(--gutter) - 12px), env(safe-area-inset-right, 0px));
   display: flex; align-items: center;
   gap: 4px;
   background: color-mix(in srgb, var(--bg) 80%, transparent);
@@ -901,7 +927,8 @@
   .back-btn:hover { background: var(--surface-2); }
 }
 .overlay-title {
-  font-size: 17px; font-weight: 700;
+  margin: 0;
+  font-size: var(--fs-title); font-weight: 700;
   letter-spacing: -0.3px;
   flex: 1;
   overflow: hidden;
@@ -911,7 +938,9 @@
 .overlay-body {
   flex: 1; overflow-y: auto;
   scrollbar-width: none;
-  padding-bottom: 20px;
+  /* Overlays run to the bottom edge, over the nav bar — clear the home
+     indicator too. */
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
 }
 .overlay-body::-webkit-scrollbar { display: none; }
 
@@ -978,8 +1007,13 @@
 .user-list-bar { padding-top: 6px; }
 
 .user-stats { margin-top: 4px; }
-.skel-line-lg { height: 20px; width: 60%; border-radius: 6px; margin-bottom: 8px; }
-.skel-line-sm { height: 12px; width: 80%; border-radius: 4px; }
+.skel-line-lg { height: 20px; width: 60%; border-radius: var(--radius-xs); margin-bottom: 8px; }
+/* The title and meta bars under a skeleton card, sized from the same density
+   tokens as the real ones. skeletonCard() in render.js still writes these as
+   style="" — these classes replace them. */
+.skel-card-title { height: var(--card-title-size); width: 88%; margin-top: var(--card-title-mt); border-radius: var(--radius-xs); }
+.skel-card-meta { height: var(--card-meta-size); width: 55%; margin-top: 4px; border-radius: var(--radius-xs); }
+.skel-line-sm { height: 12px; width: 80%; border-radius: var(--radius-xs); }
 
 /* Anything with .user-tap is a click target — small hover cue on desktop */
 .user-tap { cursor: pointer; }
@@ -1026,7 +1060,7 @@
 .friend-avatar[data-status="DROPPED"]   .friend-avatar-img { border-color: var(--st-dropped); }
 .friend-avatar[data-status="REPEATING"] .friend-avatar-img { border-color: var(--st-repeating); }
 .friend-avatar-name {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-dim);
   max-width: 60px;
   overflow: hidden;
@@ -1094,15 +1128,20 @@
 
 .detail-titleblock { flex: 1; min-width: 0; padding-bottom: 6px; }
 .detail-title {
-  font-size: 18px; font-weight: 800;
+  font-size: var(--fs-2xl); font-weight: 800;
   line-height: 1.25; letter-spacing: -0.3px;
   margin-bottom: 6px;
 }
-.detail-sub { font-size: 12px; color: var(--text-dim); }
+.detail-sub { font-size: var(--fs-sm); color: var(--text-dim); }
 .sub-studio {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   cursor: pointer;
+  /* Inline 12px text is a 15px-tall target. The padding grows the hit area;
+     the matching negative margin keeps the line where it was. */
+  display: inline-block;
+  padding: 10px 0;
+  margin: -10px 0;
   transition: opacity 0.15s ease;
 }
 @media (hover: hover) {
@@ -1132,20 +1171,20 @@
 }
 .dstat + .dstat { border-left: 1px solid var(--border); }
 .dstat strong {
-  font-size: 17px; font-weight: 800; letter-spacing: -0.3px;
+  font-size: var(--fs-title); font-weight: 800; letter-spacing: -0.3px;
   color: var(--text);
   line-height: 1.1;
 }
 .dstat span {
-  font-size: 10px; font-weight: 700;
+  font-size: var(--fs-xs); font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.5px;
   color: var(--text-faint);
   white-space: nowrap;
 }
-.dstat-skel { display: block; width: 34px; height: 17px; border-radius: 5px; }
+.dstat-skel { display: block; width: 34px; height: 17px; border-radius: var(--radius-xs); }
 /* Yours is the one you can tap: accent, and "+ Rate" until you have. */
 .dstat-you { cursor: pointer; transition: background 0.15s ease; }
-.dstat-you strong, .dstat-you span { color: var(--accent); }
+.dstat-you strong, .dstat-you span { color: var(--accent-text); }
 .dstat-you:active { background: var(--accent-soft); }
 
 .detail-airing {
@@ -1154,15 +1193,15 @@
   padding: 11px 14px;
   background: var(--accent-soft);
   border-radius: var(--radius-sm);
-  font-size: 13px; font-weight: 600;
-  color: var(--accent);
+  font-size: var(--fs-md); font-weight: 600;
+  color: var(--accent-text);
 }
 .detail-airing svg { flex-shrink: 0; }
 
 /* Placeholders under an instantly painted header. */
 .detail-skel { padding: 8px var(--gutter) 0; }
 .detail-skel-banner { height: 150px; border-radius: var(--radius); margin-bottom: 16px; }
-.detail-skel-line { height: 13px; border-radius: 6px; margin-top: 12px; }
+.detail-skel-line { height: 13px; border-radius: var(--radius-xs); margin-top: 12px; }
 .detail-skel-line.w30 { width: 30%; margin-top: 18px; }
 .detail-skel-line.w60 { width: 60%; height: 18px; }
 .detail-skel-line.w80 { width: 80%; }
@@ -1180,7 +1219,7 @@
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text);
-  font-size: 16px;
+  font-size: var(--fs-xl);
   font-weight: 700;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -1203,11 +1242,20 @@
 .detail-actions .btn-primary { flex: 1; min-height: var(--tap); }
 .detail-actions .list-btn-on { gap: 7px; }
 .detail-plus { min-width: 64px; min-height: var(--tap); font-weight: 800; }
+/* Share sits beside +1, so it takes the same secondary look — outlined
+   surface — rather than the filled header button. */
+.detail-actions .icon-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+@media (hover: hover) {
+  .detail-actions .icon-btn:hover { background: var(--surface-2); }
+}
 .detail-plus:disabled { opacity: 0.5; }
 /* "On list" variant of the primary button — quieter, with a check */
 .btn-primary.list-btn-on {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1219,16 +1267,16 @@
   color: var(--text-dim);
   font-weight: 600;
   margin-left: 8px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
-.score-value { font-size: 18px; font-weight: 700; color: var(--accent); min-width: 1.2em; text-align: right; }
+.score-value { font-size: var(--fs-2xl); font-weight: 700; color: var(--accent-text); min-width: 1.2em; text-align: right; }
 .progress-editor:has(+ .progress-editor) { margin-bottom: 8px; }
 /* Destructive, said with colour rather than weight. */
-.btn-danger { color: #ef4444; }
+.btn-danger { color: var(--danger); }
 /* Stack modal actions vertically for the edit sheet */
 #list-edit-modal .modal-actions { flex-direction: column; gap: 8px; }
 #list-edit-modal .modal-actions button { width: 100%; }
-#list-edit-status { justify-content: center; gap: 6px; padding-bottom: 14px !important; }
+#list-edit-status { justify-content: center; gap: 6px; padding-bottom: 14px; }
 #list-edit-status .chip { cursor: pointer; }
 .detail-section {
   padding: 16px var(--gutter);
@@ -1236,18 +1284,39 @@
 }
 
 /* Toast stack — transient messages anchored above the bottom nav.
-   Sits in body so it's never clipped by the .app box-shadow / overflow. */
+   Sits in body so it's never clipped by the .app box-shadow / overflow.
+   The toast lane and the update banner share one anchor (--toast-lane); the
+   banner's height is a token so the stack can step over it. */
+:root {
+  --toast-lane: calc(var(--bottombar-h) + env(safe-area-inset-bottom, 0px) + 12px);
+  --banner-h: 60px;
+}
 .toast-stack {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(var(--bottombar-h) + env(safe-area-inset-bottom, 0px) + 12px);
+  bottom: var(--toast-lane);
   display: flex; flex-direction: column;
   gap: 8px;
   pointer-events: none;
   z-index: 9999;
-  width: min(440px, calc(100% - 32px));
+  /* The page gutter, so a toast's edges line up with the content behind it. */
+  width: min(440px, calc(100% - 2 * var(--gutter)));
 }
+/* The update banner waits for a decision; a toast used to land exactly on
+   top of it and hide it for as long as toasts kept coming. Stack above it. */
+body:has(.update-banner:not([hidden])) .toast-stack {
+  bottom: calc(var(--toast-lane) + var(--banner-h) + 8px);
+}
+/* A bottom sheet's buttons live where toasts land, and a toast swallowed taps
+   on "Save" or "Continue with AniList" for up to six seconds. While a sheet
+   is open the lane moves to the top of the screen, and toasts slide down
+   into it instead of up. */
+body:has(.modal-backdrop.visible) .toast-stack {
+  bottom: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px); }
 .toast {
   background: var(--surface);
   color: var(--text);
@@ -1255,17 +1324,20 @@
   border-radius: var(--radius);
   padding: 12px 14px;
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.4);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.4;
   display: flex; align-items: center;
   gap: 10px;
-  pointer-events: auto;
+  /* Only a toast with something to press takes taps; a plain message lets
+     them through to whatever it's covering. */
+  pointer-events: none;
   transform: translateY(80px);
   opacity: 0;
   transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease;
 }
 .toast.in { transform: translateY(0); opacity: 1; }
 .toast.out { transform: translateY(60px); opacity: 0; }
+.toast:has(.toast-action) { pointer-events: auto; }
 .toast-msg { flex: 1; }
 .toast-action {
   min-height: var(--tap-sm);
@@ -1274,7 +1346,7 @@
   border: none;
   padding: 6px 12px;
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
@@ -1323,13 +1395,13 @@
 .trailer-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
 .detail-section h4 {
   margin: 0 0 8px;
-  font-size: 13px; font-weight: 700;
+  font-size: var(--fs-md); font-weight: 700;
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 .detail-desc {
-  font-size: 14px; line-height: 1.55;
+  font-size: var(--fs-body); line-height: 1.55;
   color: var(--text);
   white-space: pre-line;
   position: relative;
@@ -1345,9 +1417,9 @@
 .desc-toggle {
   min-height: var(--tap-sm);
   background: none; border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-md);
   padding: 10px 0 0;
   cursor: pointer;
   display: block;
@@ -1362,10 +1434,10 @@
   min-height: var(--tap-sm);
   display: inline-flex; align-items: center;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 6px 12px;
   border-radius: var(--radius-pill);
-  font-size: 12px; font-weight: 600;
+  font-size: var(--fs-sm); font-weight: 600;
   cursor: pointer;
   transition: transform 0.15s ease, filter 0.15s ease;
 }
@@ -1389,7 +1461,7 @@
   border-left: 3px solid var(--stream-color, var(--accent));
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-size: 13px; font-weight: 600;
+  font-size: var(--fs-md); font-weight: 600;
   text-decoration: none;
   cursor: pointer;
   transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
@@ -1400,12 +1472,12 @@
 .stream-btn:active { transform: scale(0.97); }
 .stream-btn .stream-icon {
   width: 18px; height: 18px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   object-fit: contain;
   background: rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
 }
-[data-theme="light"] .stream-btn .stream-icon { background: rgba(0, 0, 0, 0.04); }
+:root[data-theme="light"] .stream-btn .stream-icon { background: rgba(0, 0, 0, 0.04); }
 
 /* Character row on detail page — exactly 4 cards visible across the row.
    Card width is calc'd from the carousel's content width so the math
@@ -1442,7 +1514,7 @@
   .character-card:hover .character-image { border-color: var(--accent); }
 }
 .character-name {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   line-height: 1.25;
   color: var(--text);
@@ -1452,7 +1524,7 @@
   overflow: hidden;
 }
 .character-role {
-  font-size: 10px;
+  font-size: var(--fs-micro);
   color: var(--text-dim);
   margin-top: 2px;
   text-transform: capitalize;
@@ -1570,10 +1642,10 @@
   display: inline-block;
   margin-top: 3px;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 10px;
+  color: var(--accent-text);
+  font-size: var(--fs-micro);
   font-weight: 800;
   letter-spacing: 0.3px;
   text-transform: uppercase;
@@ -1602,35 +1674,37 @@
   background: var(--surface);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   width: 100%;
-  padding: 24px 20px calc(20px + env(safe-area-inset-bottom));
+  /* --gutter, so the sheet's content lines up with the page behind it at
+     every density. */
+  padding: 24px var(--gutter) calc(20px + env(safe-area-inset-bottom, 0px));
   transform: translateY(100%);
   transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .modal-backdrop.visible .modal { transform: translateY(0); }
 .modal-grip {
   width: 36px; height: 4px;
-  background: var(--text-faint);
-  border-radius: 2px;
+  background: var(--text-decor);
+  border-radius: var(--radius-pill);
   margin: 0 auto 18px;
 }
 .modal h3 {
   margin: 0 0 8px;
-  font-size: 18px; font-weight: 800;
+  font-size: var(--fs-2xl); font-weight: 800;
   text-align: center;
 }
 .modal p {
   margin: 0 0 18px;
-  font-size: 14px; color: var(--text-dim);
+  font-size: var(--fs-body); color: var(--text-dim);
   text-align: center; line-height: 1.5;
 }
 /* OAuth error banner inside the sign-in modal */
 .signin-error {
   margin: 0 0 14px;
   padding: 12px 14px;
-  background: rgba(255, 80, 80, 0.12);
-  border: 1px solid rgba(255, 80, 80, 0.35);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.4;
   color: var(--text);
   text-align: left;
@@ -1638,14 +1712,14 @@
 .signin-error strong {
   display: block;
   margin-bottom: 4px;
-  color: #ff7a7a;
+  color: var(--danger);
   font-weight: 700;
 }
 .signin-error code {
   background: var(--surface-2);
   padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-xs);
   word-break: break-all;
 }
 
@@ -1663,7 +1737,7 @@
   color: var(--text);
   padding: 11px 13px;
   font-family: ui-monospace, Menlo, monospace;
-  font-size: 16px;
+  font-size: var(--fs-xl);
   resize: vertical;
   outline: none;
   margin: 8px 0 12px;
@@ -1680,15 +1754,62 @@
 .search-pre { display: block; }
 .search-pre.hidden { display: none; }
 
-/* One empty state. These were three separate rules with identical values,
-   which is how they'd have drifted apart the next time one was touched. */
+/* ============ STATE PANEL ============
+   The one look for "nothing here" and "couldn't load": centred dim text, and
+   a Retry on its own line under it. Markup for new code:
+
+     <div class="state-panel" role="status">
+       <p class="state-panel-text">Couldn't load your list.</p>
+       <button class="retry-btn" type="button">Retry</button>
+     </div>
+
+   An optional <p class="state-panel-title"> goes first for a heading.
+   .state-panel.is-inline is the one-line form for a carousel row or an
+   infinite-scroll sentinel, where Retry sits beside the text.
+   .no-results, .notif-empty and .user-list-empty are older names for the same
+   thing and render identically. It spans a grid's full row on its own, so
+   no caller needs an inline style to stop it being one cell wide. */
+.state-panel,
 .no-results,
 .notif-empty,
 .user-list-empty {
-  padding: 60px var(--gutter);
+  grid-column: 1 / -1;
+  padding: 56px var(--gutter);
   text-align: center;
   color: var(--text-dim);
   font-size: var(--mini-title);
+  line-height: 1.45;
+}
+.state-panel-title {
+  margin: 0 0 6px;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  color: var(--text);
+}
+.state-panel-text { margin: 0 auto; max-width: 300px; }
+.state-panel .retry-btn,
+.no-results .retry-btn,
+.notif-empty .retry-btn,
+.user-list-empty .retry-btn {
+  display: flex;
+  margin: 14px auto 0;
+}
+.state-panel.is-inline {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 18px 0;
+  font-size: var(--fs-md);
+}
+.state-panel.is-inline .retry-btn { margin: 0; }
+
+/* The infinite-scroll caption under a grid or list: "Loading…", "— end of
+   list —", or a failed page with its Retry. render.js still sets this inline
+   (sentinel.style.cssText); these are the same values, so that line can go. */
+.scroll-sentinel {
+  grid-column: 1 / -1;
+  padding: 18px;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
 }
 
 /* Recent searches */
@@ -1702,16 +1823,23 @@
    blocks — otherwise it would be three copies of the same five declarations. */
 .field-label,
 .recent-header span {
-  font-size: 11px; font-weight: 700;
+  font-size: var(--fs-xs); font-weight: 700;
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.6px;
 }
+/* A button (or, in the filter chips app.js builds, an <a>). The negative
+   margin keeps the header's height while the target grows to --tap-sm. */
 .recent-clear {
-  font-size: 12px;
-  color: var(--accent);
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
   cursor: pointer;
   font-weight: 600;
+  background: none; border: 0; font-family: inherit;
+  display: inline-flex; align-items: center;
+  min-height: var(--tap-sm);
+  padding: 0 4px;
+  margin: calc((var(--tap-sm) - 16px) / -2) -4px;
 }
 @media (hover: hover) {
   .recent-clear:hover { text-decoration: underline; }
@@ -1729,7 +1857,7 @@
   color: var(--text);
   padding: 0 7px 0 13px;
   border-radius: var(--radius-pill);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   cursor: pointer;
   transition: background 0.15s ease;
@@ -1738,10 +1866,15 @@
   .recent-chip:hover { background: var(--surface-2); }
 }
 .recent-chip-x {
-  width: 22px; height: 22px;
+  /* 30px to hit, 22px drawn: the padding is clipped out of the background. A
+     near miss on the bare 22px disc ran that search instead of removing it. */
+  width: 30px; height: 30px;
+  padding: 4px;
+  margin-right: -4px;
+  background-clip: content-box;
   border-radius: 50%;
   flex-shrink: 0;
-  background: var(--surface-2);
+  background-color: var(--surface-2);
   display: flex; align-items: center; justify-content: center;
   color: var(--text-dim);
   transition: background 0.15s ease, color 0.15s ease;
@@ -1749,7 +1882,7 @@
 @media (hover: hover) {
   .recent-chip-x:hover {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 }
 
@@ -1759,7 +1892,7 @@
   top: 6px; left: 6px;
   background: var(--accent);
   color: var(--accent-on);
-  font-size: 9px;
+  font-size: var(--fs-micro);
   font-weight: 800;
   padding: 3px 7px;
   border-radius: var(--radius-xs);
@@ -1810,21 +1943,28 @@
   display: flex;
   align-items: baseline;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.2;
 }
 .activity-user {
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--text);
+  /* A long name ellipsises; it used to squeeze the time into a column. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .activity-time {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-dim);
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 /* The action text is now inline with the anime title (no separate tile) */
 .activity-content {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   line-height: 1.4;
   display: -webkit-box;
@@ -1833,11 +1973,11 @@
   overflow: hidden;
 }
 .activity-content strong {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .activity-text {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   line-height: 1.4;
   white-space: pre-line;
@@ -1863,46 +2003,54 @@
 }
 .activity-footer {
   display: flex;
-  gap: 16px;
-  margin-top: 4px;
+  gap: 4px;
+  margin-top: 0;
+  /* The buttons are padded out to a real target; this pulls the first one
+     back so its icon still lines up with the text above. */
+  margin-left: -10px;
 }
 .activity-action-btn {
   display: flex;
   align-items: center;
   gap: 5px;
+  /* 26x22 before — the smallest targets in the app, on its most-tapped row. */
+  min-height: var(--tap-sm);
+  min-width: var(--tap-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   background: none;
   border: none;
   color: var(--text-dim);
-  font-size: 12px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  padding: 4px 0;
   transition: color 0.15s ease;
 }
 @media (hover: hover) {
   .activity-action-btn:hover { color: var(--text); }
 }
-.activity-action-btn.liked { color: var(--accent); }
+.activity-action-btn.liked { color: var(--accent-text); }
 .activity-action-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 /* Notice banner shown when the user has no follows with recent activity */
 .social-fallback-notice {
-  margin: 12px 20px 6px;
+  margin: 12px var(--gutter) 6px;
   padding: 12px 14px;
   background: var(--accent-soft);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.4;
   color: var(--text);
 }
 .social-fallback-notice strong {
   display: block;
   margin-bottom: 4px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Replies — collapsed by default, expand when the user taps the reply button */
@@ -1935,7 +2083,7 @@
   display: flex;
   gap: 6px;
   align-items: baseline;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .activity-reply-user {
   font-weight: 700;
@@ -1943,7 +2091,7 @@
 }
 .activity-reply-time { color: var(--text-dim); }
 .activity-reply-text {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   margin-top: 2px;
   line-height: 1.4;
@@ -1957,24 +2105,32 @@
 }
 .activity-reply-input {
   flex: 1;
+  /* A text input's intrinsic width is ~20 characters, and a flex item won't
+     shrink below its intrinsic width unless told — the field pushed Send
+     past the card's edge, where contain: paint cut it off, at every phone
+     width. */
+  min-width: 0;
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text);
   min-height: var(--tap);
   padding: 10px 14px;
   border-radius: var(--radius-pill);
-  font-size: 16px;
+  font-size: var(--fs-xl);
   outline: none;
   font-family: inherit;
 }
 .activity-reply-input:focus { border-color: var(--accent); }
 .activity-reply-send {
+  flex-shrink: 0;
+  min-height: var(--tap);
+  font-family: inherit;
   background: var(--accent);
   color: var(--accent-on);
   border: none;
   padding: 8px 14px;
   border-radius: var(--radius-pill);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   cursor: pointer;
 }
@@ -1983,14 +2139,6 @@
   cursor: not-allowed;
 }
 
-/* Two-dropdown row on another user's list (the profile overlay). Home used
-   to share it; it has a status rail now. */
-.list-controls {
-  display: flex;
-  gap: 8px;
-  padding: 14px var(--gutter) 4px;
-  flex-wrap: wrap;
-}
 /* My List — list rows (density-scaled) */
 .list-rows {
   display: flex;
@@ -2021,7 +2169,7 @@
   justify-content: center;
   width: 90px;
   font-weight: 800;
-  font-size: 17px;
+  font-size: var(--fs-title);
   color: var(--accent-on);
   pointer-events: none;
   user-select: none;
@@ -2086,18 +2234,21 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+/* Spacious covers are tall enough for a second line, and at 360px one line
+   held barely two words. The row's height is still the cover's. */
+:root[data-density="spacious"] .list-row-title { -webkit-line-clamp: 2; }
 .list-row-bar {
   position: relative;
   height: var(--row-bar-h);
   background: var(--surface-2);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 .list-row-bar-aired,
 .list-row-bar-watched {
   position: absolute;
   left: 0; top: 0; bottom: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   transition: width 0.3s ease;
 }
 .list-row-bar-aired {
@@ -2110,20 +2261,26 @@
   font-size: var(--row-meta-size);
   color: var(--text-dim);
   line-height: 1.3;
-  white-space: nowrap;
+  /* Up to two lines, breaking between pieces rather than inside them. On one
+     ellipsised line the end of the row went first — and the end is where
+     "3 behind" and your own score sit, at Spacious on a 360px phone. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
+.list-row-meta > span,
+.list-row-meta > strong { white-space: nowrap; }
 .list-row-meta strong {
   color: var(--text);
   font-weight: 700;
 }
 .list-row-meta .behind {
-  color: var(--row-accent, var(--accent));
+  color: var(--row-accent, var(--accent-text));
   font-weight: 600;
 }
 .list-row-meta .sep {
-  color: var(--text-faint);
+  color: var(--text-decor);
   margin: 0 5px;
 }
 /* The second line: scores and what's next. A step down in size and weight so
@@ -2141,7 +2298,7 @@
 }
 /* The user's own score — tinted in the accent color so it pops next to community */
 .list-row-meta .row-score-user {
-  color: var(--row-accent, var(--accent));
+  color: var(--row-accent, var(--accent-text));
   font-weight: 700;
 }
 
@@ -2154,13 +2311,14 @@
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(var(--bottombar-h) + env(safe-area-inset-bottom, 0px) + 12px);
-  width: min(440px, calc(100% - 32px));
+  bottom: var(--toast-lane);
+  width: min(440px, calc(100% - 2 * var(--gutter)));
+  min-height: var(--banner-h);
   z-index: 9998;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 6px 8px 13px;
+  padding: 6px 4px 6px 13px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -2173,11 +2331,11 @@
 .update-banner-text {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   line-height: 1.3;
 }
 .update-banner-text strong { display: block; color: var(--text); }
-.update-banner-text span { color: var(--text-dim); font-size: 11.5px; }
+.update-banner-text span { color: var(--text-dim); font-size: var(--fs-xs); }
 
 /* width:auto — .btn-primary is full-width by default, which would push the
    text and dismiss control out of the row. */
@@ -2185,16 +2343,18 @@
   width: auto;
   flex-shrink: 0;
   padding: 7px 13px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 .update-banner-close {
   flex-shrink: 0;
+  width: var(--tap-sm); height: var(--tap);
   background: none;
   border: 0;
-  color: var(--text-faint);
-  font-size: 20px;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: var(--fs-3xl);
   line-height: 1;
-  padding: 4px 8px;
+  padding: 0;
   cursor: pointer;
 }
 .update-banner-close:active { opacity: 0.6; }
@@ -2208,14 +2368,17 @@
   gap: 6px;
   margin: 10px 0 14px;
 }
+/* Same filled language as the years under them; the seasons were outlined,
+   so one sheet spoke two visual languages. */
 .season-chip {
   min-height: var(--tap);
   padding: 10px 4px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   background: var(--surface-2);
-  color: var(--text-dim);
-  font-size: 13px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-md);
   font-weight: 700;
   cursor: pointer;
 }
@@ -2237,13 +2400,14 @@
 }
 .season-years::-webkit-scrollbar { display: none; }
 .season-year {
+  font-family: inherit;
   min-height: var(--tap);
   padding: 11px 2px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--fs-md);
   font-weight: 600;
   cursor: pointer;
 }
@@ -2266,7 +2430,7 @@
    this used to sit in the h3 as two wrapped lines of 18px bold. */
 .modal-sub {
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--text-dim);
   line-height: 1.35;
   margin: -4px 0 18px;
@@ -2302,7 +2466,7 @@
 .progress-label {
   flex: 1;
   text-align: left;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-dim);
 }
@@ -2371,7 +2535,7 @@
    figure rather than a link — "3 eps", "5". Dim, because unlike .section-link
    it isn't tappable and shouldn't advertise itself as such. */
 .section-count {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-dim);
   flex-shrink: 0;
@@ -2425,7 +2589,7 @@
 .filter-bar { padding: 0 var(--gutter) 6px; }
 .filter-bar:has(.filter-result-count:empty) { display: none; }
 .filter-result-count {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-dim);
   white-space: nowrap;
@@ -2474,7 +2638,7 @@
   color: var(--text);
   min-height: var(--tap);
   padding: 10px 13px;
-  font-size: 16px;
+  font-size: var(--fs-xl);
   outline: none;
   margin-bottom: 8px;
 }
@@ -2503,7 +2667,7 @@
 }
 .stat-tile + .stat-tile { border-left: 1px solid var(--border); }
 .stat-tile-value {
-  font-size: 19px;
+  font-size: var(--fs-2xl);
   font-weight: 800;
   letter-spacing: -0.4px;
   color: var(--text);
@@ -2513,7 +2677,7 @@
 }
 .stat-tile-label {
   margin-top: 3px;
-  font-size: 10px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.4px;
@@ -2539,7 +2703,7 @@
 .stat-stack {
   display: flex;
   height: var(--stat-bar-h);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
   background: var(--surface-2);
 }
@@ -2555,7 +2719,7 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-dim);
 }
 .stat-legend-row span {
@@ -2590,17 +2754,28 @@
 }
 .stat-hist-bar {
   min-height: 2px;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   background: color-mix(in srgb, var(--accent) 65%, transparent);
 }
+/* Labels sit under their bars: the same columns and gap as .stat-hist, with
+   the first label in column 1, the last in the last column and a middle one
+   in --hist-mid (5 of 10). It was space-between, which put "5" over the gap
+   between bars 5 and 6 and the ends at the outer edges. A histogram with a
+   different number of bars sets --hist-n / --hist-mid on this element. */
 .stat-hist-axis {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(var(--hist-n, 10), minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
   margin-top: 6px;
-  font-size: 10px;
+  font-size: var(--fs-micro);
   font-weight: 600;
   color: var(--text-faint);
 }
+
+.stat-hist-axis > :first-child { grid-column: 1; }
+.stat-hist-axis > :last-child { grid-column: -2 / -1; }
+.stat-hist-axis > :not(:first-child):not(:last-child) { grid-column: var(--hist-mid, 5); }
 
 /* No gap — each row carries its own height instead. A 15px bar is not a
    touch target, and spacing the rows apart to compensate would have left
@@ -2625,7 +2800,7 @@
 }
 .stat-bar-row[disabled] { cursor: default; }
 .stat-bar-name {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -2637,7 +2812,7 @@
 .stat-bar-track {
   height: var(--stat-bar-h);
   background: var(--surface-2);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 /* display:block is load-bearing. A span is inline, and width/height don't
@@ -2647,11 +2822,11 @@
 .stat-bar-fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
 }
 .stat-bar-count {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   color: var(--text-dim);
 }
@@ -2661,8 +2836,8 @@
   padding: 13px 18px;
   background: none;
   border: 0;
-  color: var(--accent);
-  font-size: 13px;
+  color: var(--accent-text);
+  font-size: var(--fs-md);
   font-weight: 600;
   text-align: center;
   cursor: pointer;
@@ -2677,6 +2852,8 @@
 
    100-129  pages (.overlay), by depth
    200      modals (.modal-backdrop)
+   9998     update banner — fixed, over every page and sheet
+   9999     toast stack
    10000    lightbox */
 
 /* ============ SMALL SHARED PIECES ============
@@ -2708,7 +2885,7 @@
   border-radius: var(--radius-pill);
   color: var(--text-dim);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fs-md);
   cursor: pointer;
 }
 .profile-follow-btn strong { color: var(--text); font-weight: 800; margin-right: 2px; }
@@ -2745,24 +2922,24 @@
 .follow-row-name {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.follow-row-chevron { color: var(--text-faint); flex-shrink: 0; }
+.follow-row-chevron { color: var(--text-decor); flex-shrink: 0; }
 .follow-row .skel-line-sm { width: 40%; }
 .seg-n { margin-left: 4px; opacity: 0.7; font-weight: 800; }
 .seg-n:empty { display: none; }
 
 /* Push health, under the push status line. */
 .push-health { margin-top: 6px; font-weight: 600; }
-.push-health[data-level="ok"] { color: var(--st-completed, #22c55e); }
-.push-health[data-level="warn"] { color: #f59e0b; }
-.push-health[data-level="bad"] { color: #ef4444; }
+.push-health[data-level="ok"] { color: var(--success); }
+.push-health[data-level="warn"] { color: var(--warn); }
+.push-health[data-level="bad"] { color: var(--danger); }
 
 /* Settings, behind the gear on Profile. */
 .settings-body { padding-bottom: 24px; }
-.signout-label { color: #ef4444; font-weight: 600; }
+.signout-label { color: var(--danger); font-weight: 600; }
 
 .profile-avatar {
   width: 72px; height: 72px;
@@ -2783,6 +2960,26 @@
   gap: 10px;
 }
 .settings-row-tappable { cursor: pointer; }
+/* A whole settings row that is one control (the accent picker, Sign out). A
+   real <button>, so it's focusable and Enter/Space work with no script; this
+   strips the button chrome back to a plain row. Children are spans, so give
+   the label column block layout. */
+.settings-row-btn {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.settings-row-btn:last-child { border-bottom: none; }
+@media (hover: hover) {
+  .settings-row-btn:hover { background: var(--surface-2); }
+}
+.settings-row-btn .settings-label,
+.settings-row-btn .settings-sub { display: block; }
+.settings-row > .settings-row-text { flex: 1; min-width: 0; }
 
 /* A highlighted note inside a settings row — currently only the "push needs
    re-linking" warning, which has to read as a problem without inventing a
@@ -2803,19 +3000,21 @@
 .app-footer {
   text-align: center;
   padding: 30px var(--gutter) 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
 }
 
-.modal-p-tight { margin-bottom: 8px !important; }
+/* .modal p sets the sheet's paragraph spacing; this is the one paragraph that
+   sits tight on what follows it. */
+.modal p.modal-p-tight { margin-bottom: 8px; }
 .modal-actions-spaced { margin-top: 14px; }
 
 .signin-help {
   text-align: left;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   line-height: 1.55;
 }
-.text-link { color: var(--accent); }
+.text-link { color: var(--accent-text); }
 
 /* ============ HOME: BAR, STATUS RAIL, LIST GRID ============ */
 
@@ -2837,7 +3036,9 @@
   min-height: var(--tap);
   display: flex;
   align-items: center;
-  font-size: 20px;
+  /* Eases down on narrow phones. At 360px in Spacious "Summer 2027" missed
+     by 4px and cut the year — the one part of the title that changes. */
+  font-size: clamp(var(--fs-2xl), 5.2vw, var(--fs-3xl));
   font-weight: 800;
   letter-spacing: -0.4px;
 }
@@ -2856,9 +3057,11 @@
   text-align: left;
 }
 .list-title-btn:active { background: var(--surface-2); }
+.list-title-btn:disabled { cursor: default; }
+.list-title-btn:disabled:active { background: none; }
 .list-title-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-title-count {
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--text-faint);
   flex-shrink: 0;
@@ -2885,6 +3088,10 @@
   cursor: pointer;
   transition: background 0.15s ease, transform 0.12s ease;
 }
+/* One glyph size for every header control. They were 18, 20 and 22px in
+   identical 44px boxes, so the bar's icons didn't look like a set. */
+.icon-btn > svg,
+.back-btn > svg { width: 20px; height: 20px; flex-shrink: 0; }
 .icon-btn:active { transform: scale(0.94); }
 @media (hover: hover) {
   .icon-btn:hover { background: color-mix(in srgb, var(--surface-2) 80%, var(--text)); }
@@ -2907,9 +3114,13 @@
   align-items: center;
   gap: 5px;
 }
+/* The cover is a size container so the progress label can scale with it: at
+   Compact on a 360px phone "1088/1200" was wider than the art and pushed the
+   bar off the card. */
+.list-card .card-image { container-type: inline-size; }
 .card-progress-n {
   flex-shrink: 0;
-  font-size: calc(var(--card-meta-size) - 1px);
+  font-size: min(calc(var(--card-meta-size) - 1px), 11cqi);
   font-weight: 800;
   line-height: 1.15;
   color: #fff;
@@ -2919,7 +3130,7 @@
 }
 .card-progress-track {
   flex: 1;
-  min-width: 14px;
+  min-width: 0;
   height: 4px;
   border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.55);
@@ -2935,7 +3146,7 @@
   margin-top: 4px;
   font-size: var(--card-meta-size);
   font-weight: 700;
-  color: var(--row-accent, var(--accent));
+  color: var(--row-accent, var(--accent-text));
 }
 
 /* ============ MY LIST STYLES ============
@@ -3057,7 +3268,7 @@
   color: var(--text-faint);
   white-space: nowrap;
 }
-.lr-note.behind { color: var(--row-accent, var(--accent)); font-weight: 800; }
+.lr-note.behind { color: var(--row-accent, var(--accent-text)); font-weight: 800; }
 
 /* ---- Editorial: the number you can act on, set large ---- */
 .lst-editorial .list-row.is-behind::before {
@@ -3090,11 +3301,11 @@
   font-size: calc(var(--row-title-size) * 1.9);
   font-weight: 900;
   letter-spacing: -1px;
-  color: var(--row-accent, var(--accent));
+  color: var(--row-accent, var(--accent-text));
 }
 .lr-big strong.dim { font-size: calc(var(--row-title-size) * 1.35); color: var(--text-dim); }
 .lr-big span {
-  font-size: 10px;
+  font-size: var(--fs-micro);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.7px;
@@ -3113,10 +3324,28 @@
   --row-accent-on: #0d0d12;
 }
 /* On a light surface the colour has to darken to stay legible, not lighten. */
-[data-theme="light"] .lst-tint .list-row-wrap,
-[data-theme="light"] .lst-tint .list-card {
+:root[data-theme="light"] .lst-tint .list-row-wrap,
+:root[data-theme="light"] .lst-tint .list-card {
   --row-accent: color-mix(in srgb, var(--tint) 78%, #000);
   --row-accent-on: #fff;
+}
+/* Mixing toward white or black still left a pale cover (#e4f1fe) at 1.8:1 on
+   Light and a near-black one at 2.7:1 on AMOLED. Where relative colour is
+   supported, clamp the colour's lightness into a band that always reads on
+   the theme's surfaces — keeping its hue and chroma — which also makes the
+   text on the pill a fixed, safe choice. The colour-mix above is the
+   fallback. (Guarded: a custom property can't fall back on its own.) */
+@supports (color: oklch(from red l c h)) {
+  .lst-tint .list-row-wrap,
+  .lst-tint .list-card {
+    --row-accent: oklch(from var(--tint) clamp(0.78, l, 0.9) min(c, 0.16) h);
+    --row-accent-on: #0d0d12;
+  }
+  :root[data-theme="light"] .lst-tint .list-row-wrap,
+  :root[data-theme="light"] .lst-tint .list-card {
+    --row-accent: oklch(from var(--tint) clamp(0.3, l, 0.46) c h);
+    --row-accent-on: #fff;
+  }
 }
 .lst-tint .list-row {
   background: linear-gradient(90deg,
