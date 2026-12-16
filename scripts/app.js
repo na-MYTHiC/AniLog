@@ -1613,32 +1613,62 @@ document.getElementById('seasonal-sort-btn').addEventListener('click', () => {
 // appear under their real status, so counting them would double up.
 const LIST_COUNTS_QUERY = `query ($userId: Int) {
   MediaListCollection(userId: $userId, type: ANIME) {
-    lists { isCustomList entries { status } }
+    lists { isCustomList entries { mediaId status } }
   }
 }`;
 
 let listCounts = null;
+let listCountsBase = null;   // the last count response, re-counted after an edit
 let countsReqId = 0;
 
+// List edits made on this device, by show: { status, at, held }. status null =
+// removed. Laid over every count and list read, because a read can still carry
+// the old membership — served from cache while it refreshes, or in flight
+// when the write landed — and the counts can't be patched in the cache (their
+// entries carry no media node). An edit is trusted for two minutes, by which
+// time any read has caught up; a queued one (held) until it syncs.
+const recentListEdits = new Map();
+const RECENT_EDIT_MS = 2 * 60 * 1000;
+function recentListEdit(mediaId) {
+  const r = recentListEdits.get(mediaId);
+  if (r && !r.held && Date.now() - r.at > RECENT_EDIT_MS) { recentListEdits.delete(mediaId); return null; }
+  return r || null;
+}
+
 function countByStatus(result) {
-  const counts = {};
-  let total = 0;
+  const statusOf = new Map();
+  const anon = [];
   (result?.MediaListCollection?.lists || []).forEach((l) => {
     if (!l || l.isCustomList) return;
     (l.entries || []).forEach((e) => {
       if (!e?.status) return;
-      counts[e.status] = (counts[e.status] || 0) + 1;
-      total++;
+      if (e.mediaId) statusOf.set(e.mediaId, e.status);
+      else anon.push(e.status);   // a copy cached before mediaId was asked for
     });
+  });
+  // Without ids (a copy cached before mediaId was asked for) an edit can't be
+  // matched to its entry, and laying it over would count the show twice.
+  if (!anon.length) recentListEdits.forEach((_, mid) => {
+    const r = recentListEdit(mid);
+    if (!r) return;
+    if (r.status) statusOf.set(mid, r.status);
+    else statusOf.delete(mid);
+  });
+  const counts = {};
+  let total = 0;
+  [...statusOf.values(), ...anon].forEach((st) => {
+    counts[st] = (counts[st] || 0) + 1;
+    total++;
   });
   counts.ALL = total;
   return counts;
 }
 
 // Low priority: the rows are what you're waiting for, and the chips are
-// already usable without their numbers. A write marks this key stale like any
-// other MediaListCollection, so the counts follow an add or a status change
-// through the usual background refresh.
+// already usable without their numbers. A write marks this key stale, and a
+// write-expired key is refreshed at normal priority (see anilist), so the
+// counts follow an add or a status change; recentListEdits makes them right
+// in the meantime.
 async function loadListCounts() {
   if (!state.user) return;
   const myReq = ++countsReqId;
@@ -1655,6 +1685,7 @@ async function loadListCounts() {
 // that they have none.
 function paintCounts(result) {
   if (!result?.MediaListCollection) return;
+  listCountsBase = result;
   listCounts = countByStatus(result);
   renderListTitle();
 }
@@ -1665,9 +1696,10 @@ function renderListTitle() {
   const count = document.getElementById('list-status-count');
   if (label) label.textContent = listStatusLabel(state.listStatus);
   if (count) {
-    const n = listCounts ? listCounts[state.listStatus] : null;
-    // Blank, not "0", until the count is known — and stays blank if it fails.
-    count.textContent = n === null || n === undefined ? '' : formatNum(n);
+    // Blank until the counts are known (and if they fail); once they are, a
+    // list with nothing on it is 0, as the sheet says — not blank.
+    const n = listCounts ? (listCounts[state.listStatus] || 0) : null;
+    count.textContent = n === null ? '' : formatNum(n);
   }
 }
 
@@ -2049,17 +2081,30 @@ function onStatRowClick(e) {
 document.getElementById('stats-body')?.addEventListener('click', onStatRowClick);
 
 
+// ============ LIST ROWS: SWIPE, KEYS, REPAINT ============
+// Each wired row remembers the entry it draws and its renderer options, so a
+// list write made anywhere (the edit sheet, the detail page, a queued write
+// syncing) can repaint it in place — see onListEntryChanged.
+const rowRecords = new WeakMap();   // .list-row-wrap → { entry, opts }
+
 // `opts` is forwarded to the row renderer on every repaint. My List passes
-// nothing; the schedule passes the airing time and episode, without which a
+// its style; the schedule passes the airing time and episode, without which a
 // +1 would quietly redraw a schedule row as a plain My List row.
 function attachListRowHandlers(wrap, entry, opts) {
   const row = wrap.querySelector('.list-row');
   const actionAdd = wrap.querySelector('.list-row-action-add');
   const actionSub = wrap.querySelector('.list-row-action-sub');
   if (!row || !actionAdd || !actionSub) return;
+  rowRecords.set(wrap, { entry, opts });
   let startX = 0, startY = 0, dx = 0;
   let isDragging = false, isHorizontal = false, dragged = false;
+  let canAdd = true, canSub = true;
   const THRESHOLD = 72; // pixels of drag to trigger an action
+  const STOP = 110;     // past this the row resists, so it never bares the empty track
+
+  // Read from the record, not the closure: a repaint after a write updates
+  // the record's entry, and the row's handlers outlive it.
+  const current = () => rowRecords.get(wrap)?.entry || entry;
 
   row.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -2069,6 +2114,15 @@ function attachListRowHandlers(wrap, entry, opts) {
     isDragging = true;
     isHorizontal = false;
     dragged = false;
+    // A move that can't happen (+1 at the last episode, −1 at 0) neither arms
+    // nor slides freely: its label dims and the row barely gives.
+    const en = current();
+    const p = listedProgress(en);
+    const total = en.media?.episodes || 0;
+    canAdd = !total || p < total;
+    canSub = p > 0;
+    actionAdd.classList.toggle('is-off', !canAdd);
+    actionSub.classList.toggle('is-off', !canSub);
     row.classList.add('swiping');
     try { row.setPointerCapture(e.pointerId); } catch (_) {}
   });
@@ -2083,13 +2137,18 @@ function attachListRowHandlers(wrap, entry, opts) {
       else return;
     }
     dx = cx - startX;
-    row.style.transform = `translateX(${dx}px)`;
+    const allowed = dx < 0 ? canAdd : canSub;
+    // Rubber band: 1:1 up to STOP, then a quarter; a disallowed direction
+    // gives a quarter from the start.
+    const mag = Math.abs(dx);
+    const shown = !allowed ? mag * 0.25 : mag <= STOP ? mag : STOP + (mag - STOP) * 0.25;
+    row.style.transform = `translateX(${Math.sign(dx) * shown}px)`;
     // Highlight the action that would fire on release
-    actionAdd.classList.toggle('armed', dx <= -THRESHOLD);
-    actionSub.classList.toggle('armed', dx >= THRESHOLD);
+    actionAdd.classList.toggle('armed', canAdd && dx <= -THRESHOLD);
+    actionSub.classList.toggle('armed', canSub && dx >= THRESHOLD);
   });
 
-  const finish = (e) => {
+  const finish = () => {
     if (!isDragging) return;
     isDragging = false;
     row.classList.remove('swiping');
@@ -2097,19 +2156,28 @@ function attachListRowHandlers(wrap, entry, opts) {
     actionSub.classList.remove('armed');
     const finalDx = dx;
     row.style.transform = '';
-    if (finalDx <= -THRESHOLD) {
-      bumpProgress(entry, +1, wrap, opts);
-    } else if (finalDx >= THRESHOLD) {
-      bumpProgress(entry, -1, wrap, opts);
+    if (finalDx <= -THRESHOLD && canAdd) {
+      bumpProgress(current(), +1, wrap, rowRecords.get(wrap)?.opts || opts);
+    } else if (finalDx >= THRESHOLD && canSub) {
+      bumpProgress(current(), -1, wrap, rowRecords.get(wrap)?.opts || opts);
     }
   };
   row.addEventListener('pointerup', finish);
   row.addEventListener('pointercancel', finish);
 
+  // The keyboard's swipe: → is +1, ← is −1. Enter/Space open the show (the
+  // delegated handler in MY LIST).
+  row.addEventListener('keydown', (e) => {
+    if (e.target !== row || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    bumpProgress(current(), e.key === 'ArrowRight' ? +1 : -1, wrap, rowRecords.get(wrap)?.opts || opts);
+  });
+
   // Tap-to-open — suppress when we just dragged
   row.addEventListener('click', (e) => {
     if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; return; }
-    openMedia(entry.media.id);
+    openMedia(current().media.id);
   });
 }
 
@@ -2117,67 +2185,150 @@ function attachListRowHandlers(wrap, entry, opts) {
 // the swipe that triggered this is mid-snap-back on `.list-row`, and replacing
 // that element throws the running transition away — the row teleports home
 // instead of easing there. Rewriting its innards leaves the animating element
-// (and its already-attached handlers) untouched.
+// (and its already-attached handlers) untouched. Its class comes across too:
+// Editorial's "behind" accent bar is a class on the row itself, and kept the
+// old one after a swipe caught the row up.
 function repaintListRow(wrap, entry, opts) {
   const tmp = document.createElement('div');
   tmp.innerHTML = renderListEntryRow(entry, opts);
   const freshRow = tmp.querySelector('.list-row');
   const row = wrap.querySelector('.list-row');
+  const rec = rowRecords.get(wrap);
+  if (rec) { rec.entry = entry; rec.opts = opts; }
   if (freshRow && row) {
+    const swiping = row.classList.contains('swiping');
+    row.className = freshRow.className;
+    if (swiping) row.classList.add('swiping');
     row.innerHTML = freshRow.innerHTML;
     return;
   }
   // Shape changed out from under us — fall back to a whole-row swap.
   const newWrap = tmp.firstElementChild;
   if (!newWrap) return;
+  const hadFocus = wrap.contains(document.activeElement);
   wrap.replaceWith(newWrap);
   attachListRowHandlers(newWrap, entry, opts);
+  if (hadFocus) newWrap.querySelector('.list-row')?.focus();
+}
+
+// Every wired row for one show (My List and the schedule can both show it).
+function wiredRowsFor(mediaId) {
+  return Array.from(document.querySelectorAll(`.list-row-wrap[data-media-id="${safeId(mediaId)}"]`))
+    .filter((w) => rowRecords.has(w));
+}
+
+// Draw one show's entry fields on every wired row (and `alsoEntry`, the
+// object the caller holds, which may not be on screen any more).
+function paintEntryOnRows(mediaId, fields, alsoEntry) {
+  if (alsoEntry) Object.assign(alsoEntry, fields);
+  wiredRowsFor(mediaId).forEach((w) => {
+    const rec = rowRecords.get(w);
+    Object.assign(rec.entry, fields);
+    repaintListRow(w, rec.entry, rec.opts);
+  });
+}
+
+// ---- ±1 writes ----
+// One series of swipes per show at a time. A swipe while a write for that show
+// is out only moves the number on screen; when the write lands, ONE follow-up
+// carries the newest value. So the row never shows a number the server won't
+// end at, and a failure reverts to what the server last confirmed.
+const _swipes = new Map();   // mediaId → { cur, confirmed, start, undo, message }
+
+// What progress a row is showing — the in-flight value while a write is out.
+function listedProgress(entry) {
+  const w = entry?.media && _swipes.get(entry.media.id);
+  return w ? w.cur.progress : (entry?.progress || 0);
+}
+
+// When a progress change completes a show. Only from Watching (or no status
+// yet): someone who marks a show Paused, Dropped or Rewatching on its last
+// episode chose that, and a finished rewatch isn't a plain completion (its
+// repeat count is AniList's to bump). Shared by the swipe and the edit sheet.
+function autoListStatus(status, progress, total) {
+  if (total > 0 && progress >= total && (!status || status === 'CURRENT')) return 'COMPLETED';
+  return status;
+}
+
+// One SaveMediaListEntry for every list writer here, through the queue-aware
+// mutateList: { data, queued, message } (see api.js). The mutation is built
+// from the variables, so only what's given is written.
+function saveListEntry(vars) {
+  return mutateList(_saveMutation(vars), vars);
 }
 
 // Optimistically move an entry's progress, then reconcile with what the
-// server actually stored. `opts` is the row renderer's options, forwarded so a
-// schedule row repaints as a schedule row.
+// server stored. `opts` is the row renderer's options, forwarded so a schedule
+// row repaints as a schedule row.
 async function bumpProgress(entry, delta, wrap, opts) {
-  if (!entry?.media) return;
-  const total = entry.media.episodes || Infinity;
-  const newProgress = Math.max(0, Math.min(total, (entry.progress || 0) + delta));
-  if (newProgress === (entry.progress || 0)) return;
-  const oldProgress = entry.progress || 0;
-  const wasStatus = entry.status;
-  entry.progress = newProgress;
-  repaintListRow(wrap, entry, opts);
+  const m = entry?.media;
+  if (!m) return;
+  const mid = m.id;
+  let w = _swipes.get(mid);
+  const cur = w ? w.cur : { progress: entry.progress || 0, status: entry.status };
+  const total = m.episodes || 0;
+  const next = Math.max(0, total ? Math.min(total, cur.progress + delta) : cur.progress + delta);
+  if (next === cur.progress) return;
+  if (!w) {
+    w = { cur, confirmed: { ...cur }, start: cur.status, undo: null, message: null };
+    _swipes.set(mid, w);
+  }
+  const status = autoListStatus(cur.status, next, total);
+  if (status === 'COMPLETED' && cur.status !== 'COMPLETED') w.undo = { ...cur };
+  w.cur = { progress: next, status };
+  paintSwipe(mid, w.cur, entry, wrap, opts);
+  if (w.busy) return;   // the write that's out will send this value after it
 
-  // If user just completed the show (progress === total), auto-bump to COMPLETED status
-  const becomesCompleted = total !== Infinity && newProgress === total && entry.status !== 'COMPLETED';
-  const variables = { mediaId: entry.media.id, progress: newProgress };
-  let mutation = `mutation ($mediaId: Int, $progress: Int) {
-    SaveMediaListEntry(mediaId: $mediaId, progress: $progress) { id progress status }
-  }`;
-  if (becomesCompleted) {
-    mutation = `mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus) {
-      SaveMediaListEntry(mediaId: $mediaId, progress: $progress, status: $status) { id progress status }
-    }`;
-    variables.status = 'COMPLETED';
+  w.busy = true;
+  let failed = false;
+  while (w.cur.progress !== w.confirmed.progress || w.cur.status !== w.confirmed.status) {
+    const send = { ...w.cur };
+    const vars = { mediaId: mid, progress: send.progress };
+    if (send.status && send.status !== w.confirmed.status) vars.status = send.status;
+    const res = await saveListEntry(vars);
+    const saved = res.data?.SaveMediaListEntry;
+    if (saved) {
+      w.confirmed = { progress: saved.progress ?? send.progress, status: saved.status || send.status };
+      // No newer swipe: whatever the server stored is the truth.
+      if (w.cur.progress === send.progress && w.cur.status === send.status) w.cur = { ...w.confirmed };
+    } else if (res.queued) {
+      w.confirmed = send;
+      w.message = res.message;
+    } else {
+      failed = true;
+      break;
+    }
   }
-  const { data, queued } = await mutateList(mutation, variables);
-  // Queued means "couldn't reach the server, saved for later" — the optimistic
-  // row is now the pending truth, so reverting it would throw the edit away.
-  if (queued) {
-    if (becomesCompleted) entry.status = 'COMPLETED';
-    return;
+  _swipes.delete(mid);
+  const final = failed ? w.confirmed : w.cur;
+  paintSwipe(mid, final, entry, wrap, opts);
+
+  if (failed) {
+    showToast("Couldn't save — try again");
+  } else if (final.status === 'COMPLETED' && w.start !== 'COMPLETED' && w.undo) {
+    const undo = w.undo;
+    const title = pickTitle(m.title) || 'Show';
+    showToast(`${title} marked Completed`, {
+      actionLabel: 'Undo',
+      onAction: async () => {
+        const res = await saveListEntry({ mediaId: mid, progress: undo.progress, status: undo.status });
+        if (res.queued) showToast(res.message);
+        else if (!res.data?.SaveMediaListEntry) showToast("Couldn't undo — try again");
+      },
+    });
+  } else if (w.message) {
+    showToast(w.message);
   }
-  if (!data?.SaveMediaListEntry) {
-    entry.progress = oldProgress;
-    repaintListRow(wrap, entry, opts);
-    loadMyList();
-    return;
-  }
-  entry.status = data.SaveMediaListEntry.status;
-  // Moved into a different list bucket — reload so the row drops off the view
-  // it no longer belongs to.
-  if (entry.status !== wasStatus && state.listStatus !== 'ALL' && state.listStatus !== entry.status) {
-    loadMyList();
-  }
+  // Moved to another list: the row leaves the one on screen.
+  if (final.status !== w.start) syncMyListMembership(mid, final);
+}
+
+function paintSwipe(mediaId, s, entry, wrap, opts) {
+  const fields = { progress: s.progress, status: s.status };
+  paintEntryOnRows(mediaId, fields, entry);
+  // The caller's row, if it isn't wired (a stand-in built by a test or a
+  // view that only wants the repaint).
+  if (wrap && wrap.isConnected && !rowRecords.has(wrap)) repaintListRow(wrap, entry, opts);
 }
 
 // ============ WATCHING LIST ============
@@ -2207,7 +2358,8 @@ function watchingEntries(result) {
     .filter(e => e?.media && (e.status === 'CURRENT' || e.status === 'REPEATING'));
 }
 
-// Opens the list edit sheet with a synthetic (new) entry so the user picks the status.
+// Opens the list edit sheet with a synthetic (new) entry; the sheet suggests a
+// status (see suggestedStatus) the user can change before saving.
 // SaveMediaListEntry handles create-or-update by mediaId — no separate "add" mutation needed.
 async function addToList(media) {
   if (!state.user) return openSignInModal();
@@ -2219,8 +2371,36 @@ async function addToList(media) {
 // Episode count of the entry being edited — 0 when AniList doesn't know it
 // yet (still-airing shows), which means no upper bound on progress.
 let editingTotal = 0;
+// Whether the status was picked by hand. A new entry starts on a suggested
+// one (Planning, or Watching once episodes are entered) that follows the
+// episode field until the user chooses for themselves.
+let statusPicked = false;
+// Bumped on every open, so a save that lands after the sheet was closed (or
+// reopened on another show) leaves the sheet alone.
+let sheetSession = 0;
+let sheetBusy = false;
+
+const STATUS_CHIPS = () => document.querySelectorAll('#list-edit-status .chip');
+
+function setSheetStatus(status) {
+  STATUS_CHIPS().forEach((c) => {
+    const on = c.dataset.status === status;
+    c.classList.toggle('active', on);
+    c.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+function sheetStatus() {
+  return document.querySelector('#list-edit-status .chip.active')?.dataset.status || null;
+}
+
+// The status a new entry would be saved with if the user doesn't pick one.
+function suggestedStatus(progress) {
+  return autoListStatus(progress > 0 ? 'CURRENT' : 'PLANNING', progress, editingTotal);
+}
 
 function openListEditSheet(media, entry) {
+  sheetSession += 1;
+  setSheetBusy(false);
   editingEntry = entry;
   editingMediaId = media.id;
   editingTotal = media.episodes || 0;
@@ -2240,34 +2420,69 @@ function openListEditSheet(media, entry) {
   // longer than a few words.
   document.getElementById('list-edit-title').textContent = isNew ? 'Add to list' : 'Edit entry';
   document.getElementById('list-edit-sub').textContent = pickTitle(media.title) || 'Anime';
-  document.querySelectorAll('#list-edit-status .chip').forEach(c => {
-    c.classList.toggle('active', c.dataset.status === entry.status);
-  });
+  // Never no status: a new entry saved without one was left to the server's
+  // default, which the user never saw or chose.
+  statusPicked = !isNew && !!entry.status;
+  setSheetStatus(entry.status || suggestedStatus(entry.progress || 0));
   // Hide the Remove button when there's nothing to remove yet
   const removeBtn = document.getElementById('list-edit-remove-btn');
   if (removeBtn) removeBtn.hidden = isNew;
   document.getElementById('list-edit-modal').classList.add('visible');
 }
 function closeListEditSheet() {
+  sheetSession += 1;
+  setSheetBusy(false);
   document.getElementById('list-edit-modal').classList.remove('visible');
 }
 window.closeListEditSheet = closeListEditSheet;
 
-// Clamps the episode field and keeps the +/- buttons from offering moves
-// that would land out of range.
+// While a save or a removal is out, the sheet says so and can't send another:
+// two taps on a slow connection used to send the mutation twice.
+function setSheetBusy(kind) {
+  sheetBusy = !!kind;
+  const save = document.getElementById('list-edit-save-btn');
+  const remove = document.getElementById('list-edit-remove-btn');
+  if (save) {
+    save.disabled = !!kind;
+    save.textContent = kind === 'save' ? 'Saving…' : 'Save';
+  }
+  if (remove) {
+    remove.disabled = !!kind;
+    remove.textContent = kind === 'remove' ? 'Removing…' : 'Remove from list';
+  }
+  document.querySelector('#list-edit-modal .modal')?.setAttribute('aria-busy', kind ? 'true' : 'false');
+}
+
+// The episode field as a number in range. Called on change, blur and Save —
+// not on every keystroke, where rewriting "" to "0" made the field impossible
+// to clear and retype ("07").
+function readProgressField() {
+  const input = document.getElementById('list-edit-progress');
+  if (!input) return 0;
+  let v = Math.floor(Number(input.value));
+  if (!Number.isFinite(v) || v < 0) v = 0;
+  if (editingTotal && v > editingTotal) v = editingTotal;
+  return v;
+}
+function clampProgressField() {
+  const input = document.getElementById('list-edit-progress');
+  if (!input) return;
+  const v = readProgressField();
+  if (String(v) !== input.value) input.value = v;
+  syncProgressButtons();
+}
+
+// Keeps the +/- buttons from offering moves that would land out of range, and
+// a new entry's suggested status in step with the episodes entered.
 function syncProgressButtons() {
   const input = document.getElementById('list-edit-progress');
   if (!input) return;
-  let v = parseInt(input.value, 10);
-  if (isNaN(v) || v < 0) v = 0;
-  if (editingTotal && v > editingTotal) v = editingTotal;
-  // Only rewrite the field when we actually changed something, so typing
-  // isn't disrupted mid-entry.
-  if (String(v) !== input.value) input.value = v;
+  const v = readProgressField();
   const minus = document.getElementById('progress-minus');
   const plus = document.getElementById('progress-plus');
   if (minus) minus.disabled = v <= 0;
   if (plus) plus.disabled = !!editingTotal && v >= editingTotal;
+  if (!statusPicked && editingEntry && !editingEntry.id) setSheetStatus(suggestedStatus(v));
 }
 
 // Your score in the sheet: whole numbers 0–10, where 0 is "not rated".
@@ -2284,127 +2499,159 @@ function stepScore(delta) {
   editingScore = Math.max(0, Math.min(10, editingScore + delta));
   syncScoreStepper();
 }
-document.getElementById('score-minus')?.addEventListener('click', () => stepScore(-1));
-document.getElementById('score-plus')?.addEventListener('click', () => stepScore(1));
 
 function stepProgress(delta) {
   const input = document.getElementById('list-edit-progress');
   if (!input) return;
-  const current = parseInt(input.value, 10) || 0;
-  input.value = current + delta;
-  syncProgressButtons();
+  input.value = readProgressField() + delta;
+  clampProgressField();
 }
 
-// Commits progress and status in one mutation.
+// Commits progress, status and score in one mutation.
 async function saveListEdit() {
-  if (!editingMediaId) return;
-  syncProgressButtons();
+  if (!editingMediaId || sheetBusy) return;
+  clampProgressField();
+  const progress = readProgressField();
+  const picked = sheetStatus() || suggestedStatus(progress);
+  // Reaching the final episode implies COMPLETED — but only from Watching:
+  // marking a finished show as Rewatching, or dropping it on the last
+  // episode, is a choice (autoListStatus).
+  const status = autoListStatus(picked, progress, editingTotal);
 
-  const progress = parseInt(document.getElementById('list-edit-progress').value, 10) || 0;
-  const picked = document.querySelector('#list-edit-status .chip.active')?.dataset.status || null;
-
-  // Reaching the final episode implies COMPLETED — but only when the user
-  // hasn't deliberately chosen something else (e.g. marking a finished show
-  // as Rewatching, or dropping it on the last episode).
-  let status = picked;
-  if (editingTotal && progress === editingTotal && (!picked || picked === 'CURRENT')) {
-    status = 'COMPLETED';
-  }
-
-  // status is omitted entirely when unknown, so AniList keeps whatever the
-  // entry already had rather than being reset.
-  const varDefs = ['$mediaId: Int', '$progress: Int'];
-  const args = ['mediaId: $mediaId', 'progress: $progress'];
-  const vars = { mediaId: editingMediaId, progress };
-  if (status) {
-    varDefs.push('$status: MediaListStatus');
-    args.push('status: $status');
-    vars.status = status;
-  }
+  const vars = { mediaId: editingMediaId, progress, status };
   // Only when it changed: an untouched score isn't rewritten, so a decimal
   // score set on AniList's own site isn't rounded just by saving progress.
-  if (editingScore !== Math.round(editingEntry?.score || 0)) {
-    varDefs.push('$scoreRaw: Int');
-    args.push('scoreRaw: $scoreRaw');
-    vars.scoreRaw = editingScore * 10;
-  }
-  const mutation = `mutation (${varDefs.join(', ')}) {
-    SaveMediaListEntry(${args.join(', ')}) { id status progress score(format: POINT_10) }
-  }`;
+  if (editingScore !== Math.round(editingEntry?.score || 0)) vars.scoreRaw = editingScore * 10;
 
   const mid = editingMediaId;
-  const { data, queued } = await mutateList(mutation, vars);
-  closeListEditSheet();
-
-  if (queued) {
-    showToast('Saved offline — will sync when you reconnect');
-    if (state.activeTab === 'home') loadMyList();
+  const session = sheetSession;
+  setSheetBusy('save');
+  const res = await saveListEntry(vars);
+  // The user closed the sheet (or opened another) while this was out: the
+  // result still lands everywhere through the cache and the list event, but
+  // the sheet that's up now isn't this one.
+  const mine = session === sheetSession;
+  if (res.data?.SaveMediaListEntry || res.queued) {
+    if (mine) closeListEditSheet();
+    if (res.queued) showToast(res.message);
+    // Re-rendered only if the show is still the page on top — a slow save
+    // used to reopen it over whatever the user had moved on to.
+    refreshMediaPage(mid);
     return;
   }
-  if (data?.SaveMediaListEntry) {
-    if (state.activeTab === 'home') loadMyList();
-    refreshMediaPage(mid);
-  } else {
-    showToast("Couldn't save — try again");
-  }
+  // Kept open on failure, with the edit intact, so Save can simply be tapped again.
+  if (mine) setSheetBusy(false);
+  showToast("Couldn't save — try again");
 }
 
 async function removeFromList() {
-  if (!editingEntry?.id) return;
+  if (!editingEntry?.id || sheetBusy) return;
+  const mid = editingMediaId;
+  const title = document.getElementById('list-edit-sub')?.textContent || 'Show';
   // Snapshot the entry first so we can re-create it on Undo
   const snapshot = {
-    mediaId: editingMediaId,
-    status: editingEntry.status,
-    scoreRaw: Math.round((editingEntry.score || 0) * 10),
+    mediaId: mid,
+    status: editingEntry.status || 'PLANNING',
     progress: editingEntry.progress || 0,
+    scoreRaw: Math.round((editingEntry.score || 0) * 10),
   };
   const mutation = `mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }`;
+  const session = sheetSession;
+  setSheetBusy('remove');
   // __mediaId is consumed by mutateList for the cache patch and stripped
   // before the request — DeleteMediaListEntry only takes the entry id, which
   // isn't enough to find the cards for this show.
-  const { data, queued } = await mutateList(mutation, { id: editingEntry.id, __mediaId: editingMediaId });
-  const mid = editingMediaId;
-  if (queued) {
-    closeListEditSheet();
-    showToast('Removal saved offline — will sync when you reconnect');
-    if (state.activeTab === 'home') loadMyList();
-    return;
-  }
-  if (!data?.DeleteMediaListEntry?.deleted) {
+  const res = await mutateList(mutation, { id: editingEntry.id, __mediaId: mid });
+  const mine = session === sheetSession;
+  if (!res.queued && !res.data?.DeleteMediaListEntry?.deleted) {
+    if (mine) setSheetBusy(false);
     showToast("Couldn't remove — try again");
     return;
   }
-  closeListEditSheet();
-  if (state.activeTab === 'home') loadMyList();
+  if (mine) closeListEditSheet();
   refreshMediaPage(mid);
-  showToast('Removed from your list', {
+  // No confirm() first: Undo makes the removal safe, and a native dialog on
+  // top of an installed app is unstyled and shows the site's origin.
+  let undone = false;
+  const queuedNote = res.offline ? ' offline — will sync when you reconnect' : ' — will retry automatically';
+  showToast(`Removed ${title}${res.queued ? queuedNote : ''}`, {
     actionLabel: 'Undo',
     onAction: async () => {
-      const restoreM = `mutation ($mediaId: Int, $status: MediaListStatus, $scoreRaw: Int, $progress: Int) {
-        SaveMediaListEntry(mediaId: $mediaId, status: $status, scoreRaw: $scoreRaw, progress: $progress) { id }
-      }`;
-      const restored = await anilist(restoreM, snapshot);
-      if (restored?.SaveMediaListEntry?.id) {
-        showToast('Restored');
-        if (state.activeTab === 'home') loadMyList();
-        refreshMediaPage(mid);
-      } else {
-        showToast("Couldn't restore — sorry");
-      }
+      if (undone) return;
+      undone = true;
+      // Through mutateList like any write, so every view — rows, counts,
+      // badges, the detail page — gets the entry back, and an offline Undo
+      // queues behind the removal instead of failing.
+      const r = await saveListEntry(snapshot);
+      if (r.data?.SaveMediaListEntry) showToast('Restored');
+      else if (r.queued) showToast(r.message);
+      else { undone = false; showToast("Couldn't restore — try again"); return; }
+      refreshMediaPage(mid);
     },
   });
 }
 
+// Status chips only SELECT — committing is the Save button's job, so a
+// single trip through the sheet can change progress and status together.
+// Picking Completed fills in the last episode, as AniList's own editor does:
+// "Completed at 5/12" read as 7 behind on a finished show.
+document.getElementById('list-edit-status')?.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (!chip || sheetBusy) return;
+  statusPicked = true;
+  setSheetStatus(chip.dataset.status);
+  if (chip.dataset.status === 'COMPLETED' && editingTotal) {
+    document.getElementById('list-edit-progress').value = editingTotal;
+    clampProgressField();
+  }
+});
+document.getElementById('list-edit-save-btn')?.addEventListener('click', saveListEdit);
+document.getElementById('list-edit-remove-btn')?.addEventListener('click', removeFromList);
+document.getElementById('score-minus')?.addEventListener('click', () => stepScore(-1));
+document.getElementById('score-plus')?.addEventListener('click', () => stepScore(1));
+document.getElementById('progress-minus')?.addEventListener('click', () => stepProgress(-1));
+document.getElementById('progress-plus')?.addEventListener('click', () => stepProgress(1));
+{
+  const input = document.getElementById('list-edit-progress');
+  input?.addEventListener('input', syncProgressButtons);
+  input?.addEventListener('change', clampProgressField);
+  input?.addEventListener('blur', clampProgressField);
+}
+
 let myListReqId = 0;
+let myListShown = new Map();   // mediaId → entry, for what's on the grid now
 
 function currentListStyle() {
   return LIST_STYLES.includes(state.listStyle) ? state.listStyle : 'classic';
 }
 // Grid cards are drawn in the classic card style; the other four styles are
-// row layouts.
-function myListOpts() {
+// row layouts. showStatus: the All list, where each row names its list.
+function myListOpts(showStatus = false) {
   const style = currentListStyle();
-  return { style: style === 'grid' ? 'classic' : style };
+  const o = { style: style === 'grid' ? 'classic' : style };
+  if (showStatus) o.showStatus = true;
+  return o;
+}
+
+// All is one list per status from AniList, each sorted on its own; flattened,
+// every sort but ours restarted at the top for each status ("A…Z, A…Z").
+// So All is sorted here, by the same key. Ties keep AniList's order.
+const fuzzyDateNum = (d) => (d && d.year ? d.year * 10000 + (d.month || 0) * 100 + (d.day || 0) : 0);
+const titleKey = (e) => (e.media?.title?.romaji || pickTitle(e.media?.title) || '').toLowerCase();
+const LIST_SORT_KEYS = {
+  MEDIA_AVERAGE_SCORE_DESC: (e) => e.media?.averageScore || 0,
+  PROGRESS_DESC: (e) => e.progress || 0,
+  UPDATED_TIME_DESC: (e) => e.updatedAt || 0,
+  STARTED_ON_DESC: (e) => fuzzyDateNum(e.startedAt),
+  MEDIA_POPULARITY_DESC: (e) => e.media?.popularity || 0,
+  ADDED_TIME_DESC: (e) => e.createdAt || 0,
+};
+function sortListEntries(entries, sort) {
+  if (sort === 'MEDIA_TITLE_ROMAJI') {
+    return entries.slice().sort((a, b) => titleKey(a).localeCompare(titleKey(b)));
+  }
+  const key = LIST_SORT_KEYS[sort];
+  return key ? entries.slice().sort((a, b) => key(b) - key(a)) : entries;
 }
 // Style and tint are classes on the container, so every rule for them is
 // scoped to My List — the schedule and other users' lists share the row
@@ -2454,10 +2701,12 @@ async function loadMyList(opts = {}) {
   `;
 
   const isAll = state.listStatus === 'ALL';
+  // All also asks for what its client-side sort needs (sortListEntries).
   const q = isAll
     ? `query ($userId: Int, $sort: [MediaListSort]) {
         MediaListCollection(userId: $userId, type: ANIME, sort: $sort) {
-          lists { isCustomList entries { id status score(format: POINT_10) progress media { ${mediaShape} } } }
+          lists { isCustomList entries { id status score(format: POINT_10) progress updatedAt createdAt
+            startedAt { year month day } media { ${mediaShape} popularity } } }
         }
       }`
     : `query ($userId: Int, $status: MediaListStatus, $sort: [MediaListSort]) {
@@ -2490,12 +2739,13 @@ async function loadMyList(opts = {}) {
   // that their list was empty — the single most alarming way this could fail,
   // and the thing that made a rate-limited refetch look like data loss.
   if (!result || !result.MediaListCollection) {
-    grid.innerHTML = `<div class="no-results" style="padding: 50px 20px;">
-      Couldn't load your list.
-      <button class="retry-btn" type="button" style="margin-top: 10px;">Retry</button>
+    grid.innerHTML = `<div class="state-panel" role="status">
+      <p class="state-panel-text">Couldn't load your list.</p>
+      <button class="retry-btn" type="button">Retry</button>
     </div>`;
     grid.querySelector('.retry-btn')?.addEventListener('click', () => loadMyList({ fresh: true }));
     delete grid.dataset.shape;
+    myListShown = new Map();
     return;
   }
   grid.dataset.shape = shape;
@@ -2503,27 +2753,50 @@ async function loadMyList(opts = {}) {
   // when no status is given, so in All every show you'd put in a custom list
   // appeared twice — and the All chip, which skips them, disagreed with the
   // rows beneath it.
+  //
+  // Membership is checked again here: a copy served from cache while it
+  // refreshes can still hold a show this device just moved or removed (see
+  // recentListEdits), and a row in the wrong list is worse than a moment's
+  // wait for the refresh.
   let entries = (result.MediaListCollection.lists || [])
     .filter(l => !l?.isCustomList)
-    .flatMap(l => l.entries || []);
-  if (isClientScoreSort) {
-    entries = entries.slice().sort((a, b) => (b.media?.averageScore || 0) - (a.media?.averageScore || 0));
-  }
+    .flatMap(l => l.entries || [])
+    // Copies: rows are edited in place by swipes and repaints, and those
+    // objects are the cache's own.
+    .map((e) => ({ ...e }))
+    .filter((e) => {
+      if (!e?.media) return false;
+      const edit = recentListEdit(e.media.id);
+      const status = edit ? edit.status : e.status;
+      return !!status && (isAll || status === state.listStatus);
+    });
+  // A swipe still being written keeps showing its number, not the copy's.
+  entries.forEach((e) => {
+    const w = _swipes.get(e.media.id);
+    if (w) Object.assign(e, { progress: w.cur.progress, status: w.cur.status });
+  });
+  if (isAll) entries = sortListEntries(entries, state.listSort);
+  else if (isClientScoreSort) entries = sortListEntries(entries, 'MEDIA_AVERAGE_SCORE_DESC');
+  myListShown = new Map(entries.map((e) => [e.media.id, e]));
+  const hadFocus = grid.contains(document.activeElement)
+    ? document.activeElement.closest('[data-media-id]')?.dataset.mediaId : null;
   if (entries.length === 0) {
-    grid.innerHTML = `<div class="no-results" style="padding: 50px 20px;">
-      Your <strong>${escapeHtml(listStatusLabel(state.listStatus))}</strong> list is empty.
+    grid.innerHTML = `<div class="state-panel" role="status">
+      <p class="state-panel-text">Your <strong>${escapeHtml(listStatusLabel(state.listStatus))}</strong> list is empty.</p>
     </div>`;
   } else if (asGrid) {
-    grid.innerHTML = entries.map((e) => renderListCard(e)).join('');
+    grid.innerHTML = entries.map((e) => renderListCard(e, { showStatus: isAll })).join('');
   } else {
     // The style travels with the row's handlers, so the repaint after a swipe
     // redraws it in the same style rather than falling back to classic.
-    const o = myListOpts();
+    const o = myListOpts(isAll);
     grid.innerHTML = entries.map((e) => renderListEntryRow(e, o)).join('');
     Array.from(grid.children).forEach((wrap, i) => {
       if (entries[i]) attachListRowHandlers(wrap, entries[i], o);
     });
   }
+  // A repaint under a keyboard user keeps their place.
+  if (hadFocus) grid.querySelector(`[data-media-id="${safeId(hadFocus)}"] [role="button"], [data-media-id="${safeId(hadFocus)}"][role="button"]`)?.focus();
   if (entries.length) {
     // Warm the top couple of rows — tapping a top-of-list show is the most
     // common action from Home, and touch has no hover to trigger the
@@ -2537,6 +2810,67 @@ async function loadMyList(opts = {}) {
   }
   }
 }
+
+// ---- Following list writes made anywhere ----
+// Every list write — the edit sheet, the detail page's +1, an Undo, a queued
+// write syncing — fires 'anilog-list-entry' once the caches are patched (see
+// api.js). The rows and cards on screen repaint from it in place; a show that
+// joined or left the list on screen reloads the list (from the patched cache,
+// so it's immediate); the counts are recounted with the edit laid over them.
+window.addEventListener('anilog-list-entry', (e) => {
+  const { mediaId, entry, source } = e.detail || {};
+  if (!mediaId) return;
+  recentListEdits.set(mediaId, {
+    status: entry ? (entry.status || recentListEdit(mediaId)?.status || null) : null,
+    at: Date.now(),
+    held: source === 'queued',
+  });
+  if (listCountsBase) paintCounts(listCountsBase);
+  if (_swipes.has(mediaId)) return;   // the swipe paints its own rows when it settles
+  if (entry) {
+    const fields = {};
+    ['progress', 'status', 'score'].forEach((k) => { if (entry[k] !== undefined) fields[k] = entry[k]; });
+    paintEntryOnRows(mediaId, fields);
+    const shown = myListShown.get(mediaId);
+    if (shown) {
+      Object.assign(shown, fields);
+      const card = document.querySelector(`#my-list-grid .list-card[data-media-id="${safeId(mediaId)}"]`);
+      if (card) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = renderListCard(shown, { showStatus: state.listStatus === 'ALL' });
+        if (tmp.firstElementChild) card.replaceWith(tmp.firstElementChild);
+      }
+    }
+  }
+  syncMyListMembership(mediaId, entry);
+});
+
+// Reload My List when a show joined or left the list on screen. Coalesced, so
+// a burst of synced writes is one reload. Off Home it waits: switching to
+// Home loads the list anyway.
+let _membershipReload = null;
+function syncMyListMembership(mediaId, entry) {
+  if (!state.user || state.activeTab !== 'home') return;
+  const grid = document.getElementById('my-list-grid');
+  if (!grid || grid.hidden) return;
+  const onScreen = myListShown.has(mediaId);
+  const belongs = !!entry && !!entry.status && (state.listStatus === 'ALL' || entry.status === state.listStatus);
+  if (onScreen === belongs) return;
+  if (_membershipReload) return;
+  _membershipReload = setTimeout(() => { _membershipReload = null; loadMyList(); }, 0);
+}
+
+// Rows and grid cards are role="button": Enter and Space open them, as they
+// would a real button. One delegated handler covers My List, the schedule and
+// other people's lists, whoever wired the click.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const t = e.target;
+  if (!(t instanceof Element) || !t.matches('.list-row[role="button"], .list-card[role="button"]')) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+  e.preventDefault();
+  t.click();
+});
 
 // ============ SOCIAL TAB (friends-only activity feed) ============
 let socialReqId = 0;
@@ -4444,23 +4778,6 @@ document.querySelectorAll('#relations-seg .seg-btn').forEach(b => {
   });
 });
 
-// Status chips now only SELECT — committing is the Save button's job, so a
-// single trip through the sheet can change progress and status together.
-document.querySelectorAll('#list-edit-status .chip').forEach(c => {
-  c.addEventListener('click', () => {
-    document.querySelectorAll('#list-edit-status .chip').forEach(x => x.classList.remove('active'));
-    c.classList.add('active');
-  });
-});
-document.getElementById('list-edit-save-btn').addEventListener('click', saveListEdit);
-
-// +/- step buttons around the episode field
-document.getElementById('progress-minus').addEventListener('click', () => stepProgress(-1));
-document.getElementById('progress-plus').addEventListener('click', () => stepProgress(1));
-document.getElementById('list-edit-progress').addEventListener('input', syncProgressButtons);
-document.getElementById('list-edit-remove-btn').addEventListener('click', () => {
-  if (confirm('Remove this anime from your list?')) removeFromList();
-});
 
 document.querySelectorAll('.seg[data-notif]').forEach(seg => {
   const key = seg.dataset.notif;
@@ -5055,7 +5372,9 @@ async function initNotifications() {
 }
 
 function onNotifBellTap() {
-  if (!state.user) return openSignInModal();
+  if (!state.accessToken) return openSignInModal();
+  // Signed in, but the Viewer fetch failed: a sign-in prompt can't fix that.
+  if (!state.user) return showToast('Can’t reach AniList right now — try again in a moment');
   openNotifications();
 }
 window.onNotifBellTap = onNotifBellTap;

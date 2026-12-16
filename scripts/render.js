@@ -528,12 +528,12 @@ function skeletonFillVARoles(el, n) {
 
 function skeletonFillRows(el, n) {
   el.innerHTML = Array(n).fill(`
-    <div class="list-row">
+    <div class="list-row list-row-skel" aria-hidden="true">
       <div class="list-row-cover skeleton"></div>
       <div class="list-row-body">
-        <div class="skeleton" style="height: var(--row-title-size); width: 70%; border-radius: 4px;"></div>
-        <div class="skeleton" style="height: var(--row-bar-h); border-radius: 999px; margin-top: 4px;"></div>
-        <div class="skeleton" style="height: var(--row-meta-size); width: 45%; border-radius: 4px; margin-top: 4px;"></div>
+        <div class="skeleton skel-row-title"></div>
+        <div class="skeleton skel-row-bar"></div>
+        <div class="skeleton skel-row-meta"></div>
       </div>
     </div>
   `).join('');
@@ -852,12 +852,20 @@ function renderVACharCard(edge) {
 
 // Where an entry stands — shared by every row and card style, which used to
 // each work this out for themselves.
+//
+// "Behind" is only a thing for a show you're watching. On Planning, Paused or
+// Dropped, "8 behind" in the alert colour reads as a nag about a show you
+// chose not to watch — and Grid already hid progress for Planning, so the
+// styles disagreed. An entry with no status (a bare schedule row) keeps the
+// arithmetic; nothing draws it there.
+const WATCHING_STATUSES = ['CURRENT', 'REPEATING'];
 function entryProgress(entry) {
   const m = entry.media;
   const progress = entry.progress || 0;
   const total = m.episodes || 0;
   const aired = airedCount(m);
-  const behind = Math.max(0, aired - progress);
+  const watching = !entry.status || WATCHING_STATUSES.includes(entry.status);
+  const behind = watching ? Math.max(0, aired - progress) : 0;
   const denom = total > 0 ? total : Math.max(aired, progress, 12);
   const pct = (n) => Math.max(0, Math.min(100, (n / denom) * 100));
   const nx = m.nextAiringEpisode;
@@ -910,6 +918,13 @@ function progressRing(p) {
 // Someone else's list (`opts.readonly`) draws the same row in the same style,
 // but without the swipe targets — their progress isn't yours to change — and
 // with their score labelled by `opts.scoreBy` (their name) rather than "you".
+//
+// `opts.showStatus` (the All list) names each row's list: there a Completed
+// row and a Watching one otherwise look exactly alike.
+//
+// Every row opens its show, so `.list-row` is a button to assistive tech and
+// the keyboard (Enter/Space open it, see the delegated handler in app.js).
+// The swipe targets behind it are decoration — the arrow keys do ±1.
 function renderListEntryRow(entry, opts) {
   const m = entry.media;
   if (!m) return '';
@@ -952,6 +967,8 @@ function renderListEntryRow(entry, opts) {
     (o.episode ? secondary : primary).push(`<strong>${progress}</strong>/${total || '?'}`);
   }
   if (!bare && behind > 0) primary.push(`<span class="behind">${behind} behind</span>`);
+  const tag = statusTag(entry, o);
+  if (tag) primary.unshift(tag);
 
   if (m.averageScore) {
     secondary.push(`<span class="row-score-community">★ ${(m.averageScore / 10).toFixed(1)}</span>`);
@@ -976,9 +993,8 @@ function renderListEntryRow(entry, opts) {
   const tintAttr = o.style ? ` style="--tint:${safeTint(m.coverImage?.color)}"` : '';
   return `
     <div class="list-row-wrap" data-media-id="${safeId(m.id)}"${tintAttr}>
-      ${swipe ? `<div class="list-row-action list-row-action-sub">−1</div>
-      <div class="list-row-action list-row-action-add">+1</div>` : ''}
-      <div class="list-row">
+      ${swipe ? SWIPE_TARGETS : ''}
+      <div class="list-row" ${rowButtonAttrs(swipe)}>
         <div class="list-row-cover" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</div>
         <div class="list-row-body">
           <div class="list-row-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>
@@ -991,6 +1007,21 @@ function renderListEntryRow(entry, opts) {
       </div>
     </div>
   `;
+}
+
+// The −1/+1 panels a swipe uncovers. Hidden from assistive tech: they're
+// what a drag reveals, not controls — the row's arrow keys are.
+const SWIPE_TARGETS = `<div class="list-row-action list-row-action-sub" aria-hidden="true">−1</div>
+      <div class="list-row-action list-row-action-add" aria-hidden="true">+1</div>`;
+
+function rowButtonAttrs(swipe) {
+  return `role="button" tabindex="0"${swipe ? ' aria-keyshortcuts="ArrowRight ArrowLeft"' : ''}`;
+}
+
+// Which list an entry is on, for the All view (opts.showStatus).
+function statusTag(entry, o) {
+  const label = o && o.showStatus ? LIST_STATUS_BADGES[entry.status] : '';
+  return label ? `<span class="lr-status">${label}</span>` : '';
 }
 
 // A cover colour, but only if it's actually a hex colour. It's written into a
@@ -1007,9 +1038,8 @@ function safeTint(c) {
 function styledRowShell(m, inner, rowClass, readonly) {
   return `
     <div class="list-row-wrap" data-media-id="${safeId(m.id)}" style="--tint:${safeTint(m.coverImage?.color)}">
-      ${readonly ? '' : `<div class="list-row-action list-row-action-sub">−1</div>
-      <div class="list-row-action list-row-action-add">+1</div>`}
-      <div class="list-row${rowClass ? ' ' + rowClass : ''}">
+      ${readonly ? '' : SWIPE_TARGETS}
+      <div class="list-row${rowClass ? ' ' + rowClass : ''}" ${rowButtonAttrs(!readonly)}>
         <div class="list-row-cover" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</div>
         ${inner}
       </div>
@@ -1031,9 +1061,14 @@ function renderStyledRow(entry, style, o = {}) {
     // The art runs the full height of the card, the "N new" pill takes the
     // right end of the title line, and progress becomes a hairline along the
     // card's foot.
+    // Your score before the community's, and labelled: on one ellipsised line
+    // the last item is the one cut, and at 360px that was yours — while with
+    // Cover Colours the two stars were the same colour and indistinguishable.
     const meta = [`<span><strong>${p.progress}</strong>/${total} eps</span>`];
+    const tag = statusTag(entry, o);
+    if (tag) meta.unshift(tag);
+    if (entry.score > 0) meta.push(`<span class="row-score-user">★ ${entry.score} ${scoreBy}</span>`);
     if (score) meta.push(`<span class="row-score-community">${score}</span>`);
-    if (entry.score > 0) meta.push(`<span class="row-score-user">★ ${entry.score}</span>`);
     return styledRowShell(m, `
       <div class="list-row-body">
         <div class="lr-head">${title}${p.behind ? `<span class="lr-pill">${p.behind} new</span>` : ''}</div>
@@ -1050,6 +1085,8 @@ function renderStyledRow(entry, style, o = {}) {
     // The ring replaces the bar and takes the empty right-hand side; the
     // body keeps the scores and what airs next.
     const scores = [];
+    const tag = statusTag(entry, o);
+    if (tag) scores.push(tag);
     if (score) scores.push(`<span class="row-score-community">${score}</span>`);
     if (entry.score > 0) scores.push(`<span class="row-score-user">★ ${entry.score} ${scoreBy}</span>`);
     const note = p.behind
@@ -1077,7 +1114,10 @@ function renderStyledRow(entry, style, o = {}) {
       ? `<strong class="dim">${formatShortHM(p.next.timeUntilAiring)}</strong><span>next ep</span>`
       : `<strong class="dim">✓</strong><span>${entry.status === 'COMPLETED' ? 'done' : 'up to date'}</span>`;
   const meta = [`Ep ${p.progress} of ${total}`];
-  if (score) meta.push(score);
+  const tag = statusTag(entry, o);
+  if (tag) meta.unshift(tag);
+  if (entry.score > 0) meta.push(`<span class="row-score-user">★ ${entry.score} ${scoreBy}</span>`);
+  if (score) meta.push(`<span class="row-score-community">${score}</span>`);
   return styledRowShell(m, `
     <div class="list-row-body">
       ${title}
@@ -1099,8 +1139,9 @@ function renderStyledRow(entry, style, o = {}) {
 // look at your own list rather than a browse grid.
 //
 // No swipe here: a poster has nowhere to put one. Tapping opens the detail
-// page, where the list controls are.
-function renderListCard(entry) {
+// page, where the list controls are. A button to the keyboard and to assistive
+// tech, like a row (Enter/Space: the delegated handler in app.js).
+function renderListCard(entry, opts) {
   const m = entry?.media;
   if (!m) return '';
   const p = entryProgress(entry);
@@ -1109,7 +1150,7 @@ function renderListCard(entry) {
   const art = (inner) => `<div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}${inner}</div>`;
   const title = `<div class="card-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>`;
   const open = (inner) => `
-    <div class="card list-card" data-media-id="${safeId(m.id)}" style="--tint:${tint}" onclick="openMedia(${safeId(m.id)})">${inner}</div>`;
+    <div class="card list-card" data-media-id="${safeId(m.id)}" style="--tint:${tint}" role="button" tabindex="0" onclick="openMedia(${safeId(m.id)})">${inner}</div>`;
 
   // One design: Grid is its own List Style, not a grid version of each row
   // style. A Planning card at 0/12 with an empty bar says nothing a Planning
@@ -1120,7 +1161,9 @@ function renderListCard(entry) {
           <span class="card-progress-n">${p.progress}/${total}</span>
           <span class="card-progress-track"><i style="width:${p.progressPct.toFixed(1)}%"></i></span>
         </div>` : '')}
-      ${title}${p.behind > 0 ? `<div class="card-behind">${p.behind} behind</div>` : ''}`);
+      ${title}${p.behind > 0 ? `<div class="card-behind">${p.behind} behind</div>` : ''}${
+        opts && opts.showStatus && LIST_STATUS_BADGES[entry.status]
+          ? `<div class="card-status">${LIST_STATUS_BADGES[entry.status]}</div>` : ''}`);
 }
 
 // ============ PROFILE STATISTICS ============

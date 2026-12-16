@@ -106,6 +106,9 @@
         <div class="empty-text">You're still signed in — AniList didn't answer. This usually clears on its own.</div>
         <button class="btn-primary" type="button" id="home-retry-btn">Try again</button>
       </div>
+      <!-- Offline edits waiting to sync, where they were made. The same line
+           sits on Profile; on Home it was invisible to the person swiping. -->
+      <div class="pending-writes" id="home-pending" role="status" hidden></div>
       <div class="list-rows" id="my-list-grid" hidden></div>
     </section>
 
@@ -811,7 +814,7 @@
       <!-- Your score, in the same sheet as progress and status, so one Save
            covers all three. It used to be reachable only from the show's page. -->
       <div class="progress-editor">
-        <button class="progress-step" type="button" id="score-minus" type="button" aria-label="Lower score">−</button>
+        <button class="progress-step" type="button" id="score-minus" aria-label="Lower score">−</button>
         <div class="progress-field">
           <span class="progress-label">Your score</span>
           <span class="progress-value">
@@ -819,16 +822,16 @@
             <span class="progress-total">/ 10</span>
           </span>
         </div>
-        <button class="progress-step" type="button" id="score-plus" type="button" aria-label="Raise score">+</button>
+        <button class="progress-step" type="button" id="score-plus" aria-label="Raise score">+</button>
       </div>
 
       <div class="status-grid" id="list-edit-status" role="group" aria-label="Status">
-        <button class="chip" type="button" data-status="CURRENT">Watching</button>
-        <button class="chip" type="button" data-status="PLANNING">Planning</button>
-        <button class="chip" type="button" data-status="COMPLETED">Completed</button>
-        <button class="chip" type="button" data-status="PAUSED">Paused</button>
-        <button class="chip" type="button" data-status="DROPPED">Dropped</button>
-        <button class="chip" type="button" data-status="REPEATING">Rewatching</button>
+        <button class="chip" type="button" aria-pressed="false" data-status="CURRENT">Watching</button>
+        <button class="chip" type="button" aria-pressed="false" data-status="PLANNING">Planning</button>
+        <button class="chip" type="button" aria-pressed="false" data-status="COMPLETED">Completed</button>
+        <button class="chip" type="button" aria-pressed="false" data-status="PAUSED">Paused</button>
+        <button class="chip" type="button" aria-pressed="false" data-status="DROPPED">Dropped</button>
+        <button class="chip" type="button" aria-pressed="false" data-status="REPEATING">Rewatching</button>
       </div>
       <div class="modal-actions">
         <button class="btn-primary" type="button" id="list-edit-save-btn">Save</button>

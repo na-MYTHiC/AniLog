@@ -77,8 +77,12 @@ function handler(S, opts={}){
       for(const [mid,e] of S.entries){
         if(want && e.status!==want) continue;
         if(allowed && !allowed.includes(e.status)) continue;
+        // mediaId and the dates are what the counts and All's client-side
+        // sort read; AniList has them on every MediaList.
         (byStatus[e.status]=byStatus[e.status]||[]).push(
-          {id:e.id,status:e.status,score:e.score,progress:e.progress,media:media(mid)});
+          {id:e.id,mediaId:mid,status:e.status,score:e.score,progress:e.progress,
+           updatedAt:e.updatedAt||1700000000+e.id,createdAt:e.createdAt||1690000000+e.id,
+           startedAt:{year:2023,month:1+(e.id%12),day:1},media:media(mid)});
       }
       const lists=Object.keys(byStatus).map(st=>({name:st,status:st,entries:byStatus[st]}));
       return J({MediaListCollection:{lists}});
@@ -89,6 +93,7 @@ function handler(S, opts={}){
       if(v.progress!==undefined) cur.progress=v.progress;
       if(v.score!==undefined) cur.score=v.score;
       if(v.scoreRaw!==undefined) cur.score=v.scoreRaw/10;   // 0–100 on every scoring scale
+      cur.updatedAt=Math.floor(Date.now()/1000);
       S.entries.set(mid,cur);
       return J({SaveMediaListEntry:{id:cur.id,status:cur.status,progress:cur.progress,score:cur.score}});
     }

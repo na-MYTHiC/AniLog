@@ -111,7 +111,7 @@ const truth = (S) => {
   {
     const { page } = await boot(b, { listStatus: 'CURRENT' }, (h) => async (route) => {
       const q = JSON.parse(route.request().postData() || '{}').query || '';
-      if (q.includes('isCustomList entries { status }')) return route.abort('failed');
+      if (q.includes('isCustomList entries { mediaId status }')) return route.abort('failed');
       return h(route);
     });
     await page.waitForTimeout(3500);
@@ -198,7 +198,7 @@ const truth = (S) => {
     await page.waitForTimeout(4000);
     const r = await page.evaluate(() => {
       const grid = document.getElementById('my-list-grid');
-      const panel = grid.querySelector('.no-results');
+      const panel = grid.querySelector('.state-panel');
       return {
         text: grid.textContent.replace(/\s+/g, ' ').trim().slice(0, 50),
         retry: !!grid.querySelector('.retry-btn'),

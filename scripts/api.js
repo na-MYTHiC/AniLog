@@ -651,12 +651,15 @@ function flushPendingWrites() {
   return _flushPromise;
 }
 
+// Profile's line and Home's (above the list the edits were made on).
 function updatePendingUI() {
-  const el = document.getElementById('pending-writes');
-  if (!el) return;
   const n = pendingWrites.length;
-  el.hidden = n === 0;
-  if (n > 0) el.textContent = `${n} ${n === 1 ? 'change' : 'changes'} waiting to sync`;
+  ['pending-writes', 'home-pending'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.hidden = n === 0;
+    if (n > 0) el.textContent = `${n} ${n === 1 ? 'change' : 'changes'} waiting to sync`;
+  });
 }
 
 window.addEventListener('online', () => { _flushStep = 0; flushPendingWrites(); _runQuietNow(); });

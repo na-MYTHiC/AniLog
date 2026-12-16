@@ -2176,6 +2176,9 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
   transition: filter 0.15s ease;
 }
 .list-row-action.armed { filter: brightness(1.15) saturate(1.2); }
+/* A move that can't happen (+1 at the last episode, −1 at 0): the label
+   fades and the row only gives a little (attachListRowHandlers). */
+.list-row-action.is-off { opacity: 0.35; filter: grayscale(1); }
 .list-row-action-add {
   right: 0;
   background: var(--accent);
@@ -2301,6 +2304,23 @@ body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px)
   color: var(--row-accent, var(--accent-text));
   font-weight: 700;
 }
+/* Which list a row is on — only in All, where rows from every list mix. */
+.lr-status,
+.card-status {
+  font-weight: 700;
+  color: var(--text);
+}
+.card-status {
+  margin-top: 2px;
+  font-size: var(--card-meta-size);
+  color: var(--text-dim);
+}
+/* Placeholder rows (skeletonFillRows): the title, bar and meta lines at the
+   row's own sizes, so the real rows land without a jump. */
+.skel-row-title { height: var(--row-title-size); width: 70%; border-radius: var(--radius-xs); }
+.skel-row-bar { height: var(--row-bar-h); margin-top: 4px; border-radius: var(--radius-pill); }
+.skel-row-meta { height: var(--row-meta-size); width: 45%; margin-top: 4px; border-radius: var(--radius-xs); }
+.list-row-skel { cursor: default; }
 
 
 /* ============ UPDATE BANNER ============
