@@ -55,8 +55,12 @@ Load order in `index.html` is significant — `config` → `state` → `api` →
 
 ```
 npm install playwright      # once
-bash tests/run.sh
+bash tests/run.sh           # PORT=8300 bash tests/run.sh to use another port
 ```
+
+`PORT` lets several checkouts (git worktrees, say) each test their own files
+at once; `run.sh` refuses to reuse a server that is serving a different
+checkout rather than quietly testing the wrong code.
 
 Each suite boots the real app from a local static server and points it at a
 fake AniList in `tests/anilist-fake.js` that answers the way the real one
@@ -81,6 +85,14 @@ Every one of these exists because something shipped broken:
 | `test-home` | the list dropdown's counts matching the server (and a failed count never showing zeros), switching list as one request, the Grid style persisting (and the old grid switch migrating to it) with its retry panel spanning the grid, All not repeating custom-list entries, the bell sitting in the bar and scrolling away with it, the first tab being called List, the back gesture closing the top layer then returning to the landing tab and asking before it leaves (through a CloseWatcher, so Chrome has no history navigation to animate, with a history-entry fallback), coming back to List keeping your place without flashing placeholders, steady row heights, and every List Style with and without Cover Colours — including a real swipe repainting in the same style and each Grid card being laid out as a real cell |
 | `test-api` | the API client: no failure shape (400, 403, `data: null`, a null `Page`) ever stored — Retry reaches the network, a relaunch loads, a poisoned install heals on boot; a heavy session against a fake enforcing 30/min with a 60s lockout never getting a 429; a 429 blocking every request until `Retry-After`, with the countdown on screen, then loading by itself; a CORS-less refusal backing off; typing and season-stepping costing one request; a show costing two; a write going out while reads wait |
 | `test-mobile` | the mobile contract: the notification badge being transparent and monochrome, no horizontal overflow and no touch target under 36px at four phone widths, no text field under 16px, carousels never scroll-snapping (it kills the fling), `[hidden]` beating every component's display rule, closed overlays being invisible rather than just off-screen, the status-bar strip Safari 26 tints from, and no inline styles in the markup |
+| `test-core` | the data layer under stress: writes for one show sent in order and coalesced in the offline queue, a newer edit never overwritten by an older queued one, queued writes patching every cached view, the queue cleared on sign-out and never replayed under another account, likes and replies never sent twice, stalled response bodies timing out, a joined low-priority request promoted, every `onFresh` caller called |
+| `test-security` | hostile data from AniList (cover colours, image URLs, trailer ids, stream links, HTML in names and text) through every screen: no script runs and no injected style applies |
+| `test-nav` | the page stack: whatever opens from inside a page lands on top, and Back (button, gesture, Escape) walks back through each page with its scroll and state intact |
+| `test-visual` | contrast of every text token, accent and status colour in light, dark and AMOLED; the Snow accent; safe areas; tap targets; no clipping at Spacious 360 |
+| `test-list` | swipes, the edit sheet, Remove and Undo agreeing with the server; one write per show in flight; All sorted across statuses; counts after a status change; rows reachable by keyboard |
+| `test-browse` | Search and Seasonal: filters as a draft until applied, counts always the current query's, recent searches only for real searches, Seasonal keeping its pages and scroll, the schedule's day rail, guests and late sign-in on the schedule, the date changing while the app is open |
+| `test-shell` | sign-in keeping preferences, the update flow (the new worker controls the page before the banner), a version's cached shell never mixing builds, offline launch, focus moving into each layer and back, push re-link after a change while closed |
+| `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render
@@ -151,6 +163,22 @@ The app also spends less: a show is two requests (core, and everything below
 the fold together) plus a low-priority friends row; search is debounced and a
 superseded query is cancelled before it spends budget; stepping through
 seasons loads only the one you stop on.
+
+**Writes are ordered, safe and honest.** Writes for one show go out one at a
+time in the order they were made, and the offline queue keeps one coalesced
+write per show, tagged with its account, so an older edit can never land on
+top of a newer one or under someone else's token. A queued write patches every
+cached view at once and replays the same way, firing `anilog-list-entry` so
+open pages repaint. Only list saves and deletes are retried blind; a like or a
+reply that may have reached AniList is read back instead of sent again.
+`mutateList()` returns a `message` to show — "Saved offline" or "Couldn't save
+yet — will retry" — and a write that fails while online retries on a backoff.
+
+**A stale copy beats an error.** When a request fails and any copy is cached,
+that copy is shown and a quiet background retry runs; the view repaints from
+`onFresh` when it lands. Nothing waits forever: the timeout covers reading the
+body, and `anilist()` always resolves. Notifications and the unread count are
+never cached at all (`{ cache: false }`).
 
 When a view is waiting on the limit it says so — "AniList is limiting
 requests — continuing in 40s", or "Pacing requests to stay under AniList's
@@ -288,16 +316,17 @@ Notes:
 
 GitHub Pages, served from the `main` branch root.
 
-Bump **both** `VERSION` in `sw.js` and the version string in `index.html`'s
-footer on every deploy — the service worker keys its cache off `VERSION`, so
+Bump `VERSION` in `sw.js`, the `anilog-build` meta tag in `index.html` (they
+must match — the worker refuses to install a shell whose HTML names another
+build) and the two visible version strings in `index.html` on every deploy — the service worker keys its cache off `VERSION`, so
 without a bump clients keep serving the old build.
 
 How a client picks the new build up: `sw.js` calls `skipWaiting()` on install,
 so the new worker always takes over, and the page decides what to do about it
-in the `controllerchange` handler. Within 8 seconds of page load it reloads
-silently (the app was just opened — nothing to preserve); after that it raises
-the update banner and lets the user choose, rather than yanking the page away
-mid-scroll.
+in the `controllerchange` handler: it raises the update banner and lets the
+user choose, rather than yanking the page away mid-scroll. The banner only
+appears once the new worker controls the page, so its Reload always loads the
+new build.
 
 Do **not** move that decision into the worker by dropping `skipWaiting()`.
 v4.49 tried it, and it stranded every client running older code: the new

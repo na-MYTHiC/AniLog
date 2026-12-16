@@ -19,7 +19,7 @@
 //   - Everything else (AniList GraphQL, AniList images) bypasses the worker —
 //     no stale data, no gigabytes of cover art.
 
-const VERSION = 'anilog-v126';
+const VERSION = 'anilog-v127';
 const SHELL = [
   './',
   './index.html',

@@ -271,7 +271,9 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     S.entries.get(1005).progress = 11; S.entries.get(1005).status = 'REPEATING';
     for (const id of [1000, 1005]) {
       await page.evaluate((i) => { Object.keys(cache).filter((k) => k.includes('externalLinks')).forEach((k) => { delete cache[k]; }); openMedia(i); }, id);
-      await wait(page, 1300);
+      // Wait for the button, not a fixed time: by this point the session has
+      // spent enough requests that the client may be pacing itself.
+      await page.waitForSelector('#detail-plus-btn', { timeout: 70000 });
       await page.evaluate(() => document.getElementById('detail-plus-btn').click());
       await wait(page, 900);
     }
@@ -448,7 +450,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     await page.evaluate(() => switchTab('social'));
     await wait(page, 1500);
     const first = await page.evaluate(() => document.querySelector('#social-feed .scroll-sentinel')?.textContent || '');
-    check('first-page failure says "Couldn\'t load this."', /Couldn't load this\./.test(first), first);
+    check('first-page failure says "Couldn\'t load." (not "more")', /Couldn.t load\./.test(first) && !/more/.test(first), first);
     await page.evaluate(() => document.querySelector('#social-feed .retry-btn').click());
     await wait(page, 1500);
     const n = await page.evaluate(() => ({ notice: !!document.querySelector('#social-feed .social-fallback-notice'),
