@@ -201,7 +201,7 @@ async function loadUserProfile(opts = {}) {
     if (statsSection) statsSection.hidden = true;
     return;
   }
-  if (u.name && u.name !== userProfileState.name) learnUserName(u.name);
+  if (u.name && !userProfileState.name) learnUserName(u.name);
   const s = u.statistics?.anime;
   const avatar = u.avatar?.large || u.avatar?.medium || '';
   hero.innerHTML = `

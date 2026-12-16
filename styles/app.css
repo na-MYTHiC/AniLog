@@ -1146,8 +1146,8 @@
   /* Inline 12px text is a 15px-tall target. The padding grows the hit area;
      the matching negative margin keeps the line where it was. */
   display: inline-block;
-  padding: 10px 0;
-  margin: -10px 0;
+  padding: 11px 0;
+  margin: -11px 0;
   transition: opacity 0.15s ease;
 }
 @media (hover: hover) {
