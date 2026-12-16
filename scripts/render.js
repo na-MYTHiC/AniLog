@@ -27,11 +27,20 @@
 // flight. It belongs here rather than at each call site: reload() clears the
 // grid as its first act, so a caller that painted skeletons beforehand just
 // had them thrown away a moment later.
+// emptyMessage (optional) is what an empty list says: a string, or a function
+// read at the moment the list turns out empty (Seasonal names the season that
+// is on screen then, not the one it was set up with).
+//
+// With the default renderer (cards) a show already in the grid is dropped
+// from later pages. AniList's popularity and trending orders shift between
+// requests, so page 2 can repeat the end of page 1 — and a studio can be
+// credited twice on one title. The DOM is the record of what's shown, so a
+// superseded request can't poison it the way a shared Set could.
 function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppend, skeletonFn, emptyMessage) {
   const render = renderer || renderCard;
+  const dedupeCards = !renderer;
   const sentinel = document.createElement('div');
   sentinel.className = 'scroll-sentinel';
-  sentinel.style.cssText = 'grid-column: 1/-1; padding: 18px; text-align: center; color: var(--text-dim); font-size: 12px;';
 
   let page = 1;
   let hasMore = true;
@@ -50,7 +59,7 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
   let ctrl = null;
   let loadOpts = {};
   // The last page failed. The next attempt, by Retry or by reload(), goes
-  // to the network.
+  // to the network — and nothing else retries it (see setupObserver).
   let failed = false;
 
   function clearSkeletons() {
@@ -63,9 +72,25 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
     // can remove exactly these later without touching real results.
     const holder = document.createElement('div');
     skeletonFn(holder);
+    // The rate-limit note leads the placeholders. In the sentinel, after
+    // them, it sat under a dozen grey cards below the fold, and the screen
+    // looked stuck for no stated reason.
+    holder.insertAdjacentHTML('afterbegin', apiWaitHtml());
     Array.from(holder.children).forEach((child) => {
       child.classList.add('is-placeholder');
       grid.insertBefore(child, sentinel);
+    });
+  }
+
+  function freshOnly(items) {
+    if (!dedupeCards) return items;
+    const seen = new Set(Array.from(
+      grid.querySelectorAll(':scope > .card[data-media-id]'), (el) => el.dataset.mediaId));
+    return items.filter((m) => {
+      const key = String(safeId(m?.id));
+      if (key === '0' || seen.has(key)) return false;
+      seen.add(key);
+      return true;
     });
   }
 
@@ -73,12 +98,11 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
     if (loading || !hasMore) return;
     loading = true;
     const myReq = reqId;
-    // Page 1 shows skeletons instead of the tiny sentinel caption; later
-    // pages show the caption, since real content already fills the screen.
-    // Either way the sentinel carries the rate-limit note, which stays hidden
-    // unless this load is actually waiting on AniList's limit — a minute of
-    // blank skeletons with no word of why reads as the app being broken.
-    sentinel.innerHTML = (page === 1 && typeof skeletonFn === 'function' ? '' : 'Loading…') + apiWaitHtml();
+    // Placeholders up (page 1): they carry the rate-limit note. Otherwise the
+    // sentinel says "Loading…" and carries it — it stays hidden unless this
+    // load is actually waiting on AniList's limit.
+    const placeholders = page === 1 && grid.querySelector(':scope > .is-placeholder');
+    sentinel.innerHTML = placeholders ? '' : 'Loading…' + apiWaitHtml();
     paintApiWait();
     const ctx = { signal: ctrl ? ctrl.signal : undefined, fresh: failed };
     if (loadOpts.priority) ctx.priority = loadOpts.priority;
@@ -88,12 +112,12 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
       // A null result means the request FAILED. Treated as `items: []` it
       // rendered the caller's empty message — "No results.", "No results for
       // this genre." — so an outage or a rate limit looked exactly like a
-      // genuinely empty page. Fall into the catch below, which already shows
-      // "Couldn't load more." with a Retry.
+      // genuinely empty page. Fall into the catch below, which shows the
+      // failure with a Retry.
       if (result === null || result === undefined) throw new Error('fetch failed');
       failed = false;
       loadOpts = {};   // a speculative first page doesn't make page 2 speculative
-      const items = result.items || [];
+      const items = freshOnly(result.items || []);
       clearSkeletons();
       sentinel.insertAdjacentHTML('beforebegin', items.map(render).join(''));
       if (typeof onAppend === 'function') onAppend(grid);
@@ -108,21 +132,31 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
         // observer never fires again and the list sat blank. Ask for the next
         // page straight away, a bounded number of times.
         if (!items.length && emptyRun < MAX_EMPTY_PAGES) queueMicrotask(loadNext);
-      } else if (appended === 0 && emptyMessage) {
-        sentinel.textContent = emptyMessage;
+        // The same stall when the page did add cards but the sentinel never
+        // left the observer's margin (a short page, or a scroll already at
+        // the bottom): no change in intersection, no callback. Look once the
+        // new cards are laid out.
+        else if (items.length) requestAnimationFrame(() => { if (myReq === reqId && nearEnd()) loadNext(); });
+      } else if (appended === 0) {
+        const msg = typeof emptyMessage === 'function' ? emptyMessage() : emptyMessage;
+        sentinel.innerHTML = msg
+          ? `<div class="state-panel" role="status"><p class="state-panel-text">${escapeHtml(msg)}</p></div>`
+          : '';
       } else {
-        sentinel.textContent = appended === 0 ? '' : '— end of list —';
+        sentinel.textContent = '— end of list —';
       }
     } catch (e) {
       if (myReq !== reqId) return;
       failed = true;
       clearSkeletons();
       // Rebuilt as a button so a failed page can be re-requested in place.
-      // The observer won't retry on its own: the sentinel is already in view,
-      // so no new intersection fires until something scrolls. The app also
-      // presses it for the user when the device comes back online or the app
-      // returns to the foreground (retryVisibleFailures in app.js).
-      sentinel.innerHTML = `<span>Couldn't load more.</span> <button class="retry-btn" type="button">Retry</button>`;
+      // The app also presses it for the user when the device comes back
+      // online or the app returns to the foreground (retryVisibleFailures in
+      // app.js). Nothing was loaded yet is not "more".
+      sentinel.innerHTML = `<div class="state-panel is-inline" role="status">
+        <span class="state-panel-text">${appended ? 'Couldn’t load more.' : 'Couldn’t load.'}</span>
+        <button class="retry-btn" type="button">Retry</button>
+      </div>`;
       const btn = sentinel.querySelector('.retry-btn');
       if (btn) btn.addEventListener('click', () => {
         sentinel.textContent = 'Loading…';
@@ -135,9 +169,23 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
     }
   }
 
+  // The sentinel is within the observer's margin of the visible area.
+  function nearEnd() {
+    if (!sentinel.isConnected || !scrollContainer) return false;
+    const box = scrollContainer.getBoundingClientRect();
+    if (!box.height) return false;   // a hidden tab or overlay
+    return sentinel.getBoundingClientRect().top < box.bottom + 400;
+  }
+
   function setupObserver() {
     if (observer) observer.disconnect();
+    // Never after a failure. Clearing the skeletons pulls the sentinel up
+    // into the margin, and the observer fired a second, automatic attempt —
+    // two retry chains per failure, eating the request budget during an
+    // outage and holding the error back by seconds. Retry, reload() and
+    // retryVisibleFailures are the ways back.
     observer = new IntersectionObserver((entries) => {
+      if (failed) return;
       if (entries.some((entry) => entry.isIntersecting)) loadNext();
     }, { root: scrollContainer, rootMargin: '400px 0px' });
     observer.observe(sentinel);
@@ -176,6 +224,9 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
       sentinel.textContent = '';
       showSkeletons();
     },
+    // Whether the last load failed (so a caller deciding "is this view still
+    // good to show as it is?" knows to load it again).
+    get failed() { return failed; },
     destroy() {
       if (observer) observer.disconnect();
       sentinel.remove();
@@ -187,8 +238,11 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
 // that is loading — the infinite-scroll sentinel, the detail skeleton, list
 // placeholders — and shown by paintApiWait() only while requests are actually
 // held back, so it disappears with the placeholder it lives in.
+//
+// Not a live region itself: it ticks every second, and a screen reader would
+// read out every tick. One shared live region says it once instead (below).
 function apiWaitHtml() {
-  return '<p class="muted-note api-wait" role="status" hidden></p>';
+  return '<p class="muted-note api-wait" hidden></p>';
 }
 
 // Fills every .api-wait on the page from apiStatus(). Two honest messages:
@@ -201,6 +255,7 @@ function paintApiWait() {
   const els = document.querySelectorAll('.api-wait');
   if (!els.length || typeof apiStatus !== 'function') {
     if (_apiWaitTicker) { clearInterval(_apiWaitTicker); _apiWaitTicker = null; }
+    announceApiWait('');
     return false;
   }
   const s = apiStatus();
@@ -215,9 +270,32 @@ function paintApiWait() {
     if (el.textContent !== text) el.textContent = text;
     el.hidden = !text;
   });
+  announceApiWait(text && Array.from(els).some((el) => el.getClientRects().length)
+    ? (s.blockedUntil > now ? 'blocked' : 'pacing') : '');
   if (text && !_apiWaitTicker) _apiWaitTicker = setInterval(paintApiWait, 1000);
   if (!text && _apiWaitTicker) { clearInterval(_apiWaitTicker); _apiWaitTicker = null; }
   return !!text;
+}
+
+// The spoken half of the note: once when a wait starts (or changes kind), not
+// once a second, and only when the note is actually on screen — a preload
+// waiting in a hidden tab is none of the listener's business.
+let _apiWaitSaid = '';
+function announceApiWait(kind) {
+  if (kind === _apiWaitSaid) return;
+  _apiWaitSaid = kind;
+  let live = document.getElementById('api-wait-live');
+  if (!live) {
+    live = document.createElement('div');
+    live.id = 'api-wait-live';
+    live.className = 'sr-only';
+    live.setAttribute('role', 'status');
+    document.body.appendChild(live);
+  }
+  live.textContent = kind === 'blocked'
+    ? 'AniList is limiting requests. Loading will continue by itself.'
+    : kind === 'pacing' ? 'Pacing requests to stay under AniList\u2019s limit. Loading will continue by itself.'
+    : '';
 }
 
 // Cover art as a real <img> rather than a CSS background-image. Only <img>
@@ -362,6 +440,11 @@ function formatWatchTime(minutes) {
 // answers, and a calendar week puts half of itself in the past by Thursday.
 // It also means every weekly show lands in exactly one bucket — a Monday show
 // viewed on Tuesday is six days out, still inside the window.
+//
+// Day and month names are English, like every other word in the app: in the
+// device locale a German phone read "Today · Mittwoch". Only the clock
+// (formatClock) follows the device, for its 12/24-hour convention.
+const APP_LOCALE = 'en-US';
 function scheduleWindow() {
   const days = [];
   for (let i = 0; i < 7; i++) {
@@ -370,7 +453,7 @@ function scheduleWindow() {
     start.setDate(start.getDate() + i);
     const end = new Date(start);
     end.setDate(end.getDate() + 1);
-    const weekday = start.toLocaleDateString(undefined, { weekday: 'long' });
+    const weekday = start.toLocaleDateString(APP_LOCALE, { weekday: 'long' });
     days.push({
       offset: i,
       from: Math.floor(start.getTime() / 1000),
@@ -379,10 +462,10 @@ function scheduleWindow() {
       // weekday alone is ambiguous once you're several days out, so the date
       // comes along in the section heading (not in the chip, which has to
       // stay one short word for seven of them to fit the rail).
-      chip: i === 0 ? 'Today' : start.toLocaleDateString(undefined, { weekday: 'short' }),
+      chip: i === 0 ? 'Today' : start.toLocaleDateString(APP_LOCALE, { weekday: 'short' }),
       title: i === 0 ? `Today · ${weekday}`
         : i === 1 ? `Tomorrow · ${weekday}`
-        : `${weekday} · ${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`,
+        : `${weekday} · ${start.toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' })}`,
     });
   }
   return days;
@@ -460,9 +543,19 @@ function applyDensity() {
 applyTheme();
 applyDensity();
 
+// For a JS scrollTo/scrollBy: 'smooth', unless the user asked for reduced
+// motion (the CSS media query doesn't reach scripted scrolling).
+function scrollBehavior() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
+
+// aria-pressed as well as the class: the selected segment was conveyed by
+// colour alone.
 function syncSegState(segId, key, value) {
   document.querySelectorAll(`#${segId} .seg-btn`).forEach(b => {
-    b.classList.toggle('active', b.dataset[key] === value);
+    const on = b.dataset[key] === value;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
   });
 }
 
@@ -473,10 +566,10 @@ function syncSegState(segId, key, value) {
 // from the density CSS vars so it doesn't fight the surrounding grid.
 function skeletonCard() {
   return `
-    <div class="card">
+    <div class="card" aria-hidden="true">
       <div class="card-image skeleton"></div>
-      <div class="skeleton" style="height: var(--card-title-size); border-radius: 4px; margin-top: var(--card-title-mt); width: 88%;"></div>
-      <div class="skeleton" style="height: var(--card-meta-size); border-radius: 4px; margin-top: 4px; width: 55%;"></div>
+      <div class="skeleton skel-card-title"></div>
+      <div class="skeleton skel-card-meta"></div>
     </div>`;
 }
 
@@ -498,7 +591,7 @@ function renderCarouselInto(el, media, onRetry) {
   // A failed row used to be a dead end — the only way back was leaving the
   // tab and returning. Give it a way to ask again in place.
   el.innerHTML = `
-    <div class="load-failed">
+    <div class="load-failed" role="status">
       <span>Couldn't load.</span>
       ${typeof onRetry === 'function' ? '<button class="retry-btn" type="button">Retry</button>' : ''}
     </div>`;
@@ -509,8 +602,6 @@ function renderCarouselInto(el, media, onRetry) {
     onRetry();
   });
 }
-
-// Home tab is the My List placeholder — no carousels to load until sign-in is wired.
 
 function skeletonFillVARoles(el, n) {
   el.innerHTML = Array(n).fill(`
@@ -642,11 +733,14 @@ function cardBadges(m) {
   return out.length ? `<div class="card-badges">${out.join('')}</div>` : '';
 }
 
+// A focusable button to the keyboard and to a screen reader (Enter and Space
+// are wired once in app.js, "CARD KEYS"). Not a <button>: a card holds block
+// content, which a button may not.
 function renderCard(m) {
   if (!m) return '';
   const score = m.averageScore ? `<div class="card-score">★ ${(m.averageScore / 10).toFixed(1)}</div>` : '';
   return `
-    <div class="card" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
+    <div class="card" role="button" tabindex="0" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
       <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
         ${coverImg(m.coverImage?.large)}
         ${score}

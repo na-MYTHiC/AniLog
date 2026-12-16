@@ -146,10 +146,10 @@ try {
 } catch (e) {}
 
 // Always compute the current anime season from today's date so the Seasonal
-// tab defaults to whatever's actually airing. Overrides whatever was in
-// localStorage (previously we shipped SPRING 2026 as a hardcoded default and
-// it stuck until the user manually navigated).
-(function setCurrentSeason() {
+// tab defaults to whatever's actually airing. Never saved (see savePrefs):
+// SPRING 2026 once shipped as a default and stuck until the user navigated.
+// app.js calls this again when the date moves under an open app.
+function setCurrentSeason() {
   const now = new Date();
   const month = now.getMonth(); // 0 = January
   const year = now.getFullYear();
@@ -160,19 +160,22 @@ try {
   else                  season = 'FALL';
   state.season = season;
   state.seasonYear = year;
-})();
+}
+setCurrentSeason();
 
 // Guarded: a full or unavailable localStorage must not throw out of every
 // settings handler. The in-memory state still applies for this session.
 function savePrefs() {
-  try { localStorage.setItem('anilog-prefs', JSON.stringify(state)); }
+  // The current season is worked out at every launch, never read back.
+  const { season, seasonYear, ...prefs } = state;
+  try { localStorage.setItem('anilog-prefs', JSON.stringify(prefs)); }
   catch (e) { console.warn('AniLog: could not save settings', e); }
 }
 
 // Mutable runtime state (not persisted). Each lives next to its first consumer
-// in app.js (currentMedia, seasonalView, searchReqId, etc.). The few overlay
+// in app.js (currentMedia, shownSeason, searchQuery, etc.). The few overlay
 // states below don't have an obvious home in app.js, so they live here.
-let categoryState  = { sort: 'POPULARITY_DESC', type: 'ANIME', isSeasonal: false };
+let categoryState  = { sort: 'POPULARITY_DESC', type: 'ANIME', limit: 0 };
 let genreState     = { genre: '', type: 'ANIME', sort: 'POPULARITY_DESC' };
 let studioState    = { id: null, name: '', sort: 'POPULARITY_DESC' };
 let staffState     = { id: null, name: '', sort: 'FAVOURITES_DESC' };
