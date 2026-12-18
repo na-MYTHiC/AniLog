@@ -94,6 +94,27 @@ $M body {
   background: var(--bg);
 }
 $M .app { background: var(--bg); }
+/* Numbers that change or sit in columns use tabular figures, so a ticking
+   countdown or a +1 doesn't shift the text beside it. */
+$M .dstat strong,
+$M .stat-tile-value,
+$M .stat-bar-count,
+$M .list-row-meta,
+$M .lr-big,
+$M .lr-ring-n,
+$M .card-score,
+$M .card-progress-n,
+$M .progress-value,
+$M .score-value,
+$M .list-title-count,
+$M .sort-option-count,
+$M .detail-airing,
+$M .list-btn-prog { font-variant-numeric: tabular-nums; }
+/* Big titles break into even lines instead of leaving one word alone. */
+$M .detail-title,
+$M .empty-title,
+$M .state-panel-title,
+$M .user-hero-name { text-wrap: balance; }
 $M ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 $M :focus-visible { outline-width: 2px; outline-offset: 1px; border-radius: var(--radius-xs); }
 
@@ -384,10 +405,11 @@ $M .overlay-title {
    opens, rather than rising the full height of the screen like a sheet.
    Scale, not a sideways slide: an overlay parked off to the side widens the
    document, and a phone lets you pan over to it. */
+/* Leaving is quicker than arriving, so going back never feels like a wait. */
 $M .overlay {
   transform: scale(0.985);
   opacity: 0;
-  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, visibility 0s linear 0.24s;
+  transition: transform 0.16s cubic-bezier(0.4, 0, 1, 1), opacity 0.14s ease-in, visibility 0s linear 0.16s;
 }
 $M .overlay.visible {
   transform: none;
@@ -551,7 +573,7 @@ $M .detail-airing {
 }
 $M .detail-airing svg { color: var(--accent-text); }
 $M .detail-actions .icon-btn { background: transparent; border: 1px solid var(--border); }
-$M .detail-desc { line-height: 1.65; color: var(--text); }
+$M .detail-desc { line-height: 1.65; color: var(--text); font-size: var(--fs-lg); max-width: 68ch; }
 $M .desc-toggle { font-weight: 500; }
 $M .character-image { border-radius: var(--radius-sm); }
 $M .stream-btn { border-radius: var(--radius-sm); }
