@@ -280,10 +280,19 @@ const overflowX = (page) => page.evaluate(() => {
       pick.spacious && pick.cozy && pick.classic, JSON.stringify(pick));
     await page.evaluate(() => switchTab('search'));
     await page.waitForTimeout(1500);
-    const rows = await page.evaluate(() => [...document.querySelectorAll('#tab-search .carousel')]
-      .map(c => [...c.querySelectorAll('.card')].map(k => Math.round(k.getBoundingClientRect().height)))
-      .filter(h => h.length > 1));
-    check('every card in a Search row is the same height', rows.length > 0 && rows.every(h => new Set(h).size === 1), JSON.stringify(rows.map(r => [...new Set(r)])));
+    const box = await page.evaluate(() => {
+      const c = document.querySelector('#tab-search .carousel .card');
+      const cs = getComputedStyle(c);
+      return { border: cs.borderTopWidth, bg: cs.backgroundColor };
+    });
+    check('Search cards are bare posters, not boxes', box.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(box.bg), JSON.stringify(box));
+    await page.evaluate(() => { switchTab('home'); state.listStyle = 'grid'; loadMyList(); });
+    await page.waitForTimeout(1200);
+    const subs = await page.evaluate(() => [...document.querySelectorAll('#my-list-grid .list-card')]
+      .map(c => !!c.querySelector('.card-sub')));
+    check('every My List grid card carries a line under its title', subs.length > 0 && subs.every(Boolean), JSON.stringify(subs));
+    await page.evaluate(() => { state.listStyle = 'classic'; loadMyList(); switchTab('search'); });
+    await page.waitForTimeout(800);
     const pill = await page.evaluate(() => {
       const btn = document.querySelector('.nav-btn.active');
       const before = getComputedStyle(btn, '::before');

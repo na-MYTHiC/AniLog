@@ -304,35 +304,53 @@ $M .detail-section {
 /* ============ CARDS ============
    Gallery cards: the cover on top, the title on the card itself, a hairline
    round the whole thing. */
+/* Browse cards (Search, Seasonal, genre and studio pages, carousels) are
+   bare posters: the cover with a hairline edge and the text under it, no
+   box. Boxes left uneven blank space under short titles. Only My List's grid
+   cards are boxed, and they always carry two lines (listCardSubLine). */
 $M .card-image {
   box-shadow: none;
   border-radius: var(--card-radius);
 }
-$M .grid .card,
-$M .carousel .card {
+$M .card-image::before {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+  z-index: 2;
+  pointer-events: none;
+}
+$M .grid .list-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: calc(var(--card-radius) + 2px);
-  padding-bottom: 8px;
+  padding-bottom: 9px;
   overflow: hidden;
-  transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+  transition: background 0.12s ease, transform 0.12s ease;
 }
-$M .grid .card .card-image,
-$M .carousel .card .card-image { border-radius: 0; }
-$M .grid .card .card-title,
-$M .carousel .card .card-title,
-$M .grid .card .card-meta,
-$M .carousel .card .card-meta,
-$M .grid .card .card-badges,
-$M .carousel .card .card-badges,
-$M .grid .card .card-behind,
-$M .grid .card .card-status { padding-left: 8px; padding-right: 8px; }
+$M .grid .list-card .card-image { border-radius: 0; }
+$M .grid .list-card .card-image::before { display: none; }
+$M .grid .list-card .card-title,
+$M .grid .list-card .card-sub,
+$M .grid .list-card .card-status { padding-left: 9px; padding-right: 9px; }
+@media (hover: hover) { $M .grid .list-card:hover { background: var(--surface-2); } }
+$M .card-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: var(--card-meta-size);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+$M .card-sub > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+$M .card-sub .card-behind { margin: 0; font-weight: 600; }
+$M .card-sub-score { flex-shrink: 0; margin-left: auto; color: var(--text-dim); }
+$M .card-sub-score.is-you { color: var(--accent-text); font-weight: 600; }
 $M .card-title { font-weight: 600; letter-spacing: -0.005em; }
 $M .card:active { transform: scale(0.985); }
-@media (hover: hover) {
-  $M .grid .card:hover,
-  $M .carousel .card:hover { background: var(--surface-2); }
-}
 $M .card-score {
   background: rgba(15, 15, 15, 0.72);
   border-radius: var(--radius-xs);
@@ -340,13 +358,6 @@ $M .card-score {
 }
 $M .card-badge { border-radius: var(--radius-xs); font-weight: 600; }
 $M .carousel { padding-bottom: 14px; margin-bottom: -10px; }
-/* Every card in a row is the same height, whatever its title length or
-   whether it carries a list badge: carousels stretch their cards, and the
-   title always reserves two lines. */
-$M .carousel { align-items: stretch; }
-$M .grid .card .card-title,
-$M .carousel .card .card-title { min-height: calc(2 * 1.3em); }
-
 /* Spacious: two columns of bigger covers, not one column of posters the
    width of the phone — those were blown up past the image's resolution and
    showed one show per screen. coverImg() switches these to the extraLarge
@@ -365,6 +376,23 @@ $M .list-row-cover { box-shadow: none; border-radius: var(--radius-xs); outline:
 $M .list-row-title { font-weight: 600; letter-spacing: -0.01em; }
 @media (hover: hover) { $M .list-row:hover { background: var(--surface); } }
 $M .list-row-bar { height: max(3px, calc(var(--row-bar-h) - 1px)); }
+/* Use the cover's full height. The text used to sit in a band across the
+   middle of the cover with empty space above and below it; now the title
+   starts at the top (two lines when it needs them), the details follow, and
+   the progress bar sits on the bottom edge, level with the cover's foot. */
+$M .list-row { align-items: stretch; }
+$M .list-row > .list-row-body {
+  justify-content: space-between;
+  padding: 2px 0 3px;
+}
+$M .list-row-body > .list-row-bar { order: 5; }
+$M .list-row-title {
+  -webkit-line-clamp: 2;
+  font-size: calc(var(--row-title-size) + 0.5px);
+  line-height: 1.25;
+}
+$M .list-row-meta { font-size: calc(var(--row-meta-size) + 0.5px); line-height: 1.35; }
+$M .lr-head { align-items: flex-start; }
 
 /* ============ NAVIGATION: BOTTOM BAR ============ */
 $M .bottombar {

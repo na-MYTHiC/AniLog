@@ -305,35 +305,53 @@
 /* ============ CARDS ============
    Gallery cards: the cover on top, the title on the card itself, a hairline
    round the whole thing. */
+/* Browse cards (Search, Seasonal, genre and studio pages, carousels) are
+   bare posters: the cover with a hairline edge and the text under it, no
+   box. Boxes left uneven blank space under short titles. Only My List's grid
+   cards are boxed, and they always carry two lines (listCardSubLine). */
 :root[data-design="modern"] .card-image {
   box-shadow: none;
   border-radius: var(--card-radius);
 }
-:root[data-design="modern"] .grid .card,
-:root[data-design="modern"] .carousel .card {
+:root[data-design="modern"] .card-image::before {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+  z-index: 2;
+  pointer-events: none;
+}
+:root[data-design="modern"] .grid .list-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: calc(var(--card-radius) + 2px);
-  padding-bottom: 8px;
+  padding-bottom: 9px;
   overflow: hidden;
-  transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+  transition: background 0.12s ease, transform 0.12s ease;
 }
-:root[data-design="modern"] .grid .card .card-image,
-:root[data-design="modern"] .carousel .card .card-image { border-radius: 0; }
-:root[data-design="modern"] .grid .card .card-title,
-:root[data-design="modern"] .carousel .card .card-title,
-:root[data-design="modern"] .grid .card .card-meta,
-:root[data-design="modern"] .carousel .card .card-meta,
-:root[data-design="modern"] .grid .card .card-badges,
-:root[data-design="modern"] .carousel .card .card-badges,
-:root[data-design="modern"] .grid .card .card-behind,
-:root[data-design="modern"] .grid .card .card-status { padding-left: 8px; padding-right: 8px; }
+:root[data-design="modern"] .grid .list-card .card-image { border-radius: 0; }
+:root[data-design="modern"] .grid .list-card .card-image::before { display: none; }
+:root[data-design="modern"] .grid .list-card .card-title,
+:root[data-design="modern"] .grid .list-card .card-sub,
+:root[data-design="modern"] .grid .list-card .card-status { padding-left: 9px; padding-right: 9px; }
+@media (hover: hover) { :root[data-design="modern"] .grid .list-card:hover { background: var(--surface-2); } }
+:root[data-design="modern"] .card-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: var(--card-meta-size);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root[data-design="modern"] .card-sub > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+:root[data-design="modern"] .card-sub .card-behind { margin: 0; font-weight: 600; }
+:root[data-design="modern"] .card-sub-score { flex-shrink: 0; margin-left: auto; color: var(--text-dim); }
+:root[data-design="modern"] .card-sub-score.is-you { color: var(--accent-text); font-weight: 600; }
 :root[data-design="modern"] .card-title { font-weight: 600; letter-spacing: -0.005em; }
 :root[data-design="modern"] .card:active { transform: scale(0.985); }
-@media (hover: hover) {
-  :root[data-design="modern"] .grid .card:hover,
-  :root[data-design="modern"] .carousel .card:hover { background: var(--surface-2); }
-}
 :root[data-design="modern"] .card-score {
   background: rgba(15, 15, 15, 0.72);
   border-radius: var(--radius-xs);
@@ -341,13 +359,6 @@
 }
 :root[data-design="modern"] .card-badge { border-radius: var(--radius-xs); font-weight: 600; }
 :root[data-design="modern"] .carousel { padding-bottom: 14px; margin-bottom: -10px; }
-/* Every card in a row is the same height, whatever its title length or
-   whether it carries a list badge: carousels stretch their cards, and the
-   title always reserves two lines. */
-:root[data-design="modern"] .carousel { align-items: stretch; }
-:root[data-design="modern"] .grid .card .card-title,
-:root[data-design="modern"] .carousel .card .card-title { min-height: calc(2 * 1.3em); }
-
 /* Spacious: two columns of bigger covers, not one column of posters the
    width of the phone — those were blown up past the image's resolution and
    showed one show per screen. coverImg() switches these to the extraLarge
@@ -366,6 +377,23 @@
 :root[data-design="modern"] .list-row-title { font-weight: 600; letter-spacing: -0.01em; }
 @media (hover: hover) { :root[data-design="modern"] .list-row:hover { background: var(--surface); } }
 :root[data-design="modern"] .list-row-bar { height: max(3px, calc(var(--row-bar-h) - 1px)); }
+/* Use the cover's full height. The text used to sit in a band across the
+   middle of the cover with empty space above and below it; now the title
+   starts at the top (two lines when it needs them), the details follow, and
+   the progress bar sits on the bottom edge, level with the cover's foot. */
+:root[data-design="modern"] .list-row { align-items: stretch; }
+:root[data-design="modern"] .list-row > .list-row-body {
+  justify-content: space-between;
+  padding: 2px 0 3px;
+}
+:root[data-design="modern"] .list-row-body > .list-row-bar { order: 5; }
+:root[data-design="modern"] .list-row-title {
+  -webkit-line-clamp: 2;
+  font-size: calc(var(--row-title-size) + 0.5px);
+  line-height: 1.25;
+}
+:root[data-design="modern"] .list-row-meta { font-size: calc(var(--row-meta-size) + 0.5px); line-height: 1.35; }
+:root[data-design="modern"] .lr-head { align-items: flex-start; }
 
 /* ============ NAVIGATION: BOTTOM BAR ============ */
 :root[data-design="modern"] .bottombar {

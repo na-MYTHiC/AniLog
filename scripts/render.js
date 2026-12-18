@@ -1405,9 +1405,27 @@ function renderListCard(entry, opts) {
           <span class="card-progress-n">${p.progress}/${total}</span>
           <span class="card-progress-track"><i style="width:${p.progressPct.toFixed(1)}%"></i></span>
         </div>` : '')}
-      ${title}${p.behind > 0 ? `<div class="card-behind">${p.behind} behind</div>` : ''}${
+      ${title}${isModern() ? listCardSubLine(entry, p) : p.behind > 0 ? `<div class="card-behind">${p.behind} behind</div>` : ''}${
         opts && opts.showStatus && LIST_STATUS_BADGES[entry.status]
           ? `<div class="card-status">${LIST_STATUS_BADGES[entry.status]}</div>` : ''}`);
+}
+
+// Modern's line under a My List grid card: where you stand, then the
+// score, so every card carries the same two lines instead of some ending at
+// the title. Behind beats everything; otherwise the next episode, or that
+// you're caught up / finished.
+function listCardSubLine(entry, p) {
+  const m = entry.media;
+  let where = '';
+  if (p.behind > 0) where = `<span class="card-behind">${p.behind} behind</span>`;
+  else if (p.next) where = `<span>Ep ${safeId(p.next.episode)} in ${formatShortHM(p.next.timeUntilAiring)}</span>`;
+  else if (entry.status === 'COMPLETED') where = '<span>Finished</span>';
+  else if (WATCHING_STATUSES.includes(entry.status)) where = '<span>Caught up</span>';
+  const mine = entry.score > 0 ? entry.score : null;
+  const avg = m.averageScore ? (m.averageScore / 10).toFixed(1) : null;
+  const score = mine != null ? `<span class="card-sub-score is-you">★ ${escapeHtml(String(mine))}</span>`
+    : avg ? `<span class="card-sub-score">★ ${avg}</span>` : '';
+  return where || score ? `<div class="card-sub">${where}${score}</div>` : '';
 }
 
 // ============ PROFILE STATISTICS ============
