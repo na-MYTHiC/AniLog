@@ -41,7 +41,7 @@ for t in regress test-mylist test-mylist-fresh test-realflow test-ratelimit \
          test-mobile test-home test-api \
          test-core test-security test-nav test-visual \
          test-list test-browse test-shell \
-         test-detail-social; do
+         test-detail-social test-modern; do
   printf '%-24s ' "$t"
   if out=$(cd tests && timeout 300 node "$t.js" 2>&1); then echo ok
   else echo FAILED; echo "$out" | tail -12; fail=1; fi

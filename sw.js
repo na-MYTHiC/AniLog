@@ -19,12 +19,13 @@
 //   - Everything else (AniList GraphQL, AniList images) bypasses the worker —
 //     no stale data, no gigabytes of cover art.
 
-const VERSION = 'anilog-v127';
+const VERSION = 'anilog-v128';
 const SHELL = [
   './',
   './index.html',
   './styles/base.css',
   './styles/app.css',
+  './styles/modern.css',
   './scripts/config.js',
   './scripts/state.js',
   './scripts/api.js',
@@ -46,7 +47,7 @@ const SHELL = [
 
 // The files the app cannot run without. If any of these can't be fetched, the
 // install must FAIL rather than activate — see below.
-const CRITICAL = SHELL.slice(0, 10);   // './' through './manifest.json'
+const CRITICAL = SHELL.slice(0, 11);   // './' through './manifest.json'
 
 // Fills this build's cache with the shell.
 //

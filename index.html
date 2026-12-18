@@ -8,21 +8,30 @@
 <!-- The build this HTML belongs to. Must equal VERSION in sw.js: the worker
      refuses to install a shell whose HTML names another build, so one
      version's page never runs on another's scripts. Bump both together. -->
-<meta name="anilog-build" content="anilog-v127">
+<meta name="anilog-build" content="anilog-v128">
 <!-- The saved theme, applied before the first frame. app.js does this too,
      but only once every script has loaded — until then the page painted in
      the default Dark and then switched, so an AMOLED launch went black
      (launch screen) → grey (first frame) → black. Colours match base.css. -->
 <script>
   try {
-    var t = JSON.parse(localStorage.getItem('anilog-prefs') || '{}').theme;
+    var p = JSON.parse(localStorage.getItem('anilog-prefs') || '{}');
+    var t = p.theme, modern = p.design === 'modern';
     if (t) document.documentElement.setAttribute('data-theme', t);
-    var bg = { light: '#f7f7fa', amoled: '#000000' }[t] || '#0d0d12';
+    // Classic or Modern (styles/modern.css). Its own backgrounds, so the
+    // status bar matches from the first frame either way.
+    document.documentElement.setAttribute('data-design', modern ? 'modern' : 'classic');
+    var bg = modern
+      ? ({ light: '#ffffff', amoled: '#000000' }[t] || '#191919')
+      : ({ light: '#f7f7fa', amoled: '#000000' }[t] || '#0d0d12');
     document.querySelector('meta[name="theme-color"]').setAttribute('content', bg);
   } catch (e) {}
 </script>
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/app.css">
+<!-- The Modern design. Every rule is scoped to :root[data-design="modern"],
+     so with Classic chosen this file changes nothing. -->
+<link rel="stylesheet" href="styles/modern.css">
 
 <!-- Warm both AniList endpoints at parse time. GraphQL is the first request
      the app fires; the image CDN gets hit as soon as covers render — going
@@ -391,6 +400,16 @@
       <div class="settings-group">
         <div class="settings-row">
           <div>
+            <div class="settings-label">Design</div>
+            <div class="settings-sub">Classic is the original look. Modern is the redesign.</div>
+          </div>
+          <div class="seg" id="design-seg" role="group" aria-label="Design">
+            <button class="seg-btn active" type="button" data-design="classic">Classic</button>
+            <button class="seg-btn" type="button" data-design="modern">Modern</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div>
             <div class="settings-label">Theme</div>
             <div class="settings-sub">Light, dark, or true black for OLED screens</div>
           </div>
@@ -597,7 +616,7 @@
             <div class="settings-label">App version</div>
             <!-- The check's result has its own line, so it never replaces the
                  version number. -->
-            <div class="settings-sub">v5.11</div>
+            <div class="settings-sub">v5.12</div>
             <div class="settings-sub" id="update-status" role="status"></div>
           </div>
           <button class="btn-secondary" type="button" id="update-check-btn">Check for updates</button>
@@ -627,7 +646,7 @@
       </div>
 
       <div class="app-footer">
-        AniLog · v5.11 · Powered by AniList
+        AniLog · v5.12 · Powered by AniList
       </div>
     </div>
   </div>

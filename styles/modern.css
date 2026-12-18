@@ -1,0 +1,712 @@
+/* GENERATED from styles/modern.src.css by tools/build-modern.sh — edit the source. */
+/* AniLog — Modern design.
+ *
+ * The redesign, chosen in Settings → Appearance → Design. Every rule here is
+ * scoped to :root[data-design="modern"], so with Classic chosen this file
+ * changes nothing: Classic is base.css + app.css exactly as they were.
+ *
+ * The look borrows from document-style tools like Notion and Linear: warm
+ * neutral surfaces instead of tinted ones, hairline borders instead of
+ * shadows, one quiet type family with a strong title, small corners, and the
+ * accent kept for the things you act on (primary buttons, progress, links)
+ * rather than spread over every selected state. Selected states are drawn the
+ * way a desktop app draws them: a raised neutral segment, a grey row.
+ *
+ * On wide screens the bottom bar becomes a left sidebar and the app fills
+ * the window instead of sitting in a phone-sized frame.
+ *
+ * Source: styles/modern.src.css, with `:root[data-design="modern"]` standing for the scope selector.
+ * tools/build-modern.sh expands it into styles/modern.css (the file the page
+ * loads). Edit the source and rerun the script; never edit modern.css.
+ */
+
+/* ============ TOKENS ============ */
+:root[data-design="modern"] {
+  color-scheme: dark;
+  --bg: #191919;
+  --surface: #202020;
+  --surface-2: #2b2b2b;
+  --border: rgba(255, 255, 255, 0.085);
+  --text: #ebebea;
+  --text-dim: #a5a5a1;
+  --text-faint: #9a9a96;
+  --text-decor: #6e6e6b;
+  --hover: rgba(255, 255, 255, 0.055);
+  --raised: #373737;
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --st-planning: #8a8a86;
+  --body-bg: var(--bg);
+
+  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --fs-micro: 10.5px;
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-body: 14.5px;
+  --fs-lg: 15px;
+  --fs-title: 16px;
+  --fs-2xl: 20px;
+  --fs-3xl: 24px;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --card-radius: 6px;
+
+  --bottombar-h: 60px;
+  --sidebar-w: 240px;
+}
+:root[data-design="modern"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f7f7f5;
+  --surface-2: #efeeec;
+  --border: rgba(55, 53, 47, 0.11);
+  --text: #2f2e2b;
+  --text-dim: #5f5e5a;
+  --text-faint: #6a6964;
+  --text-decor: #9b9a97;
+  --hover: rgba(55, 53, 47, 0.06);
+  --raised: #ffffff;
+  --shadow-pop: 0 0 0 1px rgba(15, 15, 15, 0.06), 0 6px 20px rgba(15, 15, 15, 0.12);
+  --st-planning: #787774;
+  --body-bg: var(--bg);
+}
+:root[data-design="modern"][data-theme="amoled"] {
+  --bg: #000000;
+  --surface: #0e0e0e;
+  --surface-2: #1c1c1c;
+  --border: rgba(255, 255, 255, 0.09);
+  --text-dim: #9f9f9b;
+  --text-faint: #92928e;
+  --text-decor: #66665f;
+  --raised: #2a2a2a;
+  --hover: rgba(255, 255, 255, 0.06);
+}
+/* Density: the browse grids lose their heavy corners at every size. */
+:root[data-design="modern"][data-density] { --card-radius: 6px; }
+
+/* ============ BASE ============ */
+:root[data-design="modern"] body {
+  font-family: var(--font);
+  letter-spacing: -0.006em;
+  background: var(--bg);
+}
+:root[data-design="modern"] .app { background: var(--bg); }
+:root[data-design="modern"] ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+:root[data-design="modern"] :focus-visible { outline-width: 2px; outline-offset: 1px; border-radius: var(--radius-xs); }
+
+/* Tab content fades in place — no slide, which read as the page moving. */
+@keyframes modernFade { from { opacity: 0; } to { opacity: 1; } }
+:root[data-design="modern"] .tab { animation: modernFade 0.14s ease-out; }
+
+/* ============ BUTTONS ============ */
+:root[data-design="modern"] .btn-primary {
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  padding: 10px 18px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  transition: filter 0.12s ease, transform 0.12s ease;
+}
+:root[data-design="modern"] .btn-secondary {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  padding: 10px 18px;
+}
+@media (hover: hover) {
+  :root[data-design="modern"] .btn-secondary:hover { background: var(--hover); }
+  :root[data-design="modern"] .btn-primary:hover { filter: brightness(1.06); }
+}
+:root[data-design="modern"] .btn-primary.list-btn-on {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: none;
+}
+:root[data-design="modern"] .btn-primary.list-btn-on svg { color: var(--accent-text); }
+:root[data-design="modern"] .icon-btn {
+  background: transparent;
+  color: var(--text-dim);
+  border-radius: var(--radius-sm);
+}
+@media (hover: hover) {
+  :root[data-design="modern"] .icon-btn:hover { background: var(--hover); color: var(--text); }
+}
+:root[data-design="modern"] .icon-btn:active { background: var(--hover); transform: none; }
+:root[data-design="modern"] .back-btn { color: var(--text-dim); border-radius: var(--radius-sm); }
+@media (hover: hover) { :root[data-design="modern"] .back-btn:hover { background: var(--hover); color: var(--text); } }
+:root[data-design="modern"] .section-link,
+:root[data-design="modern"] .text-link { font-weight: 500; }
+:root[data-design="modern"] .retry-btn { border-radius: var(--radius-sm); }
+
+/* ============ SEGMENTED CONTROLS ============
+   The chosen option is a raised neutral tile on a grey track — the accent
+   fill made every settings row shout. */
+:root[data-design="modern"] .seg {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+:root[data-design="modern"] .seg-btn {
+  min-height: 36px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  color: var(--text-dim);
+  font-weight: 500;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+:root[data-design="modern"] .seg-btn.active {
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--border);
+}
+@media (hover: hover) {
+  :root[data-design="modern"] .seg-btn:not(.active):hover { color: var(--text); background: var(--hover); }
+}
+
+/* ============ CHIPS & TAGS ============ */
+:root[data-design="modern"] .chip {
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-dim);
+  font-weight: 500;
+}
+@media (hover: hover) { :root[data-design="modern"] .chip:not(.active):hover { background: var(--hover); color: var(--text); } }
+:root[data-design="modern"] .chip.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+:root[data-design="modern"] .chip.active .chip-n { color: inherit; opacity: 0.7; }
+
+/* Genre tags take a colour each, cycling through a small palette, like the
+   option tags of a database. The text is the hue mixed toward the theme's
+   own text colour, so it darkens on Light and lightens on Dark and stays
+   readable on its wash either way. */
+:root[data-design="modern"] .genre-pill {
+  --tag: #8a8a86;
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  background: color-mix(in srgb, var(--tag) 20%, transparent);
+  color: color-mix(in srgb, var(--tag) 45%, var(--text));
+}
+:root[data-design="modern"] .genre-pill:nth-child(8n+1) { --tag: #2e7cd6; }
+:root[data-design="modern"] .genre-pill:nth-child(8n+2) { --tag: #9065b0; }
+:root[data-design="modern"] .genre-pill:nth-child(8n+3) { --tag: #448361; }
+:root[data-design="modern"] .genre-pill:nth-child(8n+4) { --tag: #d9730d; }
+:root[data-design="modern"] .genre-pill:nth-child(8n+5) { --tag: #c14c8a; }
+:root[data-design="modern"] .genre-pill:nth-child(8n+6) { --tag: #cb912f; }
+:root[data-design="modern"] .genre-pill:nth-child(8n+7) { --tag: #d44c47; }
+:root[data-design="modern"] .genre-pill:nth-child(8n+8) { --tag: #9f6b53; }
+@media (hover: hover) { :root[data-design="modern"] .genre-pill:hover { filter: none; background: color-mix(in srgb, var(--tag) 30%, transparent); } }
+
+/* ============ FIELDS ============ */
+:root[data-design="modern"] .search-input,
+:root[data-design="modern"] .signin-token-input,
+:root[data-design="modern"] .progress-input,
+:root[data-design="modern"] .filter-search,
+:root[data-design="modern"] .activity-reply-input {
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+:root[data-design="modern"] .search-input:focus,
+:root[data-design="modern"] .signin-token-input:focus,
+:root[data-design="modern"] .progress-input:focus,
+:root[data-design="modern"] .filter-search:focus,
+:root[data-design="modern"] .activity-reply-input:focus {
+  background: var(--bg);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+:root[data-design="modern"] .search-input { min-height: 44px; }
+:root[data-design="modern"] .icon-btn.filter-btn { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+:root[data-design="modern"] .filter-btn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+:root[data-design="modern"] .filter-btn.on circle { fill: var(--text); }
+:root[data-design="modern"] .filter-count { background: var(--accent); color: var(--accent-on); }
+
+/* ============ TAB HEADERS ============
+   A page title rather than a toolbar: larger and quieter, no rule under it
+   until the page scrolls under it. */
+:root[data-design="modern"] .list-bar {
+  border-bottom: 0;
+  padding-top: max(4px, calc(18px - env(safe-area-inset-top, 0px)));
+  padding-bottom: 6px;
+}
+:root[data-design="modern"] .list-bar-title {
+  font-size: clamp(22px, 6.4vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+:root[data-design="modern"] .list-title-btn { margin-left: -8px; padding: 0 8px; }
+@media (hover: hover) { :root[data-design="modern"] .list-title-btn:not(:disabled):hover { background: var(--hover); } }
+:root[data-design="modern"] .list-title-count {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border-radius: var(--radius-xs);
+  padding: 1px 7px;
+}
+:root[data-design="modern"] .list-title-caret { color: var(--text-faint); }
+:root[data-design="modern"] .seasonal-controls { padding-top: 6px; }
+
+/* ============ SECTIONS ============ */
+:root[data-design="modern"] .section-title {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+:root[data-design="modern"] .detail-section h4,
+:root[data-design="modern"] .field-label {
+  text-transform: none;
+  letter-spacing: -0.005em;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
+}
+:root[data-design="modern"] .detail-section {
+  border-top: 0;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+/* ============ CARDS ============
+   Gallery cards: the cover on top, the title on the card itself, a hairline
+   round the whole thing. */
+:root[data-design="modern"] .card-image {
+  box-shadow: none;
+  border-radius: var(--card-radius);
+}
+:root[data-design="modern"] .grid .card,
+:root[data-design="modern"] .carousel .card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--card-radius) + 2px);
+  padding-bottom: 8px;
+  overflow: hidden;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+}
+:root[data-design="modern"] .grid .card .card-image,
+:root[data-design="modern"] .carousel .card .card-image { border-radius: 0; }
+:root[data-design="modern"] .grid .card .card-title,
+:root[data-design="modern"] .carousel .card .card-title,
+:root[data-design="modern"] .grid .card .card-meta,
+:root[data-design="modern"] .carousel .card .card-meta,
+:root[data-design="modern"] .grid .card .card-badges,
+:root[data-design="modern"] .carousel .card .card-badges { padding-left: 8px; padding-right: 8px; }
+:root[data-design="modern"] .card-title { font-weight: 600; letter-spacing: -0.005em; }
+:root[data-design="modern"] .card:active { transform: scale(0.985); }
+@media (hover: hover) {
+  :root[data-design="modern"] .grid .card:hover,
+  :root[data-design="modern"] .carousel .card:hover { background: var(--surface-2); }
+}
+:root[data-design="modern"] .card-score {
+  background: rgba(15, 15, 15, 0.72);
+  border-radius: var(--radius-xs);
+  font-weight: 600;
+}
+:root[data-design="modern"] .card-badge { border-radius: var(--radius-xs); font-weight: 600; }
+:root[data-design="modern"] .carousel { padding-bottom: 14px; margin-bottom: -10px; }
+
+/* Skeletons: a soft pulse instead of the shimmer sweep — calmer, and one
+   opacity animation per block is cheaper than a moving gradient. */
+:root[data-design="modern"] .skeleton::after { display: none; }
+@keyframes modernPulse { 50% { opacity: 0.55; } }
+:root[data-design="modern"] .skeleton { animation: modernPulse 1.4s ease-in-out infinite; }
+
+/* ============ MY LIST ROWS ============ */
+:root[data-design="modern"] .list-row-wrap { border-bottom-color: var(--border); }
+:root[data-design="modern"] .list-row-cover { box-shadow: none; border-radius: var(--radius-xs); outline: 1px solid var(--border); outline-offset: -1px; }
+:root[data-design="modern"] .list-row-title { font-weight: 600; letter-spacing: -0.01em; }
+@media (hover: hover) { :root[data-design="modern"] .list-row:hover { background: var(--surface); } }
+:root[data-design="modern"] .list-row-bar { height: max(3px, calc(var(--row-bar-h) - 1px)); }
+
+/* ============ NAVIGATION: BOTTOM BAR ============ */
+:root[data-design="modern"] .bottombar {
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(16px);
+  -webkit-backdrop-filter: saturate(1.4) blur(16px);
+}
+:root[data-design="modern"] .nav-btn {
+  color: var(--text-faint);
+  gap: 2px;
+  padding: 6px 0;
+}
+:root[data-design="modern"] .nav-btn svg { width: 22px; height: 22px; stroke-width: 1.8; transition: transform 0.15s ease; }
+:root[data-design="modern"] .nav-btn span { font-weight: 500; letter-spacing: 0; font-size: var(--fs-micro); }
+:root[data-design="modern"] .nav-btn.active,
+:root[data-design="modern"] .nav-btn[aria-current="page"] { color: var(--text); }
+:root[data-design="modern"] .nav-btn.active span,
+:root[data-design="modern"] .nav-btn[aria-current="page"] span { font-weight: 600; }
+:root[data-design="modern"] .nav-btn.active svg,
+:root[data-design="modern"] .nav-btn[aria-current="page"] svg { stroke-width: 2.2; }
+/* The active tab sits on a small pill, so it reads without colour. */
+:root[data-design="modern"] .nav-btn::before {
+  content: '';
+  position: absolute;
+  top: 5px; left: 50%;
+  width: 52px; height: 30px;
+  margin-left: -26px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: -1;
+}
+:root[data-design="modern"] .nav-btn { isolation: isolate; }
+:root[data-design="modern"] .nav-btn.active::before,
+:root[data-design="modern"] .nav-btn[aria-current="page"]::before { opacity: 1; transform: scale(1); }
+:root[data-design="modern"] .notif-count-badge { box-shadow: 0 0 0 2px var(--bg); }
+
+/* ============ PAGES (OVERLAYS) ============ */
+:root[data-design="modern"] .overlay-header {
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(16px);
+  -webkit-backdrop-filter: saturate(1.4) blur(16px);
+}
+:root[data-design="modern"] .overlay-title {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Pages open in place with a short fade and settle, the way a document
+   opens, rather than rising the full height of the screen like a sheet.
+   Scale, not a sideways slide: an overlay parked off to the side widens the
+   document, and a phone lets you pan over to it. */
+:root[data-design="modern"] .overlay {
+  transform: scale(0.985);
+  opacity: 0;
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, visibility 0s linear 0.24s;
+}
+:root[data-design="modern"] .overlay.visible {
+  transform: none;
+  opacity: 1;
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.16s ease, visibility 0s;
+}
+
+/* ============ SHEETS (MODALS) ============ */
+:root[data-design="modern"] .modal-backdrop { background: rgba(0, 0, 0, 0.45); }
+:root[data-design="modern"][data-theme="light"] .modal-backdrop { background: rgba(15, 15, 15, 0.28); }
+:root[data-design="modern"] .modal {
+  background: var(--bg);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-pop);
+}
+:root[data-design="modern"][data-theme="light"] .modal { background: var(--bg); }
+:root[data-design="modern"] .modal-grip { width: 32px; height: 4px; background: var(--text-decor); opacity: 0.6; margin-bottom: 14px; }
+:root[data-design="modern"] .modal h3 { font-size: var(--fs-title); font-weight: 600; letter-spacing: -0.01em; }
+:root[data-design="modern"] .modal p { font-size: var(--fs-md); }
+:root[data-design="modern"] .sort-option {
+  border-radius: var(--radius-sm);
+  padding: 11px 12px;
+}
+:root[data-design="modern"] .sort-option-name { font-size: var(--fs-body); font-weight: 500; }
+:root[data-design="modern"] .sort-option:has(.sort-option-check) { background: var(--hover); color: var(--text); }
+:root[data-design="modern"] .sort-option-check { color: var(--accent-text); }
+@media (hover: hover) { :root[data-design="modern"] .sort-option:hover:not(:has(.sort-option-check)) { background: var(--hover); } }
+:root[data-design="modern"] .sort-trigger {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+}
+:root[data-design="modern"] .sort-trigger strong { color: var(--text); font-weight: 600; }
+@media (hover: hover) { :root[data-design="modern"] .sort-trigger:hover { background: var(--hover); } }
+:root[data-design="modern"] .rate-btn { border-radius: var(--radius-sm); background: transparent; font-weight: 600; }
+:root[data-design="modern"] .rate-btn.current { background: var(--accent); }
+:root[data-design="modern"] .theme-option { border-radius: var(--radius-sm); }
+
+/* ============ SETTINGS & GROUPED ROWS ============
+   Settings read as a document: a heading with a rule under it, then plain
+   rows. No boxed cards. */
+:root[data-design="modern"] .settings-group {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  margin-top: 4px;
+  margin-bottom: 22px;
+  overflow: visible;
+}
+:root[data-design="modern"] .settings-row {
+  padding: 13px 0;
+  border-bottom-color: var(--border);
+}
+:root[data-design="modern"] .settings-row-tappable { border-radius: 0; }
+@media (hover: hover) {
+  :root[data-design="modern"] .settings-row-tappable:hover { background: var(--hover); box-shadow: -8px 0 0 var(--hover), 8px 0 0 var(--hover); }
+}
+:root[data-design="modern"] .settings-label { font-weight: 500; }
+:root[data-design="modern"] .settings-sub { color: var(--text-dim); }
+:root[data-design="modern"] .settings-body .section-header {
+  margin: 18px var(--gutter) 0;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-design="modern"] .settings-body .section-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: 0;
+}
+:root[data-design="modern"] .settings-body .settings-row:last-child { border-bottom: 0; }
+
+/* Profile statistics: same document treatment, numbers set large. */
+:root[data-design="modern"] .stats-group { border: 1px solid var(--border); border-radius: var(--radius); background: transparent; overflow: hidden; }
+:root[data-design="modern"] .stats-group .stat-block { border-bottom-color: var(--border); }
+:root[data-design="modern"] .stat-tile-value { letter-spacing: -0.02em; font-weight: 700; }
+:root[data-design="modern"] .stat-tile-label { text-transform: none; letter-spacing: 0; font-weight: 500; }
+:root[data-design="modern"] .stat-bar-track { border-radius: var(--radius-xs); }
+:root[data-design="modern"] .stat-bar-fill { border-radius: var(--radius-xs); }
+:root[data-design="modern"] .stat-hist-bar { border-radius: 3px 3px 0 0; }
+:root[data-design="modern"] .profile-avatar { box-shadow: 0 0 0 1px var(--border); }
+:root[data-design="modern"] .profile-follow-btn { border-radius: var(--radius-sm); }
+
+/* ============ SHOW PAGE ============
+   Laid out like a document page: a cover banner, the poster as the page's
+   icon overlapping it, a large title under that, then the show's facts as a
+   property list (detailPropsHtml), the numbers, and the body. */
+:root[data-design="modern"] .detail-banner {
+  height: clamp(140px, 26vh, 220px);
+  background-color: color-mix(in srgb, var(--tint, var(--surface-2)) 45%, var(--bg));
+}
+:root[data-design="modern"] .detail-banner::after { background: linear-gradient(to bottom, transparent 55%, color-mix(in srgb, var(--bg) 70%, transparent) 100%); }
+:root[data-design="modern"] .detail-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: -58px;
+}
+:root[data-design="modern"] .detail-cover {
+  width: 92px; height: 132px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 3px var(--bg), 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+:root[data-design="modern"] .detail-title {
+  font-size: clamp(24px, 7vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin-bottom: 0;
+}
+:root[data-design="modern"] .detail-titleblock { padding-bottom: 0; }
+:root[data-design="modern"] .detail-top:has(.detail-props) .detail-sub { display: none; }
+:root[data-design="modern"] .detail-props {
+  margin: 14px var(--gutter) 6px;
+  display: flex;
+  flex-direction: column;
+}
+:root[data-design="modern"] .detail-prop {
+  display: grid;
+  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  font-size: var(--fs-body);
+}
+:root[data-design="modern"] .detail-prop-key {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+:root[data-design="modern"] .detail-prop-key svg { flex-shrink: 0; opacity: 0.85; }
+:root[data-design="modern"] .detail-prop-val { color: var(--text); min-width: 0; overflow-wrap: anywhere; padding: 5px 0; }
+:root[data-design="modern"] .detail-prop-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+:root[data-design="modern"] .detail-prop .sub-studio {
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--text-decor);
+  text-underline-offset: 3px;
+}
+/* The genres live in the property list on this design. */
+:root[data-design="modern"] .detail-top:has(.detail-props) ~ .detail-genres { display: none; }
+:root[data-design="modern"] .detail-stats {
+  margin: 10px var(--gutter) 14px;
+  border-radius: var(--radius);
+  background: transparent;
+}
+:root[data-design="modern"] .dstat { min-height: 60px; gap: 4px; }
+:root[data-design="modern"] .dstat strong { font-weight: 700; letter-spacing: -0.02em; font-size: 18px; }
+:root[data-design="modern"] .dstat span { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-dim); font-size: var(--fs-xs); }
+:root[data-design="modern"] .dstat-you strong { color: var(--accent-text); }
+:root[data-design="modern"] .dstat-you span { color: var(--text-dim); }
+@media (hover: hover) { :root[data-design="modern"] .dstat-you:hover { background: var(--hover); } }
+/* Callout block: icon, grey wash, ordinary text colour. */
+:root[data-design="modern"] .detail-airing {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+}
+:root[data-design="modern"] .detail-airing svg { color: var(--accent-text); }
+:root[data-design="modern"] .detail-actions .icon-btn { background: transparent; border: 1px solid var(--border); }
+:root[data-design="modern"] .detail-desc { line-height: 1.65; color: var(--text); }
+:root[data-design="modern"] .desc-toggle { font-weight: 500; }
+:root[data-design="modern"] .character-image { border-radius: var(--radius-sm); }
+:root[data-design="modern"] .stream-btn { border-radius: var(--radius-sm); }
+
+/* Person and user headers. */
+:root[data-design="modern"] .user-hero-avatar { border: 0; box-shadow: 0 0 0 1px var(--border); }
+:root[data-design="modern"] .user-hero-name,
+:root[data-design="modern"] .staff-hero-name { font-weight: 700; letter-spacing: -0.02em; }
+
+/* ============ SOCIAL & NOTIFICATIONS ============ */
+:root[data-design="modern"] .social-fallback-notice {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+:root[data-design="modern"] .activity-card,
+:root[data-design="modern"] .notif-item { border-bottom-color: var(--border); }
+:root[data-design="modern"] .notif-item.unread { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+:root[data-design="modern"] .activity-thumb { border-radius: var(--radius-xs); }
+:root[data-design="modern"] .activity-action-btn { border-radius: var(--radius-sm); }
+
+/* ============ STATE PANELS, TOASTS, BANNER ============ */
+:root[data-design="modern"] .empty-icon { background: var(--surface-2); border-radius: var(--radius); }
+:root[data-design="modern"] .empty-title { font-weight: 600; letter-spacing: -0.01em; }
+:root[data-design="modern"] .state-panel { border-radius: var(--radius); }
+:root[data-design="modern"] .toast {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+:root[data-design="modern"] .update-banner { border-radius: var(--radius); }
+
+/* ============ WIDE SCREENS: SIDEBAR LAYOUT ============
+   From 1024px the app fills the window. The bottom bar becomes a sidebar on
+   the left, pages open in the space to its right, and the content keeps a
+   readable measure instead of stretching edge to edge. */
+@media (min-width: 1024px) {
+  :root[data-design="modern"] body {
+    display: block;
+    background: var(--bg);
+  }
+  :root[data-design="modern"] .app {
+    max-width: none;
+    max-height: none;
+    height: 100dvh;
+    border-radius: 0;
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  :root[data-design="modern"] .content { grid-column: 2; grid-row: 1; }
+  :root[data-design="modern"] .tab { max-width: 1080px; margin: 0 auto; }
+  :root[data-design="modern"],
+  :root[data-design="modern"][data-density] {
+    --gutter: 32px;
+    --grid-cols: 5;
+    --list-grid-cols: 6;
+  }
+  :root[data-design="modern"][data-density="compact"] { --grid-cols: 7; --list-grid-cols: 8; }
+  :root[data-design="modern"][data-density="spacious"] { --grid-cols: 4; --list-grid-cols: 5; }
+  :root[data-design="modern"] .list-bar { padding-top: 28px; }
+  :root[data-design="modern"] .list-bar-title { font-size: 30px; }
+
+  :root[data-design="modern"] .bottombar {
+    grid-column: 1; grid-row: 1;
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 2px;
+    padding: 18px 10px;
+    border-top: 0;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  :root[data-design="modern"] .bottombar::before {
+    content: 'AniLog';
+    display: block;
+    padding: 4px 10px 16px;
+    font-size: var(--fs-lg);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  :root[data-design="modern"] .nav-btn {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--text-dim);
+  }
+  :root[data-design="modern"] .nav-btn::before { display: none; }
+  :root[data-design="modern"] .nav-btn svg { width: 18px; height: 18px; }
+  :root[data-design="modern"] .nav-btn span { font-size: var(--fs-body); font-weight: 500; }
+  :root[data-design="modern"] .nav-btn.active,
+  :root[data-design="modern"] .nav-btn[aria-current="page"] { background: var(--hover); color: var(--text); }
+  @media (hover: hover) { :root[data-design="modern"] .nav-btn:hover { background: var(--hover); color: var(--text); } }
+
+  /* Pages and sheets open beside the sidebar, never over it. The three
+     overlays that live outside .app are positioned against the window. */
+  :root[data-design="modern"] .overlay { left: var(--sidebar-w); }
+  :root[data-design="modern"] body > .overlay { position: fixed; }
+  /* A readable measure for pages: padding, not max-width on the children,
+     so each child keeps its own gutter margins. */
+  :root[data-design="modern"] .overlay-body {
+    padding-left: max(0px, calc((100% - 920px) / 2));
+    padding-right: max(0px, calc((100% - 920px) / 2));
+  }
+  :root[data-design="modern"] .detail-banner { border-radius: 0 0 var(--radius) var(--radius); }
+  :root[data-design="modern"] .modal-backdrop { left: var(--sidebar-w); align-items: center; }
+  :root[data-design="modern"] .modal {
+    width: min(480px, calc(100% - 48px));
+    border-radius: var(--radius-lg);
+    transform: translateY(12px) scale(0.98);
+    opacity: 0;
+    transition: transform 0.18s ease, opacity 0.18s ease;
+    padding-bottom: 20px;
+  }
+  :root[data-design="modern"] .modal-backdrop.visible .modal { transform: none; opacity: 1; }
+  :root[data-design="modern"] .modal-grip { display: none; }
+  :root[data-design="modern"] .toast-stack { --toast-lane: 24px; left: calc(50% + var(--sidebar-w) / 2); }
+  :root[data-design="modern"] .status-scrim { display: none; }
+  /* The quick-search key, shown in the empty field. */
+  :root[data-design="modern"] .search-field:has(.search-input:placeholder-shown)::after {
+    content: '/';
+    position: absolute;
+    right: 12px; top: 50%;
+    transform: translateY(-50%);
+    min-width: 20px; height: 20px;
+    display: grid; place-items: center;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    font-size: var(--fs-xs);
+    color: var(--text-faint);
+    pointer-events: none;
+  }
+  :root[data-design="modern"] #tab-search .carousel,
+  :root[data-design="modern"] #favourites-carousel { --card-w: calc((100% - 5 * var(--card-gap)) / 6); }
+}
+
+/* Mid widths (tablets): the phone frame, just wider and without the rounded
+   window, which looked like a phone mock-up on an iPad. */
+@media (min-width: 481px) and (max-width: 1023.98px) {
+  :root[data-design="modern"] body { background: var(--surface); }
+  :root[data-design="modern"] .app { box-shadow: 0 0 0 1px var(--border); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="modern"] .overlay,
+  :root[data-design="modern"] .overlay.visible { transition: opacity 0.01s, visibility 0s; transform: none; }
+  :root[data-design="modern"] .skeleton { animation: none; }
+}

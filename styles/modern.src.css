@@ -1,0 +1,711 @@
+/* AniLog — Modern design.
+ *
+ * The redesign, chosen in Settings → Appearance → Design. Every rule here is
+ * scoped to :root[data-design="modern"], so with Classic chosen this file
+ * changes nothing: Classic is base.css + app.css exactly as they were.
+ *
+ * The look borrows from document-style tools like Notion and Linear: warm
+ * neutral surfaces instead of tinted ones, hairline borders instead of
+ * shadows, one quiet type family with a strong title, small corners, and the
+ * accent kept for the things you act on (primary buttons, progress, links)
+ * rather than spread over every selected state. Selected states are drawn the
+ * way a desktop app draws them: a raised neutral segment, a grey row.
+ *
+ * On wide screens the bottom bar becomes a left sidebar and the app fills
+ * the window instead of sitting in a phone-sized frame.
+ *
+ * Source: styles/modern.src.css, with `$M` standing for the scope selector.
+ * tools/build-modern.sh expands it into styles/modern.css (the file the page
+ * loads). Edit the source and rerun the script; never edit modern.css.
+ */
+
+/* ============ TOKENS ============ */
+$M {
+  color-scheme: dark;
+  --bg: #191919;
+  --surface: #202020;
+  --surface-2: #2b2b2b;
+  --border: rgba(255, 255, 255, 0.085);
+  --text: #ebebea;
+  --text-dim: #a5a5a1;
+  --text-faint: #9a9a96;
+  --text-decor: #6e6e6b;
+  --hover: rgba(255, 255, 255, 0.055);
+  --raised: #373737;
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --st-planning: #8a8a86;
+  --body-bg: var(--bg);
+
+  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --fs-micro: 10.5px;
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-body: 14.5px;
+  --fs-lg: 15px;
+  --fs-title: 16px;
+  --fs-2xl: 20px;
+  --fs-3xl: 24px;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --card-radius: 6px;
+
+  --bottombar-h: 60px;
+  --sidebar-w: 240px;
+}
+$M[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f7f7f5;
+  --surface-2: #efeeec;
+  --border: rgba(55, 53, 47, 0.11);
+  --text: #2f2e2b;
+  --text-dim: #5f5e5a;
+  --text-faint: #6a6964;
+  --text-decor: #9b9a97;
+  --hover: rgba(55, 53, 47, 0.06);
+  --raised: #ffffff;
+  --shadow-pop: 0 0 0 1px rgba(15, 15, 15, 0.06), 0 6px 20px rgba(15, 15, 15, 0.12);
+  --st-planning: #787774;
+  --body-bg: var(--bg);
+}
+$M[data-theme="amoled"] {
+  --bg: #000000;
+  --surface: #0e0e0e;
+  --surface-2: #1c1c1c;
+  --border: rgba(255, 255, 255, 0.09);
+  --text-dim: #9f9f9b;
+  --text-faint: #92928e;
+  --text-decor: #66665f;
+  --raised: #2a2a2a;
+  --hover: rgba(255, 255, 255, 0.06);
+}
+/* Density: the browse grids lose their heavy corners at every size. */
+$M[data-density] { --card-radius: 6px; }
+
+/* ============ BASE ============ */
+$M body {
+  font-family: var(--font);
+  letter-spacing: -0.006em;
+  background: var(--bg);
+}
+$M .app { background: var(--bg); }
+$M ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+$M :focus-visible { outline-width: 2px; outline-offset: 1px; border-radius: var(--radius-xs); }
+
+/* Tab content fades in place — no slide, which read as the page moving. */
+@keyframes modernFade { from { opacity: 0; } to { opacity: 1; } }
+$M .tab { animation: modernFade 0.14s ease-out; }
+
+/* ============ BUTTONS ============ */
+$M .btn-primary {
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  padding: 10px 18px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  transition: filter 0.12s ease, transform 0.12s ease;
+}
+$M .btn-secondary {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  padding: 10px 18px;
+}
+@media (hover: hover) {
+  $M .btn-secondary:hover { background: var(--hover); }
+  $M .btn-primary:hover { filter: brightness(1.06); }
+}
+$M .btn-primary.list-btn-on {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: none;
+}
+$M .btn-primary.list-btn-on svg { color: var(--accent-text); }
+$M .icon-btn {
+  background: transparent;
+  color: var(--text-dim);
+  border-radius: var(--radius-sm);
+}
+@media (hover: hover) {
+  $M .icon-btn:hover { background: var(--hover); color: var(--text); }
+}
+$M .icon-btn:active { background: var(--hover); transform: none; }
+$M .back-btn { color: var(--text-dim); border-radius: var(--radius-sm); }
+@media (hover: hover) { $M .back-btn:hover { background: var(--hover); color: var(--text); } }
+$M .section-link,
+$M .text-link { font-weight: 500; }
+$M .retry-btn { border-radius: var(--radius-sm); }
+
+/* ============ SEGMENTED CONTROLS ============
+   The chosen option is a raised neutral tile on a grey track — the accent
+   fill made every settings row shout. */
+$M .seg {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+$M .seg-btn {
+  min-height: 36px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  color: var(--text-dim);
+  font-weight: 500;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+$M .seg-btn.active {
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--border);
+}
+@media (hover: hover) {
+  $M .seg-btn:not(.active):hover { color: var(--text); background: var(--hover); }
+}
+
+/* ============ CHIPS & TAGS ============ */
+$M .chip {
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-dim);
+  font-weight: 500;
+}
+@media (hover: hover) { $M .chip:not(.active):hover { background: var(--hover); color: var(--text); } }
+$M .chip.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+$M .chip.active .chip-n { color: inherit; opacity: 0.7; }
+
+/* Genre tags take a colour each, cycling through a small palette, like the
+   option tags of a database. The text is the hue mixed toward the theme's
+   own text colour, so it darkens on Light and lightens on Dark and stays
+   readable on its wash either way. */
+$M .genre-pill {
+  --tag: #8a8a86;
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  background: color-mix(in srgb, var(--tag) 20%, transparent);
+  color: color-mix(in srgb, var(--tag) 45%, var(--text));
+}
+$M .genre-pill:nth-child(8n+1) { --tag: #2e7cd6; }
+$M .genre-pill:nth-child(8n+2) { --tag: #9065b0; }
+$M .genre-pill:nth-child(8n+3) { --tag: #448361; }
+$M .genre-pill:nth-child(8n+4) { --tag: #d9730d; }
+$M .genre-pill:nth-child(8n+5) { --tag: #c14c8a; }
+$M .genre-pill:nth-child(8n+6) { --tag: #cb912f; }
+$M .genre-pill:nth-child(8n+7) { --tag: #d44c47; }
+$M .genre-pill:nth-child(8n+8) { --tag: #9f6b53; }
+@media (hover: hover) { $M .genre-pill:hover { filter: none; background: color-mix(in srgb, var(--tag) 30%, transparent); } }
+
+/* ============ FIELDS ============ */
+$M .search-input,
+$M .signin-token-input,
+$M .progress-input,
+$M .filter-search,
+$M .activity-reply-input {
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+$M .search-input:focus,
+$M .signin-token-input:focus,
+$M .progress-input:focus,
+$M .filter-search:focus,
+$M .activity-reply-input:focus {
+  background: var(--bg);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+$M .search-input { min-height: 44px; }
+$M .icon-btn.filter-btn { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+$M .filter-btn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+$M .filter-btn.on circle { fill: var(--text); }
+$M .filter-count { background: var(--accent); color: var(--accent-on); }
+
+/* ============ TAB HEADERS ============
+   A page title rather than a toolbar: larger and quieter, no rule under it
+   until the page scrolls under it. */
+$M .list-bar {
+  border-bottom: 0;
+  padding-top: max(4px, calc(18px - env(safe-area-inset-top, 0px)));
+  padding-bottom: 6px;
+}
+$M .list-bar-title {
+  font-size: clamp(22px, 6.4vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+$M .list-title-btn { margin-left: -8px; padding: 0 8px; }
+@media (hover: hover) { $M .list-title-btn:not(:disabled):hover { background: var(--hover); } }
+$M .list-title-count {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border-radius: var(--radius-xs);
+  padding: 1px 7px;
+}
+$M .list-title-caret { color: var(--text-faint); }
+$M .seasonal-controls { padding-top: 6px; }
+
+/* ============ SECTIONS ============ */
+$M .section-title {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+$M .detail-section h4,
+$M .field-label {
+  text-transform: none;
+  letter-spacing: -0.005em;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
+}
+$M .detail-section {
+  border-top: 0;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+/* ============ CARDS ============
+   Gallery cards: the cover on top, the title on the card itself, a hairline
+   round the whole thing. */
+$M .card-image {
+  box-shadow: none;
+  border-radius: var(--card-radius);
+}
+$M .grid .card,
+$M .carousel .card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--card-radius) + 2px);
+  padding-bottom: 8px;
+  overflow: hidden;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+}
+$M .grid .card .card-image,
+$M .carousel .card .card-image { border-radius: 0; }
+$M .grid .card .card-title,
+$M .carousel .card .card-title,
+$M .grid .card .card-meta,
+$M .carousel .card .card-meta,
+$M .grid .card .card-badges,
+$M .carousel .card .card-badges { padding-left: 8px; padding-right: 8px; }
+$M .card-title { font-weight: 600; letter-spacing: -0.005em; }
+$M .card:active { transform: scale(0.985); }
+@media (hover: hover) {
+  $M .grid .card:hover,
+  $M .carousel .card:hover { background: var(--surface-2); }
+}
+$M .card-score {
+  background: rgba(15, 15, 15, 0.72);
+  border-radius: var(--radius-xs);
+  font-weight: 600;
+}
+$M .card-badge { border-radius: var(--radius-xs); font-weight: 600; }
+$M .carousel { padding-bottom: 14px; margin-bottom: -10px; }
+
+/* Skeletons: a soft pulse instead of the shimmer sweep — calmer, and one
+   opacity animation per block is cheaper than a moving gradient. */
+$M .skeleton::after { display: none; }
+@keyframes modernPulse { 50% { opacity: 0.55; } }
+$M .skeleton { animation: modernPulse 1.4s ease-in-out infinite; }
+
+/* ============ MY LIST ROWS ============ */
+$M .list-row-wrap { border-bottom-color: var(--border); }
+$M .list-row-cover { box-shadow: none; border-radius: var(--radius-xs); outline: 1px solid var(--border); outline-offset: -1px; }
+$M .list-row-title { font-weight: 600; letter-spacing: -0.01em; }
+@media (hover: hover) { $M .list-row:hover { background: var(--surface); } }
+$M .list-row-bar { height: max(3px, calc(var(--row-bar-h) - 1px)); }
+
+/* ============ NAVIGATION: BOTTOM BAR ============ */
+$M .bottombar {
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(16px);
+  -webkit-backdrop-filter: saturate(1.4) blur(16px);
+}
+$M .nav-btn {
+  color: var(--text-faint);
+  gap: 2px;
+  padding: 6px 0;
+}
+$M .nav-btn svg { width: 22px; height: 22px; stroke-width: 1.8; transition: transform 0.15s ease; }
+$M .nav-btn span { font-weight: 500; letter-spacing: 0; font-size: var(--fs-micro); }
+$M .nav-btn.active,
+$M .nav-btn[aria-current="page"] { color: var(--text); }
+$M .nav-btn.active span,
+$M .nav-btn[aria-current="page"] span { font-weight: 600; }
+$M .nav-btn.active svg,
+$M .nav-btn[aria-current="page"] svg { stroke-width: 2.2; }
+/* The active tab sits on a small pill, so it reads without colour. */
+$M .nav-btn::before {
+  content: '';
+  position: absolute;
+  top: 5px; left: 50%;
+  width: 52px; height: 30px;
+  margin-left: -26px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: -1;
+}
+$M .nav-btn { isolation: isolate; }
+$M .nav-btn.active::before,
+$M .nav-btn[aria-current="page"]::before { opacity: 1; transform: scale(1); }
+$M .notif-count-badge { box-shadow: 0 0 0 2px var(--bg); }
+
+/* ============ PAGES (OVERLAYS) ============ */
+$M .overlay-header {
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(16px);
+  -webkit-backdrop-filter: saturate(1.4) blur(16px);
+}
+$M .overlay-title {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Pages open in place with a short fade and settle, the way a document
+   opens, rather than rising the full height of the screen like a sheet.
+   Scale, not a sideways slide: an overlay parked off to the side widens the
+   document, and a phone lets you pan over to it. */
+$M .overlay {
+  transform: scale(0.985);
+  opacity: 0;
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, visibility 0s linear 0.24s;
+}
+$M .overlay.visible {
+  transform: none;
+  opacity: 1;
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.16s ease, visibility 0s;
+}
+
+/* ============ SHEETS (MODALS) ============ */
+$M .modal-backdrop { background: rgba(0, 0, 0, 0.45); }
+$M[data-theme="light"] .modal-backdrop { background: rgba(15, 15, 15, 0.28); }
+$M .modal {
+  background: var(--bg);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-pop);
+}
+$M[data-theme="light"] .modal { background: var(--bg); }
+$M .modal-grip { width: 32px; height: 4px; background: var(--text-decor); opacity: 0.6; margin-bottom: 14px; }
+$M .modal h3 { font-size: var(--fs-title); font-weight: 600; letter-spacing: -0.01em; }
+$M .modal p { font-size: var(--fs-md); }
+$M .sort-option {
+  border-radius: var(--radius-sm);
+  padding: 11px 12px;
+}
+$M .sort-option-name { font-size: var(--fs-body); font-weight: 500; }
+$M .sort-option:has(.sort-option-check) { background: var(--hover); color: var(--text); }
+$M .sort-option-check { color: var(--accent-text); }
+@media (hover: hover) { $M .sort-option:hover:not(:has(.sort-option-check)) { background: var(--hover); } }
+$M .sort-trigger {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+}
+$M .sort-trigger strong { color: var(--text); font-weight: 600; }
+@media (hover: hover) { $M .sort-trigger:hover { background: var(--hover); } }
+$M .rate-btn { border-radius: var(--radius-sm); background: transparent; font-weight: 600; }
+$M .rate-btn.current { background: var(--accent); }
+$M .theme-option { border-radius: var(--radius-sm); }
+
+/* ============ SETTINGS & GROUPED ROWS ============
+   Settings read as a document: a heading with a rule under it, then plain
+   rows. No boxed cards. */
+$M .settings-group {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  margin-top: 4px;
+  margin-bottom: 22px;
+  overflow: visible;
+}
+$M .settings-row {
+  padding: 13px 0;
+  border-bottom-color: var(--border);
+}
+$M .settings-row-tappable { border-radius: 0; }
+@media (hover: hover) {
+  $M .settings-row-tappable:hover { background: var(--hover); box-shadow: -8px 0 0 var(--hover), 8px 0 0 var(--hover); }
+}
+$M .settings-label { font-weight: 500; }
+$M .settings-sub { color: var(--text-dim); }
+$M .settings-body .section-header {
+  margin: 18px var(--gutter) 0;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+$M .settings-body .section-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: 0;
+}
+$M .settings-body .settings-row:last-child { border-bottom: 0; }
+
+/* Profile statistics: same document treatment, numbers set large. */
+$M .stats-group { border: 1px solid var(--border); border-radius: var(--radius); background: transparent; overflow: hidden; }
+$M .stats-group .stat-block { border-bottom-color: var(--border); }
+$M .stat-tile-value { letter-spacing: -0.02em; font-weight: 700; }
+$M .stat-tile-label { text-transform: none; letter-spacing: 0; font-weight: 500; }
+$M .stat-bar-track { border-radius: var(--radius-xs); }
+$M .stat-bar-fill { border-radius: var(--radius-xs); }
+$M .stat-hist-bar { border-radius: 3px 3px 0 0; }
+$M .profile-avatar { box-shadow: 0 0 0 1px var(--border); }
+$M .profile-follow-btn { border-radius: var(--radius-sm); }
+
+/* ============ SHOW PAGE ============
+   Laid out like a document page: a cover banner, the poster as the page's
+   icon overlapping it, a large title under that, then the show's facts as a
+   property list (detailPropsHtml), the numbers, and the body. */
+$M .detail-banner {
+  height: clamp(140px, 26vh, 220px);
+  background-color: color-mix(in srgb, var(--tint, var(--surface-2)) 45%, var(--bg));
+}
+$M .detail-banner::after { background: linear-gradient(to bottom, transparent 55%, color-mix(in srgb, var(--bg) 70%, transparent) 100%); }
+$M .detail-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: -58px;
+}
+$M .detail-cover {
+  width: 92px; height: 132px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 3px var(--bg), 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+$M .detail-title {
+  font-size: clamp(24px, 7vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin-bottom: 0;
+}
+$M .detail-titleblock { padding-bottom: 0; }
+$M .detail-top:has(.detail-props) .detail-sub { display: none; }
+$M .detail-props {
+  margin: 14px var(--gutter) 6px;
+  display: flex;
+  flex-direction: column;
+}
+$M .detail-prop {
+  display: grid;
+  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  font-size: var(--fs-body);
+}
+$M .detail-prop-key {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+$M .detail-prop-key svg { flex-shrink: 0; opacity: 0.85; }
+$M .detail-prop-val { color: var(--text); min-width: 0; overflow-wrap: anywhere; padding: 5px 0; }
+$M .detail-prop-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+$M .detail-prop .sub-studio {
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--text-decor);
+  text-underline-offset: 3px;
+}
+/* The genres live in the property list on this design. */
+$M .detail-top:has(.detail-props) ~ .detail-genres { display: none; }
+$M .detail-stats {
+  margin: 10px var(--gutter) 14px;
+  border-radius: var(--radius);
+  background: transparent;
+}
+$M .dstat { min-height: 60px; gap: 4px; }
+$M .dstat strong { font-weight: 700; letter-spacing: -0.02em; font-size: 18px; }
+$M .dstat span { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-dim); font-size: var(--fs-xs); }
+$M .dstat-you strong { color: var(--accent-text); }
+$M .dstat-you span { color: var(--text-dim); }
+@media (hover: hover) { $M .dstat-you:hover { background: var(--hover); } }
+/* Callout block: icon, grey wash, ordinary text colour. */
+$M .detail-airing {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+}
+$M .detail-airing svg { color: var(--accent-text); }
+$M .detail-actions .icon-btn { background: transparent; border: 1px solid var(--border); }
+$M .detail-desc { line-height: 1.65; color: var(--text); }
+$M .desc-toggle { font-weight: 500; }
+$M .character-image { border-radius: var(--radius-sm); }
+$M .stream-btn { border-radius: var(--radius-sm); }
+
+/* Person and user headers. */
+$M .user-hero-avatar { border: 0; box-shadow: 0 0 0 1px var(--border); }
+$M .user-hero-name,
+$M .staff-hero-name { font-weight: 700; letter-spacing: -0.02em; }
+
+/* ============ SOCIAL & NOTIFICATIONS ============ */
+$M .social-fallback-notice {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+$M .activity-card,
+$M .notif-item { border-bottom-color: var(--border); }
+$M .notif-item.unread { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+$M .activity-thumb { border-radius: var(--radius-xs); }
+$M .activity-action-btn { border-radius: var(--radius-sm); }
+
+/* ============ STATE PANELS, TOASTS, BANNER ============ */
+$M .empty-icon { background: var(--surface-2); border-radius: var(--radius); }
+$M .empty-title { font-weight: 600; letter-spacing: -0.01em; }
+$M .state-panel { border-radius: var(--radius); }
+$M .toast {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+$M .update-banner { border-radius: var(--radius); }
+
+/* ============ WIDE SCREENS: SIDEBAR LAYOUT ============
+   From 1024px the app fills the window. The bottom bar becomes a sidebar on
+   the left, pages open in the space to its right, and the content keeps a
+   readable measure instead of stretching edge to edge. */
+@media (min-width: 1024px) {
+  $M body {
+    display: block;
+    background: var(--bg);
+  }
+  $M .app {
+    max-width: none;
+    max-height: none;
+    height: 100dvh;
+    border-radius: 0;
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  $M .content { grid-column: 2; grid-row: 1; }
+  $M .tab { max-width: 1080px; margin: 0 auto; }
+  $M,
+  $M[data-density] {
+    --gutter: 32px;
+    --grid-cols: 5;
+    --list-grid-cols: 6;
+  }
+  $M[data-density="compact"] { --grid-cols: 7; --list-grid-cols: 8; }
+  $M[data-density="spacious"] { --grid-cols: 4; --list-grid-cols: 5; }
+  $M .list-bar { padding-top: 28px; }
+  $M .list-bar-title { font-size: 30px; }
+
+  $M .bottombar {
+    grid-column: 1; grid-row: 1;
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 2px;
+    padding: 18px 10px;
+    border-top: 0;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  $M .bottombar::before {
+    content: 'AniLog';
+    display: block;
+    padding: 4px 10px 16px;
+    font-size: var(--fs-lg);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  $M .nav-btn {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--text-dim);
+  }
+  $M .nav-btn::before { display: none; }
+  $M .nav-btn svg { width: 18px; height: 18px; }
+  $M .nav-btn span { font-size: var(--fs-body); font-weight: 500; }
+  $M .nav-btn.active,
+  $M .nav-btn[aria-current="page"] { background: var(--hover); color: var(--text); }
+  @media (hover: hover) { $M .nav-btn:hover { background: var(--hover); color: var(--text); } }
+
+  /* Pages and sheets open beside the sidebar, never over it. The three
+     overlays that live outside .app are positioned against the window. */
+  $M .overlay { left: var(--sidebar-w); }
+  $M body > .overlay { position: fixed; }
+  /* A readable measure for pages: padding, not max-width on the children,
+     so each child keeps its own gutter margins. */
+  $M .overlay-body {
+    padding-left: max(0px, calc((100% - 920px) / 2));
+    padding-right: max(0px, calc((100% - 920px) / 2));
+  }
+  $M .detail-banner { border-radius: 0 0 var(--radius) var(--radius); }
+  $M .modal-backdrop { left: var(--sidebar-w); align-items: center; }
+  $M .modal {
+    width: min(480px, calc(100% - 48px));
+    border-radius: var(--radius-lg);
+    transform: translateY(12px) scale(0.98);
+    opacity: 0;
+    transition: transform 0.18s ease, opacity 0.18s ease;
+    padding-bottom: 20px;
+  }
+  $M .modal-backdrop.visible .modal { transform: none; opacity: 1; }
+  $M .modal-grip { display: none; }
+  $M .toast-stack { --toast-lane: 24px; left: calc(50% + var(--sidebar-w) / 2); }
+  $M .status-scrim { display: none; }
+  /* The quick-search key, shown in the empty field. */
+  $M .search-field:has(.search-input:placeholder-shown)::after {
+    content: '/';
+    position: absolute;
+    right: 12px; top: 50%;
+    transform: translateY(-50%);
+    min-width: 20px; height: 20px;
+    display: grid; place-items: center;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    font-size: var(--fs-xs);
+    color: var(--text-faint);
+    pointer-events: none;
+  }
+  $M #tab-search .carousel,
+  $M #favourites-carousel { --card-w: calc((100% - 5 * var(--card-gap)) / 6); }
+}
+
+/* Mid widths (tablets): the phone frame, just wider and without the rounded
+   window, which looked like a phone mock-up on an iPad. */
+@media (min-width: 481px) and (max-width: 1023.98px) {
+  $M body { background: var(--surface); }
+  $M .app { box-shadow: 0 0 0 1px var(--border); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  $M .overlay,
+  $M .overlay.visible { transition: opacity 0.01s, visibility 0s; transform: none; }
+  $M .skeleton { animation: none; }
+}

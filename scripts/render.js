@@ -550,6 +550,16 @@ function applyTheme() {
 function applyDensity() {
   document.documentElement.setAttribute('data-density', state.density);
 }
+// Classic or Modern. Modern is a whole second skin (styles/modern.css, every
+// rule scoped to :root[data-design="modern"]) plus a few layout changes in the
+// renderers that ask isModern(). Set before applyTheme, which measures the
+// accent against the surfaces of whichever design is showing.
+function isModern() { return state.design === 'modern'; }
+function applyDesign() {
+  if (state.design !== 'modern') state.design = 'classic';
+  document.documentElement.setAttribute('data-design', state.design);
+}
+applyDesign();
 applyTheme();
 applyDensity();
 

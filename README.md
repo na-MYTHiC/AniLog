@@ -13,7 +13,9 @@ AniLog/
 ├── manifest.json           # PWA manifest (name, icons, display mode)
 ├── styles/
 │   ├── base.css            # Design tokens (colour, density), themes, reset
-│   └── app.css             # Components, layouts, modals, overlays
+│   ├── app.css             # Components, layouts, modals, overlays
+│   ├── modern.src.css      # The Modern design (source; `$M` = its scope)
+│   └── modern.css          # Generated from modern.src.css — don't edit
 ├── scripts/
 │   ├── config.js           # Constants — themes, OAuth, GraphQL fragments, sorts
 │   ├── state.js            # State object + persistence + OAuth hash bootstrap
@@ -28,6 +30,7 @@ AniLog/
 ├── tools/
 │   ├── gen-icons.ps1       # Regenerates every icon-*.png natively at each size
 │   ├── gen-vapid.sh        # Prints a fresh VAPID keypair for push setup
+│   ├── build-modern.sh     # Expands modern.src.css into modern.css
 │   ├── send-push.js        # One pass of the sender: read AniList, push what's new
 │   ├── push-loop.sh        # Runs it every 2 minutes; keeps state on the push-state branch
 │   └── push-state.json     # Seed for that state (the live copy is on push-state)
@@ -93,6 +96,7 @@ Every one of these exists because something shipped broken:
 | `test-browse` | Search and Seasonal: filters as a draft until applied, counts always the current query's, recent searches only for real searches, Seasonal keeping its pages and scroll, the schedule's day rail, guests and late sign-in on the schedule, the date changing while the app is open |
 | `test-shell` | sign-in keeping preferences, the update flow (the new worker controls the page before the banner), a version's cached shell never mixing builds, offline launch, focus moving into each layer and back, push re-link after a change while closed |
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
+| `test-modern` | the Classic / Modern switch (saved, painted before first frame, Classic untouched), contrast on Modern's surfaces for every theme and accent and every genre tag colour, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's property list, the `/` and Ctrl+K search keys |
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render
@@ -103,6 +107,26 @@ sets `display: none` through the UA stylesheet, so any author rule that
 declares its own `display` beats it — a test that checked `el.hidden` passed
 while four controls were still painted on screen. (`base.css` now carries
 `[hidden] { display: none !important }`, but the testing lesson stands.)
+
+## Two designs
+
+Settings → Appearance → **Design** picks Classic (the original look) or
+Modern (the redesign). Both run the same data layer, features and markup.
+
+- **Classic** is `base.css` + `app.css`, unchanged. `modern.css` is always
+  loaded but every rule in it is scoped to `:root[data-design="modern"]`, so
+  with Classic chosen it matches nothing.
+- **Modern** redefines the tokens (neutral surfaces, hairlines instead of
+  shadows, small corners, one type family) and restyles components on top:
+  gallery cards, document-style settings, neutral selected states with the
+  accent kept for actions, coloured genre tags, pages that open in place.
+  From 1024px wide the bottom bar becomes a left sidebar and the app fills
+  the window. Two behaviours ask `isModern()`: the show page's property list
+  (`detailPropsHtml`) and the `/` / Ctrl+K quick-search key.
+- The inline script in `index.html` sets `data-design` before the first
+  paint, the same way it sets the theme.
+- Edit `styles/modern.src.css`, then run `bash tools/build-modern.sh`.
+  `test-modern` fails if the generated file is out of date.
 
 ## The mobile contract
 

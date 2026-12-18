@@ -532,6 +532,7 @@ document.getElementById('theme-picker-row').addEventListener('click', openThemeM
 
 // Sync other segmented controls to saved state
 syncSegState('theme-seg', 'theme', state.theme);
+syncSegState('design-seg', 'design', state.design);
 syncSegState('density-seg', 'density', state.density);
 syncSegState('list-style-seg', 'style', LIST_STYLES.includes(state.listStyle) ? state.listStyle : 'classic');
 syncSegState('list-tint-seg', 'tint', state.listTint ? 'on' : 'off');
@@ -1267,6 +1268,29 @@ document.getElementById('recent-clear-all').addEventListener('click', () => {
 // Initial render of recent searches on boot
 renderRecentSearches();
 renderFilterBar();
+
+// ============ QUICK SEARCH KEY ============
+// Modern design: "/" or Ctrl/Cmd+K jumps to Search from anywhere, the way
+// desktop tools open their quick-find. Not while typing in a field, and not
+// with a sheet open (Escape closes that first).
+document.addEventListener('keydown', (e) => {
+  if (!isModern() || e.defaultPrevented || e.altKey) return;
+  const cmdK = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k';
+  const slash = e.key === '/' && !e.ctrlKey && !e.metaKey;
+  if (!cmdK && !slash) return;
+  const t = e.target;
+  if (slash && t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if (document.querySelector('.modal-backdrop.visible, .lightbox.visible')) return;
+  e.preventDefault();
+  // Settle the layers now rather than on the observer's microtask: until it
+  // runs the tab content is still inert, and it would hand focus back to
+  // whatever opened the page.
+  if (topPage()) { closeAllPages(); syncLayers(); }
+  if (state.activeTab !== 'search') switchTab('search');
+  const input = document.getElementById('search-input');
+  input?.focus();
+  input?.select();
+});
 
 // ============ CARD KEYS ============
 // Show cards (renderCard) are role="button" divs: Enter and Space open them,
@@ -4944,9 +4968,45 @@ function detailHeadHtml(m, seed) {
         <div class="detail-sub">${sub.join(' · ')}</div>
       </div>
     </div>
+    ${isModern() ? detailPropsHtml(m, { seed, studio, seasonText, fmt, airingStatus }) : ''}
     <div class="detail-stats">${stats.join('')}</div>
     ${airing}
     <div class="detail-actions">${actions}${share}</div>
+  </div>`;
+}
+
+// Modern design only: the show's facts as a property list — a label column
+// and a value column, the way a database page lays out its fields — instead
+// of the one dotted line under the title. Studio and genres stay buttons with
+// the same classes, so the page's existing click handlers open them.
+const PROP_ICONS = {
+  format: '<path d="M4 5h16v14H4z"/><path d="M4 9h16"/>',
+  episodes: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+  status: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  season: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/>',
+  studio: '<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>',
+  genres: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><path d="M7.5 7.5h.01"/>',
+  duration: '<path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
+};
+function detailPropsHtml(m, { seed, studio, seasonText, fmt, airingStatus }) {
+  const row = (key, label, value) => value ? `<div class="detail-prop">
+      <span class="detail-prop-key"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROP_ICONS[key]}</svg>${label}</span>
+      <span class="detail-prop-val">${value}</span>
+    </div>` : '';
+  const studioVal = studio && safeId(studio.id) && studio.name
+    ? `<button type="button" class="sub-studio btn-bare" data-studio-id="${safeId(studio.id)}" data-studio-name="${escapeHtml(studio.name)}">${escapeHtml(studio.name)}</button>`
+    : (seed ? '<i class="skeleton sub-studio-skel"></i>' : '');
+  const genres = (m.genres || []).map(g => `<button type="button" class="genre-pill btn-bare" data-genre="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('');
+  const eps = m.episodes ? `${safeId(m.episodes)} ${m.episodes === 1 ? 'episode' : 'episodes'}` : '';
+  const dur = Number(m.duration) > 0 ? `${safeId(m.duration)} min${m.episodes === 1 ? '' : ' each'}` : '';
+  return `<div class="detail-props">
+    ${row('format', 'Format', fmt ? escapeHtml(fmt) : '')}
+    ${row('episodes', 'Episodes', eps)}
+    ${row('duration', 'Length', dur)}
+    ${row('status', 'Status', airingStatus ? escapeHtml(airingStatus) : '')}
+    ${row('season', 'Season', seasonText ? escapeHtml(String(seasonText)) : '')}
+    ${row('studio', 'Studio', studioVal)}
+    ${row('genres', 'Genres', genres ? `<span class="detail-prop-tags">${genres}</span>` : '')}
   </div>`;
 }
 
@@ -5164,7 +5224,7 @@ async function openMedia(id, opts = {}) {
     ${detailHeadHtml(page)}
     <div class="detail-section friends-section" id="detail-friends" hidden></div>
     ${m.genres?.length ? `
-      <div class="detail-section">
+      <div class="detail-section detail-genres">
         <h4>Genres</h4>
         <div class="genre-row">${m.genres.map(g => `<button type="button" class="genre-pill btn-bare" data-genre="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}</div>
       </div>` : ''}
@@ -5417,6 +5477,22 @@ document.querySelectorAll('#theme-seg .seg-btn').forEach(b => {
     applyTheme();
     updateThemeStripUI();
     savePrefs();
+  });
+});
+
+// Classic or Modern. The stylesheet swaps on the attribute alone; the theme is
+// re-measured against the new design's surfaces, and anything a renderer
+// draws differently per design (the show page's properties) is redrawn.
+document.querySelectorAll('#design-seg .seg-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    if (state.design === b.dataset.design) return;
+    state.design = b.dataset.design;
+    syncSegState('design-seg', 'design', state.design);
+    applyDesign();
+    applyTheme();
+    updateThemeStripUI();
+    savePrefs();
+    detailBodies().forEach(repaintDetailHead);
   });
 });
 
