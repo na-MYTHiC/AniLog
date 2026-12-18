@@ -260,6 +260,43 @@ const overflowX = (page) => page.evaluate(() => {
     await ctx.close();
   }
 
+  // ---- density, card heights, nav highlight ---------------------------------
+  console.log('Cards and nav');
+  {
+    const { page, errors, ctx } = await boot(b, { design: 'modern', density: 'spacious' });
+    await page.evaluate(() => switchTab('seasonal'));
+    await page.waitForTimeout(1500);
+    const cols = await page.evaluate(() => getComputedStyle(document.getElementById('seasonal-grid')).gridTemplateColumns.split(' ').length);
+    check('Spacious keeps two columns, not one poster per screen', cols === 2, cols);
+    const pick = await page.evaluate(() => {
+      const L = 'https://s4.anilist.co/large.jpg', XL = 'https://s4.anilist.co/xl.jpg';
+      const spacious = coverImg(L, XL);
+      state.density = 'comfortable'; const cozy = coverImg(L, XL);
+      state.design = 'classic'; state.density = 'spacious'; const classic = coverImg(L, XL);
+      state.design = 'modern';
+      return { spacious: spacious.includes('xl.jpg'), cozy: cozy.includes('large.jpg'), classic: classic.includes('large.jpg') };
+    });
+    check('Spacious cards load the extraLarge cover; other densities and Classic keep large',
+      pick.spacious && pick.cozy && pick.classic, JSON.stringify(pick));
+    await page.evaluate(() => switchTab('search'));
+    await page.waitForTimeout(1500);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#tab-search .carousel')]
+      .map(c => [...c.querySelectorAll('.card')].map(k => Math.round(k.getBoundingClientRect().height)))
+      .filter(h => h.length > 1));
+    check('every card in a Search row is the same height', rows.length > 0 && rows.every(h => new Set(h).size === 1), JSON.stringify(rows.map(r => [...new Set(r)])));
+    const pill = await page.evaluate(() => {
+      const btn = document.querySelector('.nav-btn.active');
+      const before = getComputedStyle(btn, '::before');
+      const r = btn.getBoundingClientRect();
+      const label = btn.querySelector('span').getBoundingClientRect();
+      const top = r.top + parseFloat(before.top), bottom = r.bottom - parseFloat(before.bottom);
+      return { covers: top <= btn.querySelector('svg').getBoundingClientRect().top && bottom >= label.bottom, top, bottom, lb: label.bottom };
+    });
+    check('the active tab highlight covers the icon and its label', pill.covers, JSON.stringify(pill));
+    check('no page errors', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // ---- show page --------------------------------------------------------------
   console.log('Show page');
   {

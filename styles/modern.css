@@ -325,7 +325,9 @@
 :root[data-design="modern"] .grid .card .card-meta,
 :root[data-design="modern"] .carousel .card .card-meta,
 :root[data-design="modern"] .grid .card .card-badges,
-:root[data-design="modern"] .carousel .card .card-badges { padding-left: 8px; padding-right: 8px; }
+:root[data-design="modern"] .carousel .card .card-badges,
+:root[data-design="modern"] .grid .card .card-behind,
+:root[data-design="modern"] .grid .card .card-status { padding-left: 8px; padding-right: 8px; }
 :root[data-design="modern"] .card-title { font-weight: 600; letter-spacing: -0.005em; }
 :root[data-design="modern"] .card:active { transform: scale(0.985); }
 @media (hover: hover) {
@@ -339,6 +341,18 @@
 }
 :root[data-design="modern"] .card-badge { border-radius: var(--radius-xs); font-weight: 600; }
 :root[data-design="modern"] .carousel { padding-bottom: 14px; margin-bottom: -10px; }
+/* Every card in a row is the same height, whatever its title length or
+   whether it carries a list badge: carousels stretch their cards, and the
+   title always reserves two lines. */
+:root[data-design="modern"] .carousel { align-items: stretch; }
+:root[data-design="modern"] .grid .card .card-title,
+:root[data-design="modern"] .carousel .card .card-title { min-height: calc(2 * 1.3em); }
+
+/* Spacious: two columns of bigger covers, not one column of posters the
+   width of the phone — those were blown up past the image's resolution and
+   showed one show per screen. coverImg() switches these to the extraLarge
+   image. */
+:root[data-design="modern"][data-density="spacious"] { --grid-cols: 2; --list-grid-cols: 2; --card-est-h: 330px; }
 
 /* Skeletons: a soft pulse instead of the shimmer sweep — calmer, and one
    opacity animation per block is cheaper than a moving gradient. */
@@ -373,13 +387,15 @@
 :root[data-design="modern"] .nav-btn.active svg,
 :root[data-design="modern"] .nav-btn[aria-current="page"] svg { stroke-width: 2.2; }
 /* The active tab sits on a small pill, so it reads without colour. */
+/* The pill wraps the icon AND its label. */
 :root[data-design="modern"] .nav-btn::before {
   content: '';
   position: absolute;
-  top: 5px; left: 50%;
-  width: 52px; height: 30px;
-  margin-left: -26px;
-  border-radius: 9px;
+  top: 5px; bottom: 5px;
+  left: 4px; right: 4px;
+  max-width: 76px;
+  margin: 0 auto;
+  border-radius: 12px;
   background: var(--surface-2);
   opacity: 0;
   transform: scale(0.8);

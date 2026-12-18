@@ -307,7 +307,11 @@ function announceApiWait(kind) {
 //
 // alt is intentionally empty: every cover sits next to its title as real
 // text, so describing it again would just make screen readers repeat it.
-function coverImg(url) {
+// `big` is AniList's extraLarge cover (about twice the width of large). Only
+// Modern's Spacious cards are drawn big enough to need it; everywhere else
+// the large one is sharp enough and half the download.
+function coverImg(url, big) {
+  if (big && state.design === 'modern' && state.density === 'spacious' && safeImageUrl(big)) url = big;
   if (!url) return '';
   const src = safeImageUrl(url);
   if (!src) return '';
@@ -765,7 +769,7 @@ function renderCard(m) {
   return `
     <div class="card" role="button" tabindex="0" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
       <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
-        ${coverImg(m.coverImage?.large)}
+        ${coverImg(m.coverImage?.large, m.coverImage?.extraLarge)}
         ${score}
       </div>
       <div class="card-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>
@@ -1387,7 +1391,7 @@ function renderListCard(entry, opts) {
   const p = entryProgress(entry);
   const total = p.total || '?';
   const tint = safeTint(m.coverImage?.color);
-  const art = (inner) => `<div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}${inner}</div>`;
+  const art = (inner) => `<div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large, m.coverImage?.extraLarge)}${inner}</div>`;
   const title = `<div class="card-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>`;
   const open = (inner) => `
     <div class="card list-card" data-media-id="${safeId(m.id)}" style="--tint:${tint}" role="button" tabindex="0" onclick="openMedia(${safeId(m.id)})">${inner}</div>`;

@@ -56,7 +56,7 @@ const GITHUB_SECRETS = 'https://github.com/na-MYTHiC/AniLog/settings/secrets/act
 const MEDIA_FRAGMENT = `
   id
   title { userPreferred english romaji }
-  coverImage { large color }
+  coverImage { extraLarge large color }
   averageScore
   format
   episodes
