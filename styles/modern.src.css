@@ -4,12 +4,14 @@
  * scoped to :root[data-design="modern"], so with Classic chosen this file
  * changes nothing: Classic is base.css + app.css exactly as they were.
  *
- * The look borrows from document-style tools like Notion and Linear: warm
- * neutral surfaces instead of tinted ones, hairline borders instead of
- * shadows, one quiet type family with a strong title, small corners, and the
- * accent kept for the things you act on (primary buttons, progress, links)
- * rather than spread over every selected state. Selected states are drawn the
- * way a desktop app draws them: a raised neutral segment, a grey row.
+ * The artwork does the colouring. Everything around it is quiet: tonal
+ * surfaces a step apart instead of outlines, space instead of dividers, one
+ * typeface (Figtree, bundled in assets/fonts) at a few sizes. The accent
+ * means one thing — something for you: an episode waiting, your score, the
+ * main button. It is never decoration, and never the colour of a title.
+ *
+ * The one loud moment is the show page, where the banner runs to the top of
+ * the screen behind the status bar and melts into the page.
  *
  * On wide screens the bottom bar becomes a left sidebar and the app fills
  * the window instead of sitting in a phone-sized frame.
@@ -19,24 +21,43 @@
  * loads). Edit the source and rerun the script; never edit modern.css.
  */
 
+/* ============ TYPE ============
+   Not scoped, because @font-face can't be; a face nothing uses is never
+   downloaded, so Classic is unaffected. Latin Extended covers the macrons in
+   romaji titles (ō, ū). Japanese falls through to the system font. */
+@font-face {
+  font-family: 'Figtree';
+  font-weight: 300 900;
+  font-display: swap;
+  src: url(../assets/fonts/figtree-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Figtree';
+  font-weight: 300 900;
+  font-display: swap;
+  src: url(../assets/fonts/figtree-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
 /* ============ TOKENS ============ */
 $M {
   color-scheme: dark;
-  --bg: #191919;
-  --surface: #202020;
-  --surface-2: #2b2b2b;
-  --border: rgba(255, 255, 255, 0.085);
-  --text: #ebebea;
-  --text-dim: #a5a5a1;
-  --text-faint: #9a9a96;
-  --text-decor: #6e6e6b;
+  --bg: #131316;
+  --surface: #1c1c20;
+  --surface-2: #27272c;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #f4f4f6;
+  --text-dim: #a9a9b3;
+  --text-faint: #9c9ca6;
+  --text-decor: #6b6b75;
   --hover: rgba(255, 255, 255, 0.055);
-  --raised: #373737;
+  --raised: #3d3d45;
   --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.45);
-  --st-planning: #8a8a86;
+  --st-planning: #7d7d8a;
   --body-bg: var(--bg);
 
-  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: Figtree, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
 
   --fs-micro: 10.5px;
   --fs-xs: 11.5px;
@@ -48,11 +69,11 @@ $M {
   --fs-2xl: 20px;
   --fs-3xl: 24px;
 
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
-  --card-radius: 6px;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-lg: 22px;
+  --card-radius: 10px;
 
   --bottombar-h: 60px;
   --sidebar-w: 240px;
@@ -60,37 +81,38 @@ $M {
 $M[data-theme="light"] {
   color-scheme: light;
   --bg: #ffffff;
-  --surface: #f7f7f5;
-  --surface-2: #efeeec;
-  --border: rgba(55, 53, 47, 0.11);
-  --text: #2f2e2b;
-  --text-dim: #5f5e5a;
-  --text-faint: #6a6964;
-  --text-decor: #9b9a97;
-  --hover: rgba(55, 53, 47, 0.06);
+  --surface: #f5f5f7;
+  --surface-2: #ebebef;
+  --border: rgba(20, 20, 30, 0.1);
+  --text: #17171a;
+  --text-dim: #585861;
+  --text-faint: #62626b;
+  --text-decor: #9a9aa3;
+  --hover: rgba(20, 20, 30, 0.05);
   --raised: #ffffff;
   --shadow-pop: 0 0 0 1px rgba(15, 15, 15, 0.06), 0 6px 20px rgba(15, 15, 15, 0.12);
-  --st-planning: #787774;
+  --st-planning: #74747f;
   --body-bg: var(--bg);
 }
 $M[data-theme="amoled"] {
   --bg: #000000;
-  --surface: #0e0e0e;
-  --surface-2: #1c1c1c;
+  --surface: #111113;
+  --surface-2: #1e1e21;
   --border: rgba(255, 255, 255, 0.09);
-  --text-dim: #9f9f9b;
-  --text-faint: #92928e;
-  --text-decor: #66665f;
-  --raised: #2a2a2a;
+  --text-dim: #a3a3ad;
+  --text-faint: #95959f;
+  --text-decor: #63636c;
+  --raised: #35353b;
   --hover: rgba(255, 255, 255, 0.06);
 }
 /* Density: the browse grids lose their heavy corners at every size. */
-$M[data-density] { --card-radius: 6px; }
+$M[data-density] { --card-radius: 10px; }
+$M[data-density="compact"] { --card-radius: 8px; }
 
 /* ============ BASE ============ */
 $M body {
   font-family: var(--font);
-  letter-spacing: -0.006em;
+  letter-spacing: 0;
   background: var(--bg);
 }
 $M .app { background: var(--bg); }
@@ -124,22 +146,22 @@ $M .tab { animation: modernFade 0.14s ease-out; }
 
 /* ============ BUTTONS ============ */
 $M .btn-primary {
-  border-radius: var(--radius-sm);
-  font-weight: 600;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
   letter-spacing: 0;
-  padding: 10px 18px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  padding: 11px 20px;
+  box-shadow: none;
   transition: filter 0.12s ease, transform 0.12s ease;
 }
 $M .btn-secondary {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-weight: 500;
-  padding: 10px 18px;
+  background: var(--surface-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  padding: 11px 20px;
 }
 @media (hover: hover) {
-  $M .btn-secondary:hover { background: var(--hover); }
+  $M .btn-secondary:hover { background: color-mix(in srgb, var(--surface-2) 88%, var(--text)); }
   $M .btn-primary:hover { filter: brightness(1.06); }
 }
 $M .btn-primary.list-btn-on {
@@ -150,17 +172,17 @@ $M .btn-primary.list-btn-on {
 $M .btn-primary.list-btn-on svg { color: var(--accent-text); }
 $M .icon-btn {
   background: transparent;
-  color: var(--text-dim);
-  border-radius: var(--radius-sm);
+  color: var(--text);
+  border-radius: 50%;
 }
 @media (hover: hover) {
   $M .icon-btn:hover { background: var(--hover); color: var(--text); }
 }
 $M .icon-btn:active { background: var(--hover); transform: none; }
-$M .back-btn { color: var(--text-dim); border-radius: var(--radius-sm); }
+$M .back-btn { color: var(--text); border-radius: 50%; }
 @media (hover: hover) { $M .back-btn:hover { background: var(--hover); color: var(--text); } }
-$M .section-link,
-$M .text-link { font-weight: 500; }
+$M .text-link { font-weight: 600; }
+$M .section-link { font-weight: 600; color: var(--text-dim); }
 $M .retry-btn { border-radius: var(--radius-sm); }
 
 /* ============ SEGMENTED CONTROLS ============
@@ -169,12 +191,12 @@ $M .retry-btn { border-radius: var(--radius-sm); }
 $M .seg {
   background: var(--surface-2);
   border-radius: var(--radius-sm);
-  padding: 2px;
+  padding: 3px;
   gap: 2px;
 }
 $M .seg-btn {
   min-height: 36px;
-  border-radius: calc(var(--radius-sm) - 2px);
+  border-radius: calc(var(--radius-sm) - 3px);
   color: var(--text-dim);
   font-weight: 500;
   transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
@@ -183,7 +205,7 @@ $M .seg-btn.active {
   background: var(--raised);
   color: var(--text);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
 }
 @media (hover: hover) {
   $M .seg-btn:not(.active):hover { color: var(--text); background: var(--hover); }
@@ -191,11 +213,11 @@ $M .seg-btn.active {
 
 /* ============ CHIPS & TAGS ============ */
 $M .chip {
-  border-radius: var(--radius-sm);
-  background: transparent;
-  border-color: var(--border);
-  color: var(--text-dim);
-  font-weight: 500;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+  font-weight: 600;
 }
 @media (hover: hover) { $M .chip:not(.active):hover { background: var(--hover); color: var(--text); } }
 $M .chip.active {
@@ -205,34 +227,20 @@ $M .chip.active {
 }
 $M .chip.active .chip-n { color: inherit; opacity: 0.7; }
 
-/* Genre tags take a colour each, cycling through a small palette, like the
-   option tags of a database. The text is the hue mixed toward the theme's
-   own text colour, so it darkens on Light and lightens on Dark and stays
-   readable on its wash either way. */
 $M .genre-pill {
-  --tag: #8a8a86;
-  min-height: 28px;
-  padding: 3px 9px;
-  border-radius: var(--radius-xs);
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
   font-size: var(--fs-md);
-  font-weight: 500;
-  background: color-mix(in srgb, var(--tag) 20%, transparent);
-  color: color-mix(in srgb, var(--tag) 45%, var(--text));
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--text);
 }
-$M .genre-pill:nth-child(8n+1) { --tag: #2e7cd6; }
-$M .genre-pill:nth-child(8n+2) { --tag: #9065b0; }
-$M .genre-pill:nth-child(8n+3) { --tag: #448361; }
-$M .genre-pill:nth-child(8n+4) { --tag: #d9730d; }
-$M .genre-pill:nth-child(8n+5) { --tag: #c14c8a; }
-$M .genre-pill:nth-child(8n+6) { --tag: #cb912f; }
-$M .genre-pill:nth-child(8n+7) { --tag: #d44c47; }
-$M .genre-pill:nth-child(8n+8) { --tag: #9f6b53; }
-@media (hover: hover) { $M .genre-pill:hover { filter: none; background: color-mix(in srgb, var(--tag) 30%, transparent); } }
+@media (hover: hover) { $M .genre-pill:hover { filter: none; background: color-mix(in srgb, var(--surface-2) 88%, var(--text)); } }
 
 /* ============ FIELDS ============ */
 $M .search-input,
 $M .signin-token-input,
-$M .progress-input,
 $M .filter-search,
 $M .activity-reply-input {
   background: var(--surface-2);
@@ -242,15 +250,15 @@ $M .activity-reply-input {
 }
 $M .search-input:focus,
 $M .signin-token-input:focus,
-$M .progress-input:focus,
 $M .filter-search:focus,
 $M .activity-reply-input:focus {
   background: var(--bg);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
-$M .search-input { min-height: 44px; }
-$M .icon-btn.filter-btn { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+$M .search-wrap { padding-top: 16px; }
+$M .search-input { min-height: 48px; border-radius: var(--radius-pill); }
+$M .icon-btn.filter-btn { width: 48px; height: 48px; background: var(--surface-2); border: 0; }
 $M .filter-btn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
 $M .filter-btn.on circle { fill: var(--text); }
 $M .filter-count { background: var(--accent); color: var(--accent-on); }
@@ -264,35 +272,35 @@ $M .list-bar {
   padding-bottom: 6px;
 }
 $M .list-bar-title {
-  font-size: clamp(22px, 6.4vw, 26px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: clamp(25px, 7.4vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 $M .list-title-btn { margin-left: -8px; padding: 0 8px; }
 @media (hover: hover) { $M .list-title-btn:not(:disabled):hover { background: var(--hover); } }
 $M .list-title-count {
-  font-size: var(--fs-md);
-  font-weight: 500;
-  color: var(--text-dim);
-  background: var(--surface-2);
-  border-radius: var(--radius-xs);
-  padding: 1px 7px;
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-faint);
+  background: none;
+  padding: 0;
 }
 $M .list-title-caret { color: var(--text-faint); }
 $M .seasonal-controls { padding-top: 6px; }
 
 /* ============ SECTIONS ============ */
 $M .section-title {
-  font-size: var(--fs-title);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 $M .detail-section h4,
 $M .field-label {
   text-transform: none;
-  letter-spacing: -0.005em;
-  font-size: var(--fs-body);
-  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-size: 19px;
+  font-weight: 700;
   color: var(--text);
 }
 $M .detail-section {
@@ -302,61 +310,110 @@ $M .detail-section {
 }
 
 /* ============ CARDS ============
-   Gallery cards: the cover on top, the title on the card itself, a hairline
-   round the whole thing. */
-/* Browse cards (Search, Seasonal, genre and studio pages, carousels) are
-   bare posters: the cover with a hairline edge and the text under it, no
-   box. Boxes left uneven blank space under short titles. Only My List's grid
-   cards are boxed, and they always carry two lines (listCardSubLine). */
-$M .card-image {
-  box-shadow: none;
-  border-radius: var(--card-radius);
-}
-$M .card-image::before {
-  content: '';
-  position: absolute; inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--border);
-  z-index: 2;
-  pointer-events: none;
-}
-$M .grid .list-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: calc(var(--card-radius) + 2px);
-  padding-bottom: 9px;
-  overflow: hidden;
-  transition: background 0.12s ease, transform 0.12s ease;
-}
-$M .grid .list-card .card-image { border-radius: 0; }
-$M .grid .list-card .card-image::before { display: none; }
-$M .grid .list-card .card-title,
-$M .grid .list-card .card-sub,
-$M .grid .list-card .card-status { padding-left: 9px; padding-right: 9px; }
-@media (hover: hover) { $M .grid .list-card:hover { background: var(--surface-2); } }
+   Bare posters: the cover, then plain text. No box, no outline, and nothing
+   on the artwork except which of your lists a show is on. */
+$M .card-image { box-shadow: none; border-radius: var(--card-radius); }
+$M .card-title { font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+$M .card:active { transform: scale(0.97); }
+$M .card-facts,
 $M .card-sub {
   display: flex;
-  justify-content: space-between;
   align-items: baseline;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 3px;
   font-size: var(--card-meta-size);
+  font-weight: 500;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-$M .card-sub > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-$M .card-sub .card-behind { margin: 0; font-weight: 600; }
-$M .card-sub-score { flex-shrink: 0; margin-left: auto; color: var(--text-dim); }
-$M .card-sub-score.is-you { color: var(--accent-text); font-weight: 600; }
-$M .card-title { font-weight: 600; letter-spacing: -0.005em; }
-$M .card:active { transform: scale(0.985); }
-$M .card-score {
-  background: rgba(15, 15, 15, 0.72);
-  border-radius: var(--radius-xs);
+$M .card-badges {
+  position: absolute;
+  top: 6px; left: 6px;
+  margin: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+$M .card-badge { display: none; }
+$M .card-badge-on {
+  display: block;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(12, 12, 16, 0.78);
+  color: #fff;
+  font-size: max(10px, calc(var(--card-meta-size) - 0.5px));
   font-weight: 600;
 }
-$M .card-badge { border-radius: var(--radius-xs); font-weight: 600; }
+$M .relation-tag {
+  background: rgba(12, 12, 16, 0.78);
+  color: #fff;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+$M .card-score {
+  background: rgba(12, 12, 16, 0.78);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+/* My List's grid: the count and bar sit on a scrim at the foot of the art
+   instead of in a black tag. */
+$M .card-progress {
+  left: 0; right: 0; bottom: 0;
+  padding: 26px 9px 9px;
+  background: linear-gradient(to top, rgba(8, 8, 12, 0.82), rgba(8, 8, 12, 0));
+}
+$M .card-progress-n { background: none; padding: 0; font-weight: 700; }
+$M .card-sub { justify-content: space-between; gap: 6px; }
+$M .card-sub > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+$M .card-sub .card-behind { margin: 0; font-weight: 700; }
+$M .card-sub-score { flex-shrink: 0; margin-left: auto; }
+$M .card-sub-score.is-you { color: var(--accent-text); font-weight: 700; }
+
+/* Search's rows: three covers and the start of a fourth. Four across left
+   titles about nine characters wide, and a row that ends exactly at the edge
+   doesn't look like it scrolls. */
+$M #tab-search .carousel,
+$M #favourites-carousel {
+  --card-w: calc((100% - 3 * var(--card-gap)) / 3.3);
+  --card-title-size: 13px;
+  --card-meta-size: 12px;
+  --card-title-mt: 8px;
+}
+$M[data-density="compact"] #tab-search .carousel,
+$M[data-density="compact"] #favourites-carousel { --card-w: calc((100% - 4 * var(--card-gap)) / 4.3); --card-title-size: 12px; --card-meta-size: 11px; }
+$M[data-density="spacious"] #tab-search .carousel,
+$M[data-density="spacious"] #favourites-carousel { --card-w: calc((100% - 2 * var(--card-gap)) / 2.3); --card-title-size: 14.5px; --card-meta-size: 13px; }
+$M .section { padding-top: 14px; padding-bottom: 14px; }
+
+/* Trending: the show's banner with its title on it. */
+$M #tab-search #trending-row { --card-w: min(86%, 420px); }
+$M .spotlight { position: relative; border-radius: var(--radius); overflow: hidden; }
+$M #tab-search #trending-row .card-image { aspect-ratio: 16 / 9.4; border-radius: 0; }
+$M .spotlight.is-cover .card-image img { object-position: 50% 22%; }
+$M .spotlight-text {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 56px 16px 14px;
+  background: linear-gradient(to top, rgba(8, 8, 12, 0.88) 12%, rgba(8, 8, 12, 0.55) 55%, rgba(8, 8, 12, 0));
+}
+$M .spotlight .card-title { margin: 0; color: #fff; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
+$M .spotlight .card-facts { color: rgba(255, 255, 255, 0.86); font-size: 13px; margin-top: 5px; }
+$M .spotlight .card-badges { top: 12px; left: 12px; }
+/* While it loads: the same shape, without the two text bars under it. */
+$M #trending-row .card:not(.spotlight) .card-image { border-radius: var(--radius); }
+$M #trending-row .card:not(.spotlight) > .skeleton:not(.card-image) { display: none; }
+
+/* Top 100 is a ranking, so it's numbered. */
+$M #top-row { counter-reset: rank; }
+$M #top-row .card { counter-increment: rank; }
+$M #top-row .card[data-media-id] .card-title::before {
+  content: counter(rank) '\2002';
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
 $M .carousel { padding-bottom: 14px; margin-bottom: -10px; }
 /* Spacious: two columns of bigger covers, not one column of posters the
    width of the phone — those were blown up past the image's resolution and
@@ -370,32 +427,88 @@ $M .skeleton::after { display: none; }
 @keyframes modernPulse { 50% { opacity: 0.55; } }
 $M .skeleton { animation: modernPulse 1.4s ease-in-out infinite; }
 
-/* ============ MY LIST ROWS ============ */
-$M .list-row-wrap { border-bottom-color: var(--border); }
-$M .list-row-cover { box-shadow: none; border-radius: var(--radius-xs); outline: 1px solid var(--border); outline-offset: -1px; }
-$M .list-row-title { font-weight: 600; letter-spacing: -0.01em; }
-@media (hover: hover) { $M .list-row:hover { background: var(--surface); } }
-$M .list-row-bar { height: max(3px, calc(var(--row-bar-h) - 1px)); }
-/* Use the cover's full height. The text used to sit in a band across the
-   middle of the cover with empty space above and below it; now the title
-   starts at the top (two lines when it needs them), the details follow, and
-   the progress bar sits on the bottom edge, level with the cover's foot. */
+/* ============ MY LIST ROWS ============
+   See renderModernRow. Rows are separated by space, not rules. */
+$M .list-rows { padding-top: 0; }
+$M .list-row-wrap { border-bottom: 0; background: var(--bg); }
 $M .list-row { align-items: stretch; }
-$M .list-row > .list-row-body {
-  justify-content: space-between;
-  padding: 2px 0 3px;
-}
-$M .list-row-body > .list-row-bar { order: 5; }
+$M .list-row-cover { box-shadow: none; border-radius: var(--radius-sm); }
+@media (hover: hover) { $M .list-row:hover { background: var(--surface); } }
 $M .list-row-title {
   -webkit-line-clamp: 2;
-  font-size: calc(var(--row-title-size) + 0.5px);
-  line-height: 1.25;
+  font-weight: 700;
+  font-size: calc(var(--row-title-size) + 1px);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
 }
-$M .list-row-meta { font-size: calc(var(--row-meta-size) + 0.5px); line-height: 1.35; }
+$M .list-rows:not(.lst-cards) .list-row > .list-row-body,
+$M .schedule .list-row > .list-row-body { justify-content: space-between; padding: 2px 0; }
+$M .list-row-meta { font-size: var(--row-meta-size); font-weight: 500; line-height: 1.3; }
+$M .list-row-meta-sub { margin-top: 0; }
+$M .row-now,
+$M .row-scores {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  /* One line each: what doesn't fit wraps onto a line that isn't shown. */
+  max-height: 1.3em;
+  overflow: hidden;
+}
+$M .row-now .behind { font-weight: 700; }
+$M .row-now .row-time { color: var(--text); font-weight: 700; }
+$M .row-scores .row-score-community { color: var(--text-dim); font-weight: 500; }
+$M .row-scores .row-score-user { font-weight: 700; }
+$M .row-foot { display: flex; align-items: center; gap: 10px; }
+$M .row-foot .list-row-bar { flex: 1; }
+$M .list-row-bar { height: 5px; }
+$M .row-count {
+  font-size: calc(var(--row-meta-size) - 0.5px);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+$M .row-count strong { color: var(--text); font-weight: 700; }
+$M .row-plus {
+  align-self: center;
+  flex-shrink: 0;
+  width: 44px; height: 44px;
+  margin-right: -4px;
+  padding: 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+$M button.row-plus:active { transform: scale(0.88); background: var(--accent); color: var(--accent-on); }
+@media (hover: hover) { $M button.row-plus:hover { background: var(--accent); color: var(--accent-on); } }
+$M .row-plus.is-done { background: none; color: var(--text-decor); cursor: default; }
+$M .lst-tint .row-plus:not(.is-done) { background: color-mix(in srgb, var(--row-accent, var(--accent)) 18%, transparent); color: var(--row-accent, var(--accent-text)); }
 $M .lr-head { align-items: flex-start; }
+/* The other list styles, brought into the same language. */
+$M .lst-cards .list-row { background: var(--surface); border-color: transparent; border-radius: var(--radius); }
+$M .lst-cards .list-row-cover { border-radius: 0; }
+/* The swipe panels follow the card's corners, a pixel in, so their colour
+   doesn't show round the edge of a card at rest. */
+$M .lst-cards .list-row-wrap { border-radius: var(--radius); }
+$M .lst-cards .list-row-action { top: 1px; bottom: 1px; }
+$M .lst-cards .list-row-action-add { right: 1px; border-radius: 0 var(--radius) var(--radius) 0; }
+$M .lst-cards .list-row-action-sub { left: 1px; border-radius: var(--radius) 0 0 var(--radius); }
+$M .lst-cards .list-row > .list-row-body { justify-content: center; gap: 6px; }
+$M .lr-pill { font-weight: 700; }
+$M .lr-caps,
+$M .lr-big span { text-transform: none; letter-spacing: 0; font-weight: 500; }
+$M .lr-big span { font-size: var(--fs-xs); color: var(--text-dim); }
+$M .lr-big strong { font-weight: 800; letter-spacing: -0.03em; }
+$M .lst-editorial .list-row-bar { height: 4px; }
+$M .lst-ring .lr-aside { justify-content: center; }
+$M .sep { opacity: 0; margin: 0 1px !important; }
+$M .sched-day .section-title { font-size: 17px; }
 
 /* ============ NAVIGATION: BOTTOM BAR ============ */
 $M .bottombar {
+  border-top: 0;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: saturate(1.4) blur(16px);
   -webkit-backdrop-filter: saturate(1.4) blur(16px);
@@ -422,7 +535,7 @@ $M .nav-btn::before {
   left: 4px; right: 4px;
   max-width: 76px;
   margin: 0 auto;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--surface-2);
   opacity: 0;
   transform: scale(0.8);
@@ -436,13 +549,14 @@ $M .notif-count-badge { box-shadow: 0 0 0 2px var(--bg); }
 
 /* ============ PAGES (OVERLAYS) ============ */
 $M .overlay-header {
+  border-bottom: 0;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: saturate(1.4) blur(16px);
   -webkit-backdrop-filter: saturate(1.4) blur(16px);
 }
 $M .overlay-title {
-  font-size: var(--fs-lg);
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 /* Pages open in place with a short fade and settle, the way a document
@@ -465,13 +579,13 @@ $M .overlay.visible {
 $M .modal-backdrop { background: rgba(0, 0, 0, 0.45); }
 $M[data-theme="light"] .modal-backdrop { background: rgba(15, 15, 15, 0.28); }
 $M .modal {
-  background: var(--bg);
+  background: var(--surface);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: var(--shadow-pop);
 }
 $M[data-theme="light"] .modal { background: var(--bg); }
 $M .modal-grip { width: 32px; height: 4px; background: var(--text-decor); opacity: 0.6; margin-bottom: 14px; }
-$M .modal h3 { font-size: var(--fs-title); font-weight: 600; letter-spacing: -0.01em; }
+$M .modal h3 { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
 $M .modal p { font-size: var(--fs-md); }
 $M .sort-option {
   border-radius: var(--radius-sm);
@@ -482,145 +596,172 @@ $M .sort-option:has(.sort-option-check) { background: var(--hover); color: var(-
 $M .sort-option-check { color: var(--accent-text); }
 @media (hover: hover) { $M .sort-option:hover:not(:has(.sort-option-check)) { background: var(--hover); } }
 $M .sort-trigger {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 0;
+  border-radius: var(--radius-pill);
   font-weight: 500;
 }
 $M .sort-trigger strong { color: var(--text); font-weight: 600; }
 @media (hover: hover) { $M .sort-trigger:hover { background: var(--hover); } }
-$M .rate-btn { border-radius: var(--radius-sm); background: transparent; font-weight: 600; }
+$M .rate-btn { border-radius: var(--radius-sm); background: var(--surface-2); border-color: transparent; font-weight: 700; }
+/* Edit sheet: one main button. Removing and cancelling are quiet text. */
+$M .progress-step { border-radius: 50%; font-weight: 500; }
+$M .progress-field { background: none; }
+$M .progress-label { font-size: var(--fs-lg); color: var(--text); }
+$M .modal-actions .btn-primary { min-height: 50px; font-size: 16px; }
+$M .modal-actions .btn-primary ~ .btn-secondary { background: none; }
+$M #list-edit-status .chip { min-height: 44px; }
 $M .rate-btn.current { background: var(--accent); }
 $M .theme-option { border-radius: var(--radius-sm); }
 
 /* ============ SETTINGS & GROUPED ROWS ============
-   Settings read as a document: a heading with a rule under it, then plain
-   rows. No boxed cards. */
+   One tonal panel per group, its rows split by a hairline inset to the text. */
 $M .settings-group {
-  background: transparent;
+  background: var(--surface);
   border: 0;
-  border-radius: 0;
-  margin-top: 4px;
-  margin-bottom: 22px;
-  overflow: visible;
+  border-radius: var(--radius);
+  margin-top: 0;
+  margin-bottom: 26px;
+  overflow: hidden;
 }
-$M .settings-row {
-  padding: 13px 0;
-  border-bottom-color: var(--border);
+$M .settings-row { padding: 14px 16px; border-bottom: 0; position: relative; }
+$M .settings-row + .settings-row::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 16px; right: 0;
+  height: 1px;
+  background: var(--border);
 }
-$M .settings-row-tappable { border-radius: 0; }
-@media (hover: hover) {
-  $M .settings-row-tappable:hover { background: var(--hover); box-shadow: -8px 0 0 var(--hover), 8px 0 0 var(--hover); }
-}
-$M .settings-label { font-weight: 500; }
+$M .settings-row .seg { background: var(--surface-2); }
+@media (hover: hover) { $M .settings-row-tappable:hover { background: var(--hover); } }
+$M .settings-label { font-weight: 600; font-size: var(--fs-lg); }
 $M .settings-sub { color: var(--text-dim); }
-$M .settings-body .section-header {
-  margin: 18px var(--gutter) 0;
-  padding: 0 0 8px;
-  border-bottom: 1px solid var(--border);
-}
-$M .settings-body .section-title {
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--text-dim);
-  letter-spacing: 0;
-}
-$M .settings-body .settings-row:last-child { border-bottom: 0; }
+$M .settings-body .section-header { margin: 8px 0 10px; }
 
-/* Profile statistics: same document treatment, numbers set large. */
-$M .stats-group { border: 1px solid var(--border); border-radius: var(--radius); background: transparent; overflow: hidden; }
-$M .stats-group .stat-block { border-bottom-color: var(--border); }
-$M .stat-tile-value { letter-spacing: -0.02em; font-weight: 700; }
-$M .stat-tile-label { text-transform: none; letter-spacing: 0; font-weight: 500; }
-$M .stat-bar-track { border-radius: var(--radius-xs); }
-$M .stat-bar-fill { border-radius: var(--radius-xs); }
-$M .stat-hist-bar { border-radius: 3px 3px 0 0; }
-$M .profile-avatar { box-shadow: 0 0 0 1px var(--border); }
-$M .profile-follow-btn { border-radius: var(--radius-sm); }
+/* ============ PROFILE ============
+   You on one line, then your numbers. */
+$M .profile-card[data-mode="user"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: center;
+  text-align: left;
+  padding-top: 8px; padding-bottom: 14px;
+}
+$M .profile-card[data-mode="user"] .profile-avatar { grid-row: 1 / 3; width: 84px; height: 84px; margin: 0; border-radius: 50%; }
+$M .profile-card[data-mode="user"] .profile-avatar img { border-radius: 50%; }
+$M .profile-card[data-mode="user"] .empty-title { margin: 0; align-self: end; font-size: 23px; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+$M .profile-card[data-mode="user"] .profile-follow { justify-content: flex-start; align-self: start; gap: 18px; }
+$M .profile-follow-btn { background: none; border: 0; padding: 0; font-weight: 500; min-height: 44px; }
+$M .profile-follow-btn strong { font-weight: 700; }
+$M .stats-group { background: transparent; border: 0; border-radius: 0; overflow: visible; }
+$M .stat-tiles { gap: 10px; border-bottom: 0; margin-bottom: 10px; }
+$M .stat-tile { background: var(--surface); border-radius: var(--radius); padding: 16px 14px; text-align: left; }
+$M .stat-tile + .stat-tile { border-left: 0; }
+$M .stat-tile-value { letter-spacing: -0.03em; font-weight: 800; font-size: 25px; line-height: 1.1; }
+$M .stat-tile-label { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: var(--fs-md); }
+$M .stat-block { background: var(--surface); border: 0; border-radius: var(--radius); padding: 16px; margin-bottom: 10px; }
+$M .stat-block .field-label { font-size: 16px; margin-bottom: 14px; }
+$M .stat-hist-bar { border-radius: 5px; background: var(--accent); min-height: 4px; }
+$M .stat-stack { gap: 3px; background: none; height: 12px; border-radius: 6px; }
+$M .stat-seg { border-radius: 4px; }
+$M .stat-bar-row { grid-template-columns: minmax(0, 96px) 1fr minmax(22px, auto); }
+$M .stat-bar-count { text-align: right; }
+$M .stat-bar-track { height: 8px; }
+$M .stat-legend-row { font-size: var(--fs-md); }
 
 /* ============ SHOW PAGE ============
-   Laid out like a document page: a cover banner, the poster as the page's
-   icon overlapping it, a large title under that, then the show's facts as a
-   property list (detailPropsHtml), the numbers, and the body. */
+   The banner runs behind the header and the status bar and fades into the
+   page. Poster and title, then the buttons, then everything there is to read
+   (detailHeadHtml, detailPropsHtml). */
+$M #detail-overlay .overlay-header {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  z-index: 5;
+  transition: background-color 0.2s ease;
+}
+$M #detail-overlay .overlay-title { transition: opacity 0.2s ease; }
+$M #detail-overlay.header-over .overlay-header { background-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }
+$M #detail-overlay.header-over .overlay-title { opacity: 0; }
+$M #detail-overlay.header-over .back-btn { pointer-events: auto; color: #fff; isolation: isolate; position: relative; }
+/* A dark disc, so the arrow reads on any banner. */
+$M #detail-overlay.header-over .back-btn::before {
+  content: '';
+  position: absolute; inset: 3px;
+  border-radius: 50%;
+  background: rgba(12, 12, 16, 0.55);
+  z-index: -1;
+}
+/* No banner to run behind the header (a load that failed). */
+$M #detail-body:not(:has(.detail-banner)) { padding-top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)); }
 $M .detail-banner {
-  height: clamp(140px, 26vh, 220px);
+  height: calc(clamp(230px, 34vh, 300px) + env(safe-area-inset-top, 0px));
   background-color: color-mix(in srgb, var(--tint, var(--surface-2)) 45%, var(--bg));
 }
-$M .detail-banner::after { background: linear-gradient(to bottom, transparent 55%, color-mix(in srgb, var(--bg) 70%, transparent) 100%); }
-$M .detail-head {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: -58px;
+$M .detail-banner::after {
+  background:
+    linear-gradient(to bottom, rgba(8, 8, 12, 0.42), rgba(8, 8, 12, 0) 34%),
+    linear-gradient(to bottom, transparent 40%, color-mix(in srgb, var(--bg) 60%, transparent) 70%, var(--bg) 97%);
 }
+$M .detail-head { gap: 16px; margin-top: -112px; align-items: flex-end; }
 $M .detail-cover {
-  width: 92px; height: 132px;
+  width: 116px; height: 168px;
   border-radius: var(--radius-sm);
-  box-shadow: 0 0 0 3px var(--bg), 0 6px 18px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
+$M .detail-titleblock { padding-bottom: 2px; }
 $M .detail-title {
-  font-size: clamp(24px, 7vw, 30px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  font-size: clamp(22px, 6.4vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+$M .detail-sub { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; font-size: var(--fs-md); font-weight: 500; }
+$M .detail-sub .sub-studio { color: var(--text); font-weight: 600; }
+$M .detail-actions { margin-top: 20px; margin-bottom: 0; }
+$M .detail-actions .btn-primary,
+$M .detail-plus { min-height: 50px; font-size: 16px; }
+$M .detail-plus { background: var(--accent); color: var(--accent-on); font-weight: 700; min-width: 76px; }
+@media (hover: hover) { $M .detail-plus:hover { background: var(--accent); filter: brightness(1.06); } }
+$M .detail-actions .icon-btn { width: 50px; height: 50px; background: var(--surface-2); border: 0; border-radius: 50%; }
+$M .detail-airing {
+  margin-top: 14px;
   margin-bottom: 0;
-}
-$M .detail-titleblock { padding-bottom: 0; }
-$M .detail-top:has(.detail-props) .detail-sub { display: none; }
-$M .detail-props {
-  margin: 14px var(--gutter) 6px;
-  display: flex;
-  flex-direction: column;
-}
-$M .detail-prop {
-  display: grid;
-  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
+  background: none;
+  padding: 0;
+  color: var(--text-dim);
+  font-weight: 500;
   font-size: var(--fs-body);
 }
-$M .detail-prop-key {
-  display: flex; align-items: center; gap: 8px;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-$M .detail-prop-key svg { flex-shrink: 0; opacity: 0.85; }
-$M .detail-prop-val { color: var(--text); min-width: 0; overflow-wrap: anywhere; padding: 5px 0; }
-$M .detail-prop-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-$M .detail-prop .sub-studio {
-  color: var(--text);
-  font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: var(--text-decor);
-  text-underline-offset: 3px;
-}
-/* The genres live in the property list on this design. */
-$M .detail-top:has(.detail-props) ~ .detail-genres { display: none; }
-$M .detail-stats {
-  margin: 10px var(--gutter) 14px;
-  border-radius: var(--radius);
-  background: transparent;
-}
-$M .dstat { min-height: 60px; gap: 4px; }
-$M .dstat strong { font-weight: 700; letter-spacing: -0.02em; font-size: 18px; }
-$M .dstat span { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-dim); font-size: var(--fs-xs); }
+$M .detail-airing svg { color: var(--text-dim); }
+$M .detail-stats { margin: 20px var(--gutter) 10px; background: none; border: 0; }
+$M .dstat { min-height: 52px; gap: 3px; align-items: flex-start; text-align: left; padding-left: 0; padding-right: 0; }
+$M .dstat + .dstat { border-left: 0; }
+$M .dstat strong { font-weight: 800; letter-spacing: -0.03em; font-size: 22px; }
+$M .dstat span { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-dim); font-size: var(--fs-sm); }
 $M .dstat-you strong { color: var(--accent-text); }
 $M .dstat-you span { color: var(--text-dim); }
-@media (hover: hover) { $M .dstat-you:hover { background: var(--hover); } }
-/* Callout block: icon, grey wash, ordinary text colour. */
-$M .detail-airing {
-  background: var(--surface-2);
-  color: var(--text);
-  font-weight: 500;
-  border-radius: var(--radius-sm);
+$M .detail-section { padding-top: 16px; padding-bottom: 16px; }
+$M .detail-desc { line-height: 1.6; color: var(--text); font-size: 15.5px; max-width: 68ch; }
+$M .desc-toggle { font-weight: 600; color: var(--text-dim); }
+/* The genres are in the details. */
+$M .detail-genres { display: none; }
+$M .detail-prop {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 0;
+  font-size: var(--fs-lg);
 }
-$M .detail-airing svg { color: var(--accent-text); }
-$M .detail-actions .icon-btn { background: transparent; border: 1px solid var(--border); }
-$M .detail-desc { line-height: 1.65; color: var(--text); font-size: var(--fs-lg); max-width: 68ch; }
-$M .desc-toggle { font-weight: 500; }
+$M .detail-prop-key { color: var(--text-dim); }
+$M .detail-prop-val { color: var(--text); font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+$M .detail-prop-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+$M .detail-prop .sub-studio { color: var(--text); font: inherit; text-decoration: underline; text-decoration-color: var(--text-decor); text-underline-offset: 3px; }
 $M .character-image { border-radius: var(--radius-sm); }
-$M .stream-btn { border-radius: var(--radius-sm); }
+$M .stream-btn { border-radius: var(--radius-pill); }
 
 /* Person and user headers. */
 $M .user-hero-avatar { border: 0; box-shadow: 0 0 0 1px var(--border); }
@@ -635,14 +776,17 @@ $M .social-fallback-notice {
   border-radius: var(--radius-sm);
 }
 $M .activity-card,
-$M .notif-item { border-bottom-color: var(--border); }
+$M .notif-item { border-bottom: 0; }
+$M .activity-content strong { color: var(--text); font-weight: 700; }
+$M .activity-content { color: var(--text-dim); }
+$M .activity-user { font-weight: 700; }
 $M .notif-item.unread { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-$M .activity-thumb { border-radius: var(--radius-xs); }
+$M .activity-thumb { border-radius: var(--radius-sm); box-shadow: none; }
 $M .activity-action-btn { border-radius: var(--radius-sm); }
 
 /* ============ STATE PANELS, TOASTS, BANNER ============ */
 $M .empty-icon { background: var(--surface-2); border-radius: var(--radius); }
-$M .empty-title { font-weight: 600; letter-spacing: -0.01em; }
+$M .empty-title { font-weight: 700; letter-spacing: -0.02em; }
 $M .state-panel { border-radius: var(--radius); }
 $M .toast {
   border-radius: var(--radius);
@@ -679,7 +823,7 @@ $M .update-banner { border-radius: var(--radius); }
   $M[data-density="compact"] { --grid-cols: 7; --list-grid-cols: 8; }
   $M[data-density="spacious"] { --grid-cols: 4; --list-grid-cols: 5; }
   $M .list-bar { padding-top: 28px; }
-  $M .list-bar-title { font-size: 30px; }
+  $M .list-bar-title { font-size: 32px; }
 
   $M .bottombar {
     grid-column: 1; grid-row: 1;
@@ -690,18 +834,28 @@ $M .update-banner { border-radius: var(--radius); }
     gap: 2px;
     padding: 18px 10px;
     border-top: 0;
-    border-right: 1px solid var(--border);
     background: var(--surface);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+  /* My List in two columns: one row stretched across a desktop is mostly
+     progress bar. */
+  $M #my-list-grid.list-rows:has(> .list-row-wrap ~ .list-row-wrap) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0 calc(var(--gutter) - 12px);
+    row-gap: 4px;
+  }
+  $M #my-list-grid.list-rows:not(.lst-cards) .list-row { padding-left: 12px; padding-right: 12px; }
+  $M .search-wrap { padding-top: 28px; }
+
   $M .bottombar::before {
     content: 'AniLog';
     display: block;
     padding: 4px 10px 16px;
-    font-size: var(--fs-lg);
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
     color: var(--text);
   }
   $M .nav-btn {
@@ -731,7 +885,11 @@ $M .update-banner { border-radius: var(--radius); }
     padding-left: max(0px, calc((100% - 920px) / 2));
     padding-right: max(0px, calc((100% - 920px) / 2));
   }
-  $M .detail-banner { border-radius: 0 0 var(--radius) var(--radius); }
+  $M .detail-banner { border-radius: 0; margin: 0 calc(-1 * max(0px, (100cqw - 920px) / 2)); width: auto; }
+  $M #detail-overlay { container-type: inline-size; }
+  $M .detail-cover { width: 150px; height: 218px; }
+  $M .detail-title { font-size: 38px; }
+  $M .detail-actions .btn-primary { flex: 0 1 280px; }
   $M .modal-backdrop { left: var(--sidebar-w); align-items: center; }
   $M .modal {
     width: min(480px, calc(100% - 48px));
@@ -759,8 +917,9 @@ $M .update-banner { border-radius: var(--radius); }
     color: var(--text-faint);
     pointer-events: none;
   }
-  $M #tab-search .carousel,
-  $M #favourites-carousel { --card-w: calc((100% - 5 * var(--card-gap)) / 6); }
+  $M[data-density] #tab-search .carousel,
+  $M[data-density] #favourites-carousel { --card-w: calc((100% - 6 * var(--card-gap)) / 6.4); }
+  $M[data-density] #tab-search #trending-row { --card-w: calc((100% - 2 * var(--card-gap)) / 2.3); }
 }
 
 /* Mid widths (tablets): the phone frame, just wider and without the rounded

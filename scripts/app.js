@@ -614,7 +614,8 @@ document.querySelectorAll('[data-genre-link]').forEach((a) => {
 const SEARCH_ROW_GROUPS = [
   {
     rows: [
-      { sel: '#trending-row', alias: 'trending', sort: 'TRENDING_DESC' },
+      // The banner is for Modern's spotlight cards.
+      { sel: '#trending-row', alias: 'trending', sort: 'TRENDING_DESC', extra: 'bannerImage' },
       { sel: '#top-row',      alias: 'top',      sort: 'SCORE_DESC' },
       { sel: '#popular-row',  alias: 'popular',  sort: 'POPULARITY_DESC' },
     ],
@@ -635,7 +636,7 @@ const SEARCH_ROW_GROUPS = [
     }`
     : `query {
       ${group.rows.map((r) => `${r.alias}: Page(perPage: 12) {
-        media(sort: ${r.sort}, type: ANIME, isAdult: false) { ${MEDIA_FRAGMENT} }
+        media(sort: ${r.sort}, type: ANIME, isAdult: false) { ${MEDIA_FRAGMENT} ${r.extra || ''} }
       }`).join('\n')}
     }`,
 }));
@@ -1391,7 +1392,7 @@ let seasonStepTimer = null;   // see stepSeason
 // It reloads only when this changes: another season, sort or title language.
 let seasonalGridKey = '';
 const seasonalKey = () => [shownSeason.season, shownSeason.year, state.seasonalSort,
-  state.preferEnglish ? 'en' : 'native'].join('|');
+  state.preferEnglish ? 'en' : 'native', state.design].join('|');
 
 // opts.priority 'low': the idle preload, which is a guess and must not take
 // budget from anything the user is waiting on. opts.force: reload even if
@@ -2588,6 +2589,8 @@ function attachListRowHandlers(wrap, entry, opts) {
 
   row.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Capturing the pointer would retarget the button's click to the row.
+    if (e.target.closest('.row-plus')) { dragged = false; return; }
     startX = e.clientX;
     startY = e.clientY;
     dx = 0;
@@ -2657,6 +2660,12 @@ function attachListRowHandlers(wrap, entry, opts) {
   // Tap-to-open — suppress when we just dragged
   row.addEventListener('click', (e) => {
     if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; return; }
+    // Modern's +1 button, or the tick that replaces it (which does nothing).
+    const plus = e.target.closest('.row-plus');
+    if (plus) {
+      if (!plus.classList.contains('is-done')) bumpProgress(current(), +1, wrap, rowRecords.get(wrap)?.opts || opts);
+      return;
+    }
     openMedia(current().media.id);
   });
 }
@@ -2679,7 +2688,9 @@ function repaintListRow(wrap, entry, opts) {
     const swiping = row.classList.contains('swiping');
     row.className = freshRow.className;
     if (swiping) row.classList.add('swiping');
+    const plusHadFocus = !!document.activeElement?.matches?.('.row-plus') && row.contains(document.activeElement);
     row.innerHTML = freshRow.innerHTML;
+    if (plusHadFocus) (row.querySelector('button.row-plus') || row).focus({ preventScroll: true });
     return;
   }
   // Shape changed out from under us — fall back to a whole-row swap.
@@ -4965,50 +4976,69 @@ function detailHeadHtml(m, seed) {
       ${coverEl}
       <div class="detail-titleblock">
         <div class="detail-title">${escapeHtml(titleText || '')}</div>
-        <div class="detail-sub">${sub.join(' · ')}</div>
+        <div class="detail-sub">${isModern() ? sub.map(s => `<span>${s}</span>`).join('') : sub.join(' · ')}</div>
       </div>
     </div>
-    ${isModern() ? detailPropsHtml(m, { seed, studio, seasonText, fmt, airingStatus }) : ''}
-    <div class="detail-stats">${stats.join('')}</div>
+    ${isModern()
+      // What you do comes before what you read: the buttons sit right under
+      // the title, where Classic has them below the numbers.
+      ? `<div class="detail-actions">${actions}${share}</div>${airing}<div class="detail-stats">${stats.join('')}</div>`
+      : `<div class="detail-stats">${stats.join('')}</div>
     ${airing}
-    <div class="detail-actions">${actions}${share}</div>
+    <div class="detail-actions">${actions}${share}</div>`}
   </div>`;
 }
 
-// Modern design only: the show's facts as a property list — a label column
-// and a value column, the way a database page lays out its fields — instead
-// of the one dotted line under the title. Studio and genres stay buttons with
-// the same classes, so the page's existing click handlers open them.
-const PROP_ICONS = {
-  format: '<path d="M4 5h16v14H4z"/><path d="M4 9h16"/>',
-  episodes: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
-  status: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  season: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/>',
-  studio: '<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>',
-  genres: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><path d="M7.5 7.5h.01"/>',
-  duration: '<path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
-};
-function detailPropsHtml(m, { seed, studio, seasonText, fmt, airingStatus }) {
-  const row = (key, label, value) => value ? `<div class="detail-prop">
-      <span class="detail-prop-key"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROP_ICONS[key]}</svg>${label}</span>
+// Modern design only: the show's facts as a list of labels and values, under
+// the synopsis. Studio and genres stay buttons with the same classes, so the
+// page's existing click handlers open them.
+function detailPropsHtml(m) {
+  const studio = m.studios?.nodes?.[0];
+  const seasonText = m.season ? `${capitalize(m.season)} ${m.seasonYear || ''}`.trim() : (m.startDate?.year || '');
+  const fmt = FORMAT_OPTIONS.find(o => o.value === m.format)?.label;
+  const airingStatus = AIRING_STATUS_OPTIONS.find(o => o.value === m.status)?.label;
+  const row = (label, value) => value ? `<div class="detail-prop">
+      <span class="detail-prop-key">${label}</span>
       <span class="detail-prop-val">${value}</span>
     </div>` : '';
   const studioVal = studio && safeId(studio.id) && studio.name
     ? `<button type="button" class="sub-studio btn-bare" data-studio-id="${safeId(studio.id)}" data-studio-name="${escapeHtml(studio.name)}">${escapeHtml(studio.name)}</button>`
-    : (seed ? '<i class="skeleton sub-studio-skel"></i>' : '');
+    : '';
   const genres = (m.genres || []).map(g => `<button type="button" class="genre-pill btn-bare" data-genre="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('');
   const eps = m.episodes ? `${safeId(m.episodes)} ${m.episodes === 1 ? 'episode' : 'episodes'}` : '';
   const dur = Number(m.duration) > 0 ? `${safeId(m.duration)} min${m.episodes === 1 ? '' : ' each'}` : '';
-  return `<div class="detail-props">
-    ${row('format', 'Format', fmt ? escapeHtml(fmt) : '')}
-    ${row('episodes', 'Episodes', eps)}
-    ${row('duration', 'Length', dur)}
-    ${row('status', 'Status', airingStatus ? escapeHtml(airingStatus) : '')}
-    ${row('season', 'Season', seasonText ? escapeHtml(String(seasonText)) : '')}
-    ${row('studio', 'Studio', studioVal)}
-    ${row('genres', 'Genres', genres ? `<span class="detail-prop-tags">${genres}</span>` : '')}
-  </div>`;
+  return `<div class="detail-section detail-info"><h4>Details</h4><div class="detail-props">
+    ${row('Genres', genres ? `<span class="detail-prop-tags">${genres}</span>` : '')}
+    ${row('Studio', studioVal)}
+    ${row('Format', fmt ? escapeHtml(fmt) : '')}
+    ${row('Episodes', eps)}
+    ${row('Length', dur)}
+    ${row('Status', airingStatus ? escapeHtml(airingStatus) : '')}
+    ${row('Season', seasonText ? escapeHtml(String(seasonText)) : '')}
+  </div></div>`;
 }
+
+// Fills (or, on Classic, empties) the slot the property list sits in, below
+// the synopsis.
+function paintDetailProps(body, m) {
+  const slot = body.querySelector('[data-detail-props]');
+  if (slot) slot.innerHTML = isModern() ? detailPropsHtml(m) : '';
+}
+
+// Modern draws the show page's header over its banner: no bar and no title
+// until the page's own title has scrolled away under it. Classic ignores the
+// class. Scroll events don't bubble, so this listens in the capture phase,
+// which also covers whichever body the page stack has put in place.
+function syncDetailHeader() {
+  const body = document.getElementById('detail-body');
+  const title = body?.querySelector('.detail-title');
+  const over = !!title && !!body.querySelector('.detail-banner')
+    && body.scrollTop < title.offsetTop + (title.offsetParent?.offsetTop || 0) - 40;
+  document.getElementById('detail-overlay').classList.toggle('header-over', over);
+}
+document.getElementById('detail-overlay').addEventListener('scroll', syncDetailHeader, { capture: true, passive: true });
+// Every render, failure panel and page swap changes the overlay's children.
+new MutationObserver(syncDetailHeader).observe(document.getElementById('detail-overlay'), { childList: true, subtree: true });
 
 // The same header, for a show nothing in the cache knows about: every slot at
 // its real size, so the page doesn't jump when the show arrives.
@@ -5048,6 +5078,7 @@ function repaintDetailHead(body) {
   const tmp = document.createElement('div');
   tmp.innerHTML = detailHeadHtml(m);
   top.replaceWith(tmp.firstElementChild);
+  paintDetailProps(body, m);
   if (body.isConnected) document.getElementById('detail-title').textContent = pickTitle(m.title) || 'Details';
 }
 
@@ -5234,6 +5265,7 @@ async function openMedia(id, opts = {}) {
         <div class="detail-desc${descLong ? ' collapsed' : ''}" id="detail-desc-${myReq}">${escapeHtml(desc)}</div>
         ${descLong ? `<button class="desc-toggle" type="button" aria-expanded="false" aria-controls="detail-desc-${myReq}">Read more</button>` : ''}
       </div>` : ''}
+    <div data-detail-props></div>
     <div class="detail-section" data-relations-section hidden>
       <h4>Relations</h4>
       <div class="carousel" data-relations-carousel></div>
@@ -5250,6 +5282,8 @@ async function openMedia(id, opts = {}) {
     ${renderStreamingSection(m.externalLinks)}
     ${renderTrailerSection(m.trailer)}
   `;
+
+  paintDetailProps(body, page);
 
   // Fire the friends-watching lookup in the background so the main render
   // isn't blocked on it. Only signed-in users get meaningful results —
@@ -5493,6 +5527,14 @@ document.querySelectorAll('#design-seg .seg-btn').forEach(b => {
     updateThemeStripUI();
     savePrefs();
     detailBodies().forEach(repaintDetailHead);
+    // Rows and cards are drawn differently too: repaint from cache. Search and
+    // Seasonal redraw themselves when next shown (their tabs can't be up while
+    // Settings is, but a keyboard can get anywhere).
+    if (state.activeTab === 'search') refreshSearchTitles();
+    if (state.activeTab === 'seasonal') loadSeasonal();
+    refreshBrowseOverlays();
+    if (state.user) { loadMyList(); loadProfileStats(); }
+    syncDetailHeader();
   });
 });
 

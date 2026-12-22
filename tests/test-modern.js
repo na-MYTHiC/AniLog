@@ -72,7 +72,8 @@ const overflowX = (page) => page.evaluate(() => {
     const want = '/* GENERATED from styles/modern.src.css by tools/build-modern.sh — edit the source. */\n'
       + src.replace(/\$M/g, ':root[data-design="modern"]');
     check('styles/modern.css matches its source (run tools/build-modern.sh)', out === want);
-    const unscoped = out.split('\n').filter(l => /^[.#a-z][^{]*\{/i.test(l) && !l.includes('data-design'));
+    // @font-face can't be scoped; its descriptors are the only bare lines allowed.
+    const unscoped = out.replace(/@font-face \{[^}]*\}/g, '').split('\n').filter(l => /^[.#a-z][^{]*\{/i.test(l) && !l.includes('data-design'));
     check('every top-level Modern rule is scoped to data-design', unscoped.length === 0, unscoped.slice(0, 3).join(' | '));
     const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
     check('the service worker caches modern.css with the critical shell',
@@ -125,9 +126,9 @@ const overflowX = (page) => page.evaluate(() => {
       meta: document.querySelector('meta[name="theme-color"]').content,
       pressed: document.querySelector('#design-seg [data-design="modern"]').getAttribute('aria-pressed'),
     }));
-    check('tapping Modern switches the page', r.attr === 'modern' && r.bg === '#191919', `${r.attr} ${r.bg}`);
+    check('tapping Modern switches the page', r.attr === 'modern' && r.bg === '#131316', `${r.attr} ${r.bg}`);
     check('the choice is saved', r.saved === 'modern', r.saved);
-    check('the status-bar colour follows Modern', r.meta === '#191919', r.meta);
+    check('the status-bar colour follows Modern', r.meta === '#131316', r.meta);
     check('Modern shows as pressed', r.pressed === 'true');
     // Reload: the inline head script must set the attribute before first paint.
     const firstPaint = [];
@@ -185,7 +186,6 @@ const overflowX = (page) => page.evaluate(() => {
       await page.waitForTimeout(1500);
       const worst = await page.evaluate(() => {
         const host = document.querySelector('#detail-overlay .detail-prop-tags');
-        const palette = ['#2e7cd6', '#9065b0', '#448361', '#d9730d', '#c14c8a', '#cb912f', '#d44c47', '#9f6b53'];
         let min = 99;
         // Resolve colours through a canvas: color-mix() computes to color(srgb
         // 0-1 floats), which the rgb() parsing above would misread.
@@ -198,12 +198,7 @@ const overflowX = (page) => page.evaluate(() => {
           const d = cx.getImageData(0, 0, 1, 1).data;
           return `rgb(${d[0]},${d[1]},${d[2]})`;
         };
-        palette.forEach((hue, i) => {
-          const pill = document.createElement('button');
-          pill.className = 'genre-pill btn-bare';
-          pill.textContent = 'X';
-          host.innerHTML = '';
-          for (let k = 0; k <= i; k++) host.appendChild(k === i ? pill : document.createElement('i'));
+        host.querySelectorAll('.genre-pill').forEach((pill) => {
           const cs = getComputedStyle(pill);
           const wash = px(__tok('--bg'), cs.backgroundColor);
           const ink = px(wash, cs.color);
@@ -211,7 +206,7 @@ const overflowX = (page) => page.evaluate(() => {
         });
         return min;
       });
-      check(`${theme}: every genre tag colour reads at 4.5:1`, worst >= 4.5, worst.toFixed(2));
+      check(`${theme}: genre tags read at 4.5:1`, worst >= 4.5 && worst < 99, worst.toFixed(2));
       await page.evaluate(() => closeAllPages());
       await page.waitForTimeout(400);
     }
@@ -285,6 +280,11 @@ const overflowX = (page) => page.evaluate(() => {
       const cs = getComputedStyle(c);
       return { border: cs.borderTopWidth, bg: cs.backgroundColor };
     });
+    const spot = await page.evaluate(() => ({ n: document.querySelectorAll('#trending-row .spotlight').length, others: document.querySelectorAll('#top-row .spotlight').length,
+      score: document.querySelectorAll('#tab-search .card-score').length, facts: document.querySelectorAll('#tab-search .card-facts').length,
+      font: document.fonts.check('600 16px Figtree') && [...document.fonts].some(f => f.family.includes('Figtree') && f.status === 'loaded') }));
+    check('Trending is banner cards; scores are text, not stickers on the art', spot.n > 0 && !spot.others && !spot.score && spot.facts > 0, JSON.stringify(spot));
+    check('the bundled typeface loads', spot.font);
     check('Search cards are bare posters, not boxes', box.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(box.bg), JSON.stringify(box));
     await page.evaluate(() => { switchTab('home'); state.listStyle = 'grid'; loadMyList(); });
     await page.waitForTimeout(1200);
@@ -306,6 +306,51 @@ const overflowX = (page) => page.evaluate(() => {
     await ctx.close();
   }
 
+  // ---- list rows: the visible +1 -----------------------------------------------
+  console.log('List rows');
+  {
+    const { page, errors, ctx } = await boot(b, { design: 'modern' });
+    const read = () => page.evaluate(() => [...document.querySelectorAll('#my-list-grid .list-row-wrap')].map((w) => ({
+      id: w.dataset.mediaId, count: w.querySelector('.row-count')?.textContent.trim(), plus: !!w.querySelector('button.row-plus'), done: !!w.querySelector('.row-plus.is-done') })));
+    const before = await read();
+    const t = before.find(r => r.plus);
+    check('Watching rows carry a +1 or, caught up, a tick', before.length > 0 && !!t && before.every(r => r.plus !== r.done), JSON.stringify(before));
+    const sel = `#my-list-grid .list-row-wrap[data-media-id="${t.id}"]`;
+    const n = parseInt(t.count, 10);
+    await page.click(`${sel} button.row-plus`);
+    await page.waitForTimeout(900);
+    const after = (await read()).find(r => r.id === t.id);
+    check('+1 counts one episode', after && parseInt(after.count, 10) === n + 1, `${t.count} -> ${after?.count}`);
+    check('+1 does not open the show', await page.evaluate(() => !document.querySelector('.overlay.visible')));
+    // Up to date: the tick takes the button's place and swallows a stray tap.
+    for (let i = 0; i < 12 && await page.$(`${sel} button.row-plus`); i++) {
+      await page.click(`${sel} button.row-plus`);
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(700);
+    if (await page.$(`${sel} .row-plus.is-done`)) await page.click(`${sel} .row-plus.is-done`);
+    await page.waitForTimeout(400);
+    check('a tap on the tick does nothing', await page.evaluate(() => !document.querySelector('.overlay.visible')));
+    await page.click(`${sel} .list-row-title`);
+    await page.waitForTimeout(600);
+    check('the rest of the row still opens the show', await page.evaluate(() => document.getElementById('detail-overlay').classList.contains('visible')));
+    // Switching design redraws rows and cards already on screen.
+    await page.evaluate(() => { closeAllPages(); openSettings(); });
+    await page.waitForTimeout(500);
+    await page.click('#design-seg [data-design="classic"]');
+    await page.waitForTimeout(900);
+    check('switching to Classic redraws the list without Modern\'s parts', await page.evaluate(() =>
+      !!document.querySelector('#my-list-grid .list-row') && !document.querySelector('#my-list-grid .row-plus, #my-list-grid .row-foot')));
+    for (const tab of ['seasonal', 'search', 'profile']) {
+      await page.evaluate((t) => { closeAllPages(); switchTab(t); }, tab);
+      await page.waitForTimeout(1200);
+      check(`and ${tab}'s cards are Classic's when it is next shown`, await page.evaluate((t) =>
+        !!document.querySelector(`#tab-${t} .card`) && !document.querySelector(`#tab-${t} .card-facts, #tab-${t} .spotlight`), tab));
+    }
+    check('no page errors', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // ---- show page --------------------------------------------------------------
   console.log('Show page');
   {
@@ -314,12 +359,27 @@ const overflowX = (page) => page.evaluate(() => {
     await page.waitForTimeout(1800);
     const p = await page.evaluate(() => {
       const props = [...document.querySelectorAll('#detail-overlay .detail-prop-key')].map(e => e.textContent.trim());
-      const sub = document.querySelector('#detail-overlay .detail-sub');
+      const y = (sel) => document.querySelector('#detail-overlay ' + sel)?.getBoundingClientRect();
+      const bar = document.querySelector('#detail-overlay .overlay-header');
       const gs = document.querySelector('#detail-overlay .detail-genres');
-      return { props, subShown: sub && getComputedStyle(sub).display !== 'none', genresShown: gs && getComputedStyle(gs).display !== 'none' };
+      return { props, genresShown: !!gs && getComputedStyle(gs).display !== 'none',
+        actionsAboveStats: y('.detail-actions').bottom <= y('.detail-stats').top, actionsBottom: y('.detail-actions').bottom,
+        bannerTop: y('.detail-banner').top, over: document.getElementById('detail-overlay').classList.contains('header-over'),
+        barBg: getComputedStyle(bar).backgroundColor };
     });
     check('properties list the show\'s facts', ['Format', 'Episodes', 'Status', 'Season', 'Studio', 'Genres'].every(k => p.props.includes(k)), p.props.join(','));
-    check('the dotted subtitle and the separate Genres section give way to them', !p.subShown && !p.genresShown, JSON.stringify(p));
+    check('the separate Genres section gives way to them', !p.genresShown, JSON.stringify(p));
+    check('the list buttons sit above the numbers, on the first screen', p.actionsAboveStats && p.actionsBottom < 800, JSON.stringify(p));
+    check('the banner runs to the top of the screen under a clear header', p.bannerTop <= 0 && p.over, JSON.stringify(p));
+    await page.evaluate(() => { const b = document.getElementById('detail-body'); b.style.paddingBottom = '900px'; b.scrollTop = 500; });
+    await page.waitForTimeout(300);
+    check('scrolled past the title, the header bar and its title come back', await page.evaluate(() => {
+      const o = document.getElementById('detail-overlay');
+      return !o.classList.contains('header-over') && getComputedStyle(o.querySelector('.overlay-title')).opacity === '1';
+    }));
+    await page.evaluate(() => { document.getElementById('detail-body').scrollTop = 0; });
+    await page.waitForTimeout(200);
+    check('and clears again at the top', await page.evaluate(() => document.getElementById('detail-overlay').classList.contains('header-over')));
     await page.click('#detail-overlay .detail-prop .sub-studio');
     await page.waitForTimeout(900);
     check('the Studio property opens the studio', await page.evaluate(() => document.getElementById('studio-overlay').classList.contains('visible')));
