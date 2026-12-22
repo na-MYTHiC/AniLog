@@ -59,9 +59,9 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
   // the swipe action labels).
   const meta = await page.evaluate(()=>{
     const w=document.querySelector('#my-list-grid .list-row-wrap[data-media-id="1000"]');
-    return w ? (w.querySelector('.list-row-meta')||{}).textContent?.trim() : 'row not found';
+    return w ? (w.querySelector('.row-count')||{}).textContent?.trim() : 'row not found';
   });
-  check('progress reflects the write', /\b5\/12\b/.test(meta||''), meta);
+  check('progress reflects the write', /\b5 \/ 12\b/.test(meta||''), meta);
 
   console.log('[add a brand new show, then My List]');
   await page.evaluate(async()=>{

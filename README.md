@@ -14,7 +14,7 @@ AniLog/
 ├── styles/
 │   ├── base.css            # Design tokens (colour, density), themes, reset
 │   ├── app.css             # Components, layouts, modals, overlays
-│   ├── modern.src.css      # The Modern design (source; `$M` = its scope)
+│   ├── modern.src.css      # The app's look (source; `$M` = its scope)
 │   └── modern.css          # Generated from modern.src.css — don't edit
 ├── scripts/
 │   ├── config.js           # Constants — themes, OAuth, GraphQL fragments, sorts
@@ -23,7 +23,7 @@ AniLog/
 │   ├── render.js           # Helpers (escapeHtml, pickTitle, …) + renderers
 │   └── app.js              # All UI — tabs, overlays, detail page, swipe, boot
 ├── assets/
-│   ├── fonts/              # Figtree (Modern's typeface) and its licence
+│   ├── fonts/              # Figtree (the typeface) and its licence
 │   └── icons/              # icon.svg (source) + the icon-*.png generated from it,
 │                           # icon-any-*.png — the glyph on full-bleed black, no
 │                           # plate, which Android draws on the launch screen —
@@ -97,7 +97,7 @@ Every one of these exists because something shipped broken:
 | `test-browse` | Search and Seasonal: filters as a draft until applied, counts always the current query's, recent searches only for real searches, Seasonal keeping its pages and scroll, the schedule's day rail, guests and late sign-in on the schedule, the date changing while the app is open |
 | `test-shell` | sign-in keeping preferences, the update flow (the new worker controls the page before the banner), a version's cached shell never mixing builds, offline launch, focus moving into each layer and back, push re-link after a change while closed |
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
-| `test-modern` | the Classic / Modern switch (saved, painted before first frame, Classic untouched), contrast on Modern's surfaces for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
+| `test-modern` | preferences saved under the old Classic / Modern switch, contrast for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render
@@ -109,26 +109,19 @@ declares its own `display` beats it — a test that checked `el.hidden` passed
 while four controls were still painted on screen. (`base.css` now carries
 `[hidden] { display: none !important }`, but the testing lesson stands.)
 
-## Two designs
+## The look
 
-Settings → Appearance → **Design** picks Classic (the original look) or
-Modern (the redesign). Both run the same data layer, features and markup.
+`base.css` and `app.css` hold the layout and components; `modern.css` sits on
+top and gives them their look. Its rules are scoped to
+`:root[data-design="modern"]`, an attribute fixed on `<html>`, which is what
+gives them the specificity to win.
 
-- **Classic** is `base.css` + `app.css`, unchanged. `modern.css` is always
-  loaded but every rule in it is scoped to `:root[data-design="modern"]`, so
-  with Classic chosen it matches nothing.
-- **Modern** lets the artwork do the colouring: tonal surfaces instead of
-  outlines, space instead of dividers, one typeface (Figtree, bundled in
-  `assets/fonts`, SIL Open Font License), and the accent kept for things
-  meant for you — an episode waiting, your score, the main button. From 1024px
-  wide the bottom bar becomes a left sidebar and the app fills the window.
-  What the renderers draw differently asks `isModern()`: list rows with a
-  visible +1 (`renderModernRow`), browse cards with the score under the title
-  (`cardFacts`), Search's trending banners (`renderSpotlight`), the show page's
-  order and details list (`detailHeadHtml`, `detailPropsHtml`), and the `/` /
-  Ctrl+K quick-search key.
-- The inline script in `index.html` sets `data-design` before the first
-  paint, the same way it sets the theme.
+- The artwork does the colouring: tonal surfaces instead of outlines, space
+  instead of dividers, one typeface (Figtree, bundled in `assets/fonts`, SIL
+  Open Font License), and the accent kept for things meant for you — an
+  episode waiting, your score, the main button.
+- From 1024px wide the bottom bar becomes a left sidebar and the app fills the
+  window. `/` or Ctrl+K jumps to Search.
 - Edit `styles/modern.src.css`, then run `bash tools/build-modern.sh`.
   `test-modern` fails if the generated file is out of date.
 

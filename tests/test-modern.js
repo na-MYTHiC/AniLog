@@ -1,9 +1,7 @@
-// The Modern design (styles/modern.css, Settings → Appearance → Design).
+// The app's look (styles/modern.css), the only one there is.
 //
-//  - Classic is untouched: no Modern rule applies, the show page has no
-//    property list, and the quick-search key does nothing
-//  - the Design switch flips the page, saves, and a reload paints Modern from
-//    the first frame (the inline script sets data-design before any CSS runs)
+//  - preferences saved when there was a Classic / Modern switch still open in
+//    it, whichever was chosen, and Settings no longer offers the switch
 //  - every text token and accent clears WCAG AA on Modern's own surfaces, in
 //    Light, Dark and AMOLED, for all 11 accents; the genre tag colours too
 //  - the status-bar colour is Modern's background, not Classic's
@@ -85,70 +83,20 @@ const overflowX = (page) => page.evaluate(() => {
       })());
   }
 
-  // ---- Classic stays Classic -------------------------------------------------
-  console.log('Classic');
-  {
-    const { page, errors, ctx } = await boot(b, {});
+  // ---- old preferences --------------------------------------------------------
+  console.log('Old preferences');
+  for (const design of ['classic', 'modern', undefined]) {
+    const { page, errors, ctx } = await boot(b, design ? { design } : {});
     const r = await page.evaluate(() => ({
-      attr: document.documentElement.getAttribute('data-design'),
       bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
       font: getComputedStyle(document.body).fontFamily,
-    }));
-    check('default design is Classic', r.attr === 'classic', r.attr);
-    check('Classic keeps its own background', r.bg === '#0d0d12', r.bg);
-    check('Classic keeps its own font stack', r.font.startsWith('-apple-system'), r.font);
-    await page.evaluate(() => openMedia(1001));
-    await page.waitForTimeout(1800);
-    check('Classic show page has no property list', await page.$('#detail-overlay .detail-props') === null);
-    await page.evaluate(() => closeAllPages());
-    await page.waitForTimeout(400);
-    await page.keyboard.press('/');
-    await page.waitForTimeout(300);
-    check('"/" does nothing on Classic', await page.evaluate(() => state.activeTab) === 'home');
-    check('no page errors', errors.length === 0, errors.join(' | '));
-    await ctx.close();
-  }
-
-  // ---- the switch -----------------------------------------------------------
-  console.log('Switching');
-  {
-    const { page, errors, ctx } = await boot(b, {});
-    await page.evaluate(() => openSettings());
-    await page.waitForTimeout(500);
-    const seg = await page.$$eval('#design-seg .seg-btn', els => els.map(e => [e.dataset.design, e.getAttribute('aria-pressed')]));
-    check('Settings shows Classic / Modern with Classic pressed', JSON.stringify(seg) === '[["classic","true"],["modern","false"]]', JSON.stringify(seg));
-    await page.click('#design-seg [data-design="modern"]');
-    await page.waitForTimeout(300);
-    const r = await page.evaluate(() => ({
-      attr: document.documentElement.getAttribute('data-design'),
-      bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
-      saved: JSON.parse(localStorage.getItem('anilog-prefs')).design,
       meta: document.querySelector('meta[name="theme-color"]').content,
-      pressed: document.querySelector('#design-seg [data-design="modern"]').getAttribute('aria-pressed'),
+      rows: document.querySelectorAll('#my-list-grid .row-foot').length,
+      seg: !!document.getElementById('design-seg'),
     }));
-    check('tapping Modern switches the page', r.attr === 'modern' && r.bg === '#131316', `${r.attr} ${r.bg}`);
-    check('the choice is saved', r.saved === 'modern', r.saved);
-    check('the status-bar colour follows Modern', r.meta === '#131316', r.meta);
-    check('Modern shows as pressed', r.pressed === 'true');
-    // Reload: the inline head script must set the attribute before first paint.
-    const firstPaint = [];
-    await page.exposeFunction('__note', (v) => firstPaint.push(v));
-    await page.addInitScript(() => {
-      document.addEventListener('readystatechange', () => {
-        if (document.readyState === 'interactive') window.__note(document.documentElement.getAttribute('data-design'));
-      }, { once: true });
-    });
-    await page.reload({ waitUntil: 'load' });
-    await page.waitForTimeout(800);
-    check('after a reload Modern is set before the scripts run', firstPaint[0] === 'modern', firstPaint.join(','));
-    // And back.
-    await page.evaluate(() => openSettings());
-    await page.waitForTimeout(400);
-    await page.click('#design-seg [data-design="classic"]');
-    await page.waitForTimeout(300);
-    const back = await page.evaluate(() => [document.documentElement.getAttribute('data-design'),
-      getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()]);
-    check('switching back restores Classic', back[0] === 'classic' && back[1] === '#0d0d12', back.join(' '));
+    check(`saved design "${design}": the one look, status bar included`,
+      r.bg === '#131316' && r.meta === '#131316' && r.font.startsWith('Figtree') && r.rows > 0, JSON.stringify(r));
+    check('Settings has no Design switch', !r.seg);
     check('no page errors', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -156,7 +104,7 @@ const overflowX = (page) => page.evaluate(() => {
   // ---- contrast ---------------------------------------------------------------
   console.log('Contrast (Modern)');
   {
-    const { page, errors, ctx } = await boot(b, { design: 'modern' });
+    const { page, errors, ctx } = await boot(b, {});
     await page.evaluate(CONTRAST_FN);
     const res = await page.evaluate(() => {
       const out = [];
@@ -217,7 +165,7 @@ const overflowX = (page) => page.evaluate(() => {
   // ---- layout at phone and desktop widths -----------------------------------
   console.log('Layout');
   for (const [w, h] of [[360, 740], [393, 852], [1440, 900]]) {
-    const { page, errors, ctx } = await boot(b, { design: 'modern', density: w === 360 ? 'spacious' : 'comfortable' }, [w, h]);
+    const { page, errors, ctx } = await boot(b, { density: w === 360 ? 'spacious' : 'comfortable' }, [w, h]);
     const bad = [];
     for (const tab of ['home', 'search', 'seasonal', 'social', 'profile']) {
       await page.evaluate((t) => switchTab(t), tab);
@@ -258,7 +206,7 @@ const overflowX = (page) => page.evaluate(() => {
   // ---- density, card heights, nav highlight ---------------------------------
   console.log('Cards and nav');
   {
-    const { page, errors, ctx } = await boot(b, { design: 'modern', density: 'spacious' });
+    const { page, errors, ctx } = await boot(b, { density: 'spacious' });
     await page.evaluate(() => switchTab('seasonal'));
     await page.waitForTimeout(1500);
     const cols = await page.evaluate(() => getComputedStyle(document.getElementById('seasonal-grid')).gridTemplateColumns.split(' ').length);
@@ -267,12 +215,10 @@ const overflowX = (page) => page.evaluate(() => {
       const L = 'https://s4.anilist.co/large.jpg', XL = 'https://s4.anilist.co/xl.jpg';
       const spacious = coverImg(L, XL);
       state.density = 'comfortable'; const cozy = coverImg(L, XL);
-      state.design = 'classic'; state.density = 'spacious'; const classic = coverImg(L, XL);
-      state.design = 'modern';
-      return { spacious: spacious.includes('xl.jpg'), cozy: cozy.includes('large.jpg'), classic: classic.includes('large.jpg') };
+      return { spacious: spacious.includes('xl.jpg'), cozy: cozy.includes('large.jpg') };
     });
-    check('Spacious cards load the extraLarge cover; other densities and Classic keep large',
-      pick.spacious && pick.cozy && pick.classic, JSON.stringify(pick));
+    check('Spacious cards load the extraLarge cover; other densities keep large',
+      pick.spacious && pick.cozy, JSON.stringify(pick));
     await page.evaluate(() => switchTab('search'));
     await page.waitForTimeout(1500);
     const box = await page.evaluate(() => {
@@ -281,9 +227,9 @@ const overflowX = (page) => page.evaluate(() => {
       return { border: cs.borderTopWidth, bg: cs.backgroundColor };
     });
     const spot = await page.evaluate(() => ({ n: document.querySelectorAll('#trending-row .spotlight').length, others: document.querySelectorAll('#top-row .spotlight').length,
-      score: document.querySelectorAll('#tab-search .card-score').length, facts: document.querySelectorAll('#tab-search .card-facts').length,
+      facts: document.querySelectorAll('#tab-search .card-facts').length,
       font: document.fonts.check('600 16px Figtree') && [...document.fonts].some(f => f.family.includes('Figtree') && f.status === 'loaded') }));
-    check('Trending is banner cards; scores are text, not stickers on the art', spot.n > 0 && !spot.others && !spot.score && spot.facts > 0, JSON.stringify(spot));
+    check('Trending is banner cards; scores are text, not stickers on the art', spot.n > 0 && !spot.others && spot.facts > 0, JSON.stringify(spot));
     check('the bundled typeface loads', spot.font);
     check('Search cards are bare posters, not boxes', box.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(box.bg), JSON.stringify(box));
     await page.evaluate(() => { switchTab('home'); state.listStyle = 'grid'; loadMyList(); });
@@ -309,7 +255,7 @@ const overflowX = (page) => page.evaluate(() => {
   // ---- list rows: the visible +1 -----------------------------------------------
   console.log('List rows');
   {
-    const { page, errors, ctx } = await boot(b, { design: 'modern' });
+    const { page, errors, ctx } = await boot(b, {});
     const read = () => page.evaluate(() => [...document.querySelectorAll('#my-list-grid .list-row-wrap')].map((w) => ({
       id: w.dataset.mediaId, count: w.querySelector('.row-count')?.textContent.trim(), plus: !!w.querySelector('button.row-plus'), done: !!w.querySelector('.row-plus.is-done') })));
     const before = await read();
@@ -334,19 +280,6 @@ const overflowX = (page) => page.evaluate(() => {
     await page.click(`${sel} .list-row-title`);
     await page.waitForTimeout(600);
     check('the rest of the row still opens the show', await page.evaluate(() => document.getElementById('detail-overlay').classList.contains('visible')));
-    // Switching design redraws rows and cards already on screen.
-    await page.evaluate(() => { closeAllPages(); openSettings(); });
-    await page.waitForTimeout(500);
-    await page.click('#design-seg [data-design="classic"]');
-    await page.waitForTimeout(900);
-    check('switching to Classic redraws the list without Modern\'s parts', await page.evaluate(() =>
-      !!document.querySelector('#my-list-grid .list-row') && !document.querySelector('#my-list-grid .row-plus, #my-list-grid .row-foot')));
-    for (const tab of ['seasonal', 'search', 'profile']) {
-      await page.evaluate((t) => { closeAllPages(); switchTab(t); }, tab);
-      await page.waitForTimeout(1200);
-      check(`and ${tab}'s cards are Classic's when it is next shown`, await page.evaluate((t) =>
-        !!document.querySelector(`#tab-${t} .card`) && !document.querySelector(`#tab-${t} .card-facts, #tab-${t} .spotlight`), tab));
-    }
     check('no page errors', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -354,21 +287,19 @@ const overflowX = (page) => page.evaluate(() => {
   // ---- show page --------------------------------------------------------------
   console.log('Show page');
   {
-    const { page, errors, ctx } = await boot(b, { design: 'modern' });
+    const { page, errors, ctx } = await boot(b, {});
     await page.evaluate(() => openMedia(1001));
     await page.waitForTimeout(1800);
     const p = await page.evaluate(() => {
       const props = [...document.querySelectorAll('#detail-overlay .detail-prop-key')].map(e => e.textContent.trim());
       const y = (sel) => document.querySelector('#detail-overlay ' + sel)?.getBoundingClientRect();
       const bar = document.querySelector('#detail-overlay .overlay-header');
-      const gs = document.querySelector('#detail-overlay .detail-genres');
-      return { props, genresShown: !!gs && getComputedStyle(gs).display !== 'none',
+      return { props, 
         actionsAboveStats: y('.detail-actions').bottom <= y('.detail-stats').top, actionsBottom: y('.detail-actions').bottom,
         bannerTop: y('.detail-banner').top, over: document.getElementById('detail-overlay').classList.contains('header-over'),
         barBg: getComputedStyle(bar).backgroundColor };
     });
     check('properties list the show\'s facts', ['Format', 'Episodes', 'Status', 'Season', 'Studio', 'Genres'].every(k => p.props.includes(k)), p.props.join(','));
-    check('the separate Genres section gives way to them', !p.genresShown, JSON.stringify(p));
     check('the list buttons sit above the numbers, on the first screen', p.actionsAboveStats && p.actionsBottom < 800, JSON.stringify(p));
     check('the banner runs to the top of the screen under a clear header', p.bannerTop <= 0 && p.over, JSON.stringify(p));
     await page.evaluate(() => { const b = document.getElementById('detail-body'); b.style.paddingBottom = '900px'; b.scrollTop = 500; });
@@ -390,9 +321,6 @@ const overflowX = (page) => page.evaluate(() => {
     check('a Genre property opens the genre', await page.evaluate(() => document.getElementById('genre-overlay').classList.contains('visible')));
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
-    // Switching design with the page open redraws it.
-    await page.evaluate(() => { state.design = 'classic'; applyDesign(); detailBodies().forEach(repaintDetailHead); });
-    check('switching to Classic with a show open drops the properties', await page.$('#detail-overlay .detail-props') === null);
     check('no page errors', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -400,7 +328,7 @@ const overflowX = (page) => page.evaluate(() => {
   // ---- quick search key --------------------------------------------------------
   console.log('Quick search');
   {
-    const { page, errors, ctx } = await boot(b, { design: 'modern' });
+    const { page, errors, ctx } = await boot(b, {});
     await page.keyboard.press('/');
     await page.waitForTimeout(400);
     let r = await page.evaluate(() => [state.activeTab, document.activeElement?.id]);

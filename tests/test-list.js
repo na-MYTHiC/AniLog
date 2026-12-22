@@ -92,10 +92,10 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     await page.waitForTimeout(60);
     await swipe(page, 1000, -120);
     await page.waitForTimeout(250);
-    check('both swipes show at once', /\b7\/12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
+    check('both swipes show at once', /\b7 \/ 12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
     await page.waitForTimeout(2600);
     check('the server ends where the row says', S.entries.get(1000).progress === 7
-      && /\b7\/12\b/.test(await rowText(page, 1000)), `server ${S.entries.get(1000).progress}, row ${await rowText(page, 1000)}`);
+      && /\b7 \/ 12\b/.test(await rowText(page, 1000)), `server ${S.entries.get(1000).progress}, row ${await rowText(page, 1000)}`);
     check('two swipes, at most two writes, in order', ctl.muts.length <= 2
       && ctl.muts[ctl.muts.length - 1].progress === 7, JSON.stringify(ctl.muts));
 
@@ -103,7 +103,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     ctl.delay = null; ctl.reject = true; ctl.muts.length = 0;
     await swipe(page, 1000, -120);
     await page.waitForTimeout(1200);
-    check('a rejected swipe reverts', /\b7\/12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
+    check('a rejected swipe reverts', /\b7 \/ 12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
     check('…and says so', (await toasts(page)).some((t) => /Couldn.t save/.test(t)), JSON.stringify(await toasts(page)));
 
     // Queued: the row keeps the value, the toast is mutateList's message, and
@@ -114,7 +114,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     const q = await page.evaluate(() => ({
       pending: !document.getElementById('home-pending').hidden && document.getElementById('home-pending').textContent,
     }));
-    check('a queued swipe keeps its value', /\b8\/12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
+    check('a queued swipe keeps its value', /\b8 \/ 12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
     check('…and tells the user it will sync', (await toasts(page)).some((t) => /will (sync|retry)/.test(t)), JSON.stringify(await toasts(page)));
     check('the pending line shows on Home', /1 change waiting to sync/.test(q.pending || ''), JSON.stringify(q));
     ctl.abort = false;
@@ -246,7 +246,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
   console.log('All list');
   {
     const { page } = await boot(b, { listStatus: 'ALL', listSort: 'PROGRESS_DESC' });
-    const prog = await page.evaluate(() => [...document.querySelectorAll('#my-list-grid .list-row-meta strong')].map((s) => +s.textContent));
+    const prog = await page.evaluate(() => [...document.querySelectorAll('#my-list-grid .row-count strong')].map((s) => +s.textContent));
     check('All + Progress is sorted across lists', prog.length === 14 && prog.every((v, i) => !i || prog[i - 1] >= v), prog.join(','));
     const tags = await page.evaluate(() => [...document.querySelectorAll('#my-list-grid .lr-status')].map((s) => s.textContent));
     check('each row in All names its list', tags.length === 14 && tags.includes('Completed') && tags.includes('Planning'), tags.slice(0, 6).join(','));
@@ -291,7 +291,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     // A progress write from elsewhere repaints the row on screen.
     await page.evaluate(() => saveListEntry({ mediaId: 1000, progress: 4 }));
     await page.waitForTimeout(300);
-    check('a write from the detail page repaints the row', /\b4\/12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
+    check('a write from the detail page repaints the row', /\b4 \/ 12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
 
     // Planning shows no "behind".
     await page.evaluate(() => { state.listStatus = 'PLANNING'; loadMyList(); });

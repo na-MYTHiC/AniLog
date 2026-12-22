@@ -311,7 +311,7 @@ function announceApiWait(kind) {
 // Modern's Spacious cards are drawn big enough to need it; everywhere else
 // the large one is sharp enough and half the download.
 function coverImg(url, big) {
-  if (big && state.design === 'modern' && state.density === 'spacious' && safeImageUrl(big)) url = big;
+  if (big && state.density === 'spacious' && safeImageUrl(big)) url = big;
   if (!url) return '';
   const src = safeImageUrl(url);
   if (!src) return '';
@@ -554,16 +554,6 @@ function applyTheme() {
 function applyDensity() {
   document.documentElement.setAttribute('data-density', state.density);
 }
-// Classic or Modern. Modern is a whole second skin (styles/modern.css, every
-// rule scoped to :root[data-design="modern"]) plus a few layout changes in the
-// renderers that ask isModern(). Set before applyTheme, which measures the
-// accent against the surfaces of whichever design is showing.
-function isModern() { return state.design === 'modern'; }
-function applyDesign() {
-  if (state.design !== 'modern') state.design = 'classic';
-  document.documentElement.setAttribute('data-design', state.design);
-}
-applyDesign();
 applyTheme();
 applyDensity();
 
@@ -612,8 +602,8 @@ function skeletonFill(el, n) {
 function renderCarouselInto(el, media, onRetry) {
   if (!el) return;
   if (Array.isArray(media) && media.length) {
-    // Modern opens Search with its trending shows as wide banner cards.
-    const spotlight = isModern() && el.id === 'trending-row';
+    // Search opens with its trending shows as wide banner cards.
+    const spotlight = el.id === 'trending-row';
     el.innerHTML = media.map(spotlight ? renderSpotlight : renderCard).join('');
     return;
   }
@@ -754,12 +744,8 @@ function repaintListBadges(mediaId, entry) {
 }
 
 function cardBadges(m) {
-  const out = [];
-  const eps = airedCount(m);
-  if (eps) out.push(`<span class="card-badge">${eps} ep</span>`);
   const st = LIST_STATUS_BADGES[m.mediaListEntry?.status];
-  if (st) out.push(`<span class="card-badge card-badge-on">${st}</span>`);
-  return out.length ? `<div class="card-badges">${out.join('')}</div>` : '';
+  return st ? `<div class="card-badges"><span class="card-badge card-badge-on">${st}</span></div>` : '';
 }
 
 // A focusable button to the keyboard and to a screen reader (Enter and Space
@@ -767,10 +753,10 @@ function cardBadges(m) {
 // content, which a button may not.
 function renderCard(m) {
   if (!m) return '';
-  // Modern leaves the artwork clear: the score and episode count are a line
+  // The artwork is left clear: the score and episode count are a line
   // of text under the title. The only thing on a cover is which of your lists
   // it's on (.card-badges, which repaintListBadges keeps current).
-  if (isModern()) return `
+  return `
     <div class="card" role="button" tabindex="0" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
       <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
         ${coverImg(m.coverImage?.large, m.coverImage?.extraLarge)}
@@ -780,21 +766,10 @@ function renderCard(m) {
       ${cardBadges(m)}
     </div>
   `;
-  const score = m.averageScore ? `<div class="card-score">★ ${(m.averageScore / 10).toFixed(1)}</div>` : '';
-  return `
-    <div class="card" role="button" tabindex="0" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
-      <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
-        ${coverImg(m.coverImage?.large, m.coverImage?.extraLarge)}
-        ${score}
-      </div>
-      <div class="card-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>
-      ${cardBadges(m)}
-    </div>
-  `;
 }
 
 
-// Modern's line under a browse card: the score, then the episodes out so far.
+// The line under a browse card: the score, then the episodes out so far.
 function cardFacts(m) {
   const eps = airedCount(m);
   const bits = [
@@ -804,7 +779,7 @@ function cardFacts(m) {
   return bits ? `<div class="card-facts">${bits}</div>` : '';
 }
 
-// A trending show on Modern's Search: its banner (or its cover, cropped to
+// A trending show on Search: its banner (or its cover, cropped to
 // the top, when AniList has no banner) with the title set over the art.
 function renderSpotlight(m) {
   if (!m) return '';
@@ -965,13 +940,12 @@ function renderRelationCard(edge) {
   const m = edge?.node;
   if (!m) return '';
   const relationLabel = capitalize(String(edge.relationType || 'Related').replace(/_/g, ' '));
-  const pills = [];
   const fmt = FORMAT_OPTIONS.find(o => o.value === m.format)?.label;
-  if (fmt) pills.push(`<span class="card-badge">${escapeHtml(fmt)}</span>`);
-  if (m.episodes) pills.push(`<span class="card-badge">${safeId(m.episodes)} ep</span>`);
-  const meta = !pills.length ? ''
-    : isModern() ? `<div class="card-facts">${pills.join('').replaceAll(' class="card-badge"', '')}</div>`
-    : `<div class="card-badges">${pills.join('')}</div>`;
+  const bits = [
+    fmt ? `<span>${escapeHtml(fmt)}</span>` : '',
+    m.episodes ? `<span>${safeId(m.episodes)} ep</span>` : '',
+  ].join('');
+  const meta = bits ? `<div class="card-facts">${bits}</div>` : '';
   return `
     <div class="card" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
       <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
@@ -1221,86 +1195,10 @@ function renderListEntryRow(entry, opts) {
   const o = (opts && typeof opts === 'object') ? opts : {};
   const style = o.style && o.style !== 'classic' ? o.style : null;
   if (style) return renderStyledRow(entry, style, o);
-  if (isModern()) return renderModernRow(entry, o);
-  const bare = o.bare === true;
-  const swipe = !bare && !o.readonly;
-  const scoreBy = escapeHtml(o.scoreBy || 'you');
-  const { progress, total, aired, behind, progressPct, airedPct } = entryProgress(entry);
-
-  // TWO meta lines, not one.
-  //
-  // One nowrap line had to carry progress, both scores, the countdown and the
-  // "behind" count — five items. Measured on every phone size from 360px up,
-  // it overflowed on all of them, and because "behind" was last it was always
-  // the part the ellipsis ate. That is exactly backwards: it's the only item
-  // on the line you can act on.
-  //
-  // So: the line you act on, then the line you read. Primary holds where you
-  // are and how far back that leaves you; secondary holds the scores and
-  // what's next. Each is still a single nowrap line, which keeps the row a
-  // fixed height.
-  const sep = '<span class="sep">·</span>';
-  const primary = [];
-  const secondary = [];
-
-  // Airing time, on a schedule row. First, because it's what that row is
-  // sorted and grouped by.
-  if (o.lead) primary.push(o.lead);
-  // Which episode is airing. Supplied by the schedule, where the countdown
-  // on the second line would just restate the time at the front of this one.
-  if (o.episode) primary.push(`Ep ${o.episode}`);
-  // Progress leads a My List row, but on a schedule row the time and the
-  // episode already own the primary line and a fourth item overflowed it at
-  // 360px — measured. There it drops to the second line, which is the right
-  // reading anyway: the schedule's primary line is the EVENT, and how far
-  // through the show you are is context for it.
-  if (!bare) {
-    (o.episode ? secondary : primary).push(`<strong>${progress}</strong>/${total || '?'}`);
-  }
-  if (!bare && behind > 0) primary.push(`<span class="behind">${behind} behind</span>`);
-  const tag = statusTag(entry, o);
-  if (tag) primary.unshift(tag);
-
-  if (m.averageScore) {
-    secondary.push(`<span class="row-score-community">★ ${(m.averageScore / 10).toFixed(1)}</span>`);
-  }
-  // The user's own score (only if they've rated it) — tinted in the accent color
-  if (entry.score > 0) {
-    secondary.push(`<span class="row-score-user">★ ${entry.score} ${scoreBy}</span>`);
-  }
-  if (!o.episode && m.nextAiringEpisode && m.nextAiringEpisode.timeUntilAiring > 0) {
-    secondary.push(`Ep ${m.nextAiringEpisode.episode} in ${formatHM(m.nextAiringEpisode.timeUntilAiring)}`);
-  }
-  const metaLines = [
-    primary.length ? `<div class="list-row-meta">${primary.join(' ' + sep + ' ')}</div>` : '',
-    secondary.length ? `<div class="list-row-meta list-row-meta-sub">${secondary.join(' ' + sep + ' ')}</div>` : '',
-  ].join('');
-
-  // A My List row (any opts.style, classic included) carries its cover colour
-  // for the Cover Colours tint. Without it --tint is undefined, which makes
-  // the whole --row-accent declaration invalid — Classic + Cover Colours
-  // rendered with no tint at all. Schedule and other-user rows pass no style
-  // and are left exactly as they were.
-  const tintAttr = o.style ? ` style="--tint:${safeTint(m.coverImage?.color)}"` : '';
-  return `
-    <div class="list-row-wrap" data-media-id="${safeId(m.id)}"${tintAttr}>
-      ${swipe ? SWIPE_TARGETS : ''}
-      <div class="list-row" ${rowButtonAttrs(swipe)}>
-        <div class="list-row-cover" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</div>
-        <div class="list-row-body">
-          <div class="list-row-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>
-          ${bare ? '' : `<div class="list-row-bar">
-            ${aired > 0 ? `<div class="list-row-bar-aired" style="width:${airedPct}%"></div>` : ''}
-            ${progress > 0 ? `<div class="list-row-bar-watched" style="width:${progressPct}%"></div>` : ''}
-          </div>`}
-          ${metaLines}
-        </div>
-      </div>
-    </div>
-  `;
+  return renderPlainRow(entry, o);
 }
 
-// Modern's row, for My List's Classic style, the schedule and a friend's list.
+// The plain row: My List's Classic style, the schedule and a friend's list.
 // Top to bottom: the title, what's happening now (behind, next episode, airing
 // time), the scores, and progress along the foot. Pieces are set apart by
 // space rather than dots, and only your own score has a star, so the two
@@ -1310,7 +1208,7 @@ function renderListEntryRow(entry, opts) {
 // Swiping still works, but nothing on the row ever said so. Once you're caught
 // up a tick stands in the same place: if the button simply vanished, the
 // second tap of a quick double would land on the row and open the show.
-function renderModernRow(entry, o) {
+function renderPlainRow(entry, o) {
   const m = entry.media;
   const bare = o.bare === true;
   const swipe = !bare && !o.readonly;
@@ -1511,12 +1409,12 @@ function renderListCard(entry, opts) {
           <span class="card-progress-n">${p.progress}/${total}</span>
           <span class="card-progress-track"><i style="width:${p.progressPct.toFixed(1)}%"></i></span>
         </div>` : '')}
-      ${title}${isModern() ? listCardSubLine(entry, p) : p.behind > 0 ? `<div class="card-behind">${p.behind} behind</div>` : ''}${
+      ${title}${listCardSubLine(entry, p)}${
         opts && opts.showStatus && LIST_STATUS_BADGES[entry.status]
           ? `<div class="card-status">${LIST_STATUS_BADGES[entry.status]}</div>` : ''}`);
 }
 
-// Modern's line under a My List grid card: where you stand, then the
+// The line under a My List grid card: where you stand, then the
 // score, so every card carries the same two lines instead of some ending at
 // the title. Behind beats everything; otherwise the next episode, or that
 // you're caught up / finished.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Expands styles/modern.src.css into styles/modern.css: `$M` becomes the scope
-# selector :root[data-design="modern"], so every Modern rule applies only with
-# Modern chosen. No other processing. Run after editing the source.
+# selector :root[data-design="modern"], which out-ranks base.css and app.css. No
+# other processing. Run after editing the source.
 set -eu
 cd "$(dirname "$0")/.."
 {

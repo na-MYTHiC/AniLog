@@ -205,8 +205,8 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     await wait(page, 1500);
     const syn = await page.evaluate(() => document.querySelector('#detail-body .detail-desc').textContent);
     check('synopsis entities decoded', syn.startsWith("Desc & bold 'quoted'\nLine two."), JSON.stringify(syn.slice(0, 40)));
-    const rel = await page.evaluate(() => [...document.querySelectorAll('#detail-body [data-relations-carousel] .card-badge')].map((e) => e.textContent));
-    check('relation card shows "TV Short" and episodes as pills', rel.join() === 'TV Short,8 ep', rel.join());
+    const rel = await page.evaluate(() => [...document.querySelectorAll('#detail-body [data-relations-carousel] .card-facts span')].map((e) => e.textContent));
+    check('relation card shows "TV Short" and episodes under its title', rel.join() === 'TV Short,8 ep', rel.join());
     const tags = await page.evaluate(() => ['.genre-pill', '.detail-cover', '.character-card', '.sub-studio']
       .map((s) => document.querySelector('#detail-body ' + s)?.tagName).join());
     check('genre, cover, character, studio are buttons', tags === 'BUTTON,BUTTON,BUTTON,BUTTON', tags);

@@ -475,7 +475,7 @@ function themeSwatchColor(t) {
 function openThemeModal() {
   buildThemeList();
   document.getElementById('theme-modal').classList.add('visible');
-  // Eleven rows don't fit a phone's sheet: start with the chosen one in view.
+  // On a short screen the grid scrolls: start with the chosen one in view.
   // By hand, because scrollIntoView also scrolls every ancestor that can.
   const list = document.getElementById('theme-list');
   const opt = list.querySelector('.theme-option.active');
@@ -490,16 +490,19 @@ function closeThemeModal() {
 
 function buildThemeList() {
   const list = document.getElementById('theme-list');
-  const check = '<svg class="theme-option-check" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
-  list.innerHTML = THEMES.map(t => {
+  const check = '<svg class="theme-option-check" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+  const option = (t) => {
     const on = state.themeId === t.id;
     return `
     <button class="theme-option${on ? ' active' : ''}" type="button" data-theme-id="${escapeHtml(t.id)}" aria-pressed="${on}">
-      <span class="theme-option-swatch" style="--swatch:${escapeHtml(safeColor(themeSwatchColor(t)))}"></span>
+      <span class="theme-option-swatch" style="--swatch:${escapeHtml(safeColor(themeSwatchColor(t)))}">${on ? check : ''}</span>
       <span class="theme-option-name">${escapeHtml(t.name)}</span>
-      ${on ? check : ''}
     </button>`;
-  }).join('');
+  };
+  const group = (label, themes) => `
+    <div class="theme-group" role="group" aria-label="${label}">${themes.map(option).join('')}</div>`;
+  list.innerHTML = group('Bright', THEMES.filter(t => !t.soft))
+    + '<div class="theme-group-label" aria-hidden="true">Soft</div>' + group('Soft', THEMES.filter(t => t.soft));
 }
 // Delegated: the list is rebuilt on every open.
 document.getElementById('theme-list')?.addEventListener('click', (e) => {
@@ -532,7 +535,6 @@ document.getElementById('theme-picker-row').addEventListener('click', openThemeM
 
 // Sync other segmented controls to saved state
 syncSegState('theme-seg', 'theme', state.theme);
-syncSegState('design-seg', 'design', state.design);
 syncSegState('density-seg', 'density', state.density);
 syncSegState('list-style-seg', 'style', LIST_STYLES.includes(state.listStyle) ? state.listStyle : 'classic');
 syncSegState('list-tint-seg', 'tint', state.listTint ? 'on' : 'off');
@@ -614,7 +616,7 @@ document.querySelectorAll('[data-genre-link]').forEach((a) => {
 const SEARCH_ROW_GROUPS = [
   {
     rows: [
-      // The banner is for Modern's spotlight cards.
+      // The banner is for the spotlight cards.
       { sel: '#trending-row', alias: 'trending', sort: 'TRENDING_DESC', extra: 'bannerImage' },
       { sel: '#top-row',      alias: 'top',      sort: 'SCORE_DESC' },
       { sel: '#popular-row',  alias: 'popular',  sort: 'POPULARITY_DESC' },
@@ -1271,11 +1273,11 @@ renderRecentSearches();
 renderFilterBar();
 
 // ============ QUICK SEARCH KEY ============
-// Modern design: "/" or Ctrl/Cmd+K jumps to Search from anywhere, the way
+// "/" or Ctrl/Cmd+K jumps to Search from anywhere, the way
 // desktop tools open their quick-find. Not while typing in a field, and not
 // with a sheet open (Escape closes that first).
 document.addEventListener('keydown', (e) => {
-  if (!isModern() || e.defaultPrevented || e.altKey) return;
+  if (e.defaultPrevented || e.altKey) return;
   const cmdK = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k';
   const slash = e.key === '/' && !e.ctrlKey && !e.metaKey;
   if (!cmdK && !slash) return;
@@ -1392,7 +1394,7 @@ let seasonStepTimer = null;   // see stepSeason
 // It reloads only when this changes: another season, sort or title language.
 let seasonalGridKey = '';
 const seasonalKey = () => [shownSeason.season, shownSeason.year, state.seasonalSort,
-  state.preferEnglish ? 'en' : 'native', state.design].join('|');
+  state.preferEnglish ? 'en' : 'native'].join('|');
 
 // opts.priority 'low': the idle preload, which is a guess and must not take
 // budget from anything the user is waiting on. opts.force: reload even if
@@ -2660,7 +2662,7 @@ function attachListRowHandlers(wrap, entry, opts) {
   // Tap-to-open — suppress when we just dragged
   row.addEventListener('click', (e) => {
     if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; return; }
-    // Modern's +1 button, or the tick that replaces it (which does nothing).
+    // The +1 button, or the tick that replaces it (which does nothing).
     const plus = e.target.closest('.row-plus');
     if (plus) {
       if (!plus.classList.contains('is-done')) bumpProgress(current(), +1, wrap, rowRecords.get(wrap)?.opts || opts);
@@ -4976,20 +4978,16 @@ function detailHeadHtml(m, seed) {
       ${coverEl}
       <div class="detail-titleblock">
         <div class="detail-title">${escapeHtml(titleText || '')}</div>
-        <div class="detail-sub">${isModern() ? sub.map(s => `<span>${s}</span>`).join('') : sub.join(' · ')}</div>
+        <div class="detail-sub">${sub.map(s => `<span>${s}</span>`).join('')}</div>
       </div>
     </div>
-    ${isModern()
-      // What you do comes before what you read: the buttons sit right under
-      // the title, where Classic has them below the numbers.
-      ? `<div class="detail-actions">${actions}${share}</div>${airing}<div class="detail-stats">${stats.join('')}</div>`
-      : `<div class="detail-stats">${stats.join('')}</div>
+    <div class="detail-actions">${actions}${share}</div>
     ${airing}
-    <div class="detail-actions">${actions}${share}</div>`}
+    <div class="detail-stats">${stats.join('')}</div>
   </div>`;
 }
 
-// Modern design only: the show's facts as a list of labels and values, under
+// The show's facts as a list of labels and values, under
 // the synopsis. Studio and genres stay buttons with the same classes, so the
 // page's existing click handlers open them.
 function detailPropsHtml(m) {
@@ -5018,16 +5016,14 @@ function detailPropsHtml(m) {
   </div></div>`;
 }
 
-// Fills (or, on Classic, empties) the slot the property list sits in, below
-// the synopsis.
+// Fills the slot the details sit in, below the synopsis.
 function paintDetailProps(body, m) {
   const slot = body.querySelector('[data-detail-props]');
-  if (slot) slot.innerHTML = isModern() ? detailPropsHtml(m) : '';
+  if (slot) slot.innerHTML = detailPropsHtml(m);
 }
 
-// Modern draws the show page's header over its banner: no bar and no title
-// until the page's own title has scrolled away under it. Classic ignores the
-// class. Scroll events don't bubble, so this listens in the capture phase,
+// The show page's header sits over its banner: no bar and no title until the
+// page's own title has scrolled away under it. Scroll events don't bubble, so this listens in the capture phase,
 // which also covers whichever body the page stack has put in place.
 function syncDetailHeader() {
   const body = document.getElementById('detail-body');
@@ -5254,11 +5250,6 @@ async function openMedia(id, opts = {}) {
   body.innerHTML = `
     ${detailHeadHtml(page)}
     <div class="detail-section friends-section" id="detail-friends" hidden></div>
-    ${m.genres?.length ? `
-      <div class="detail-section detail-genres">
-        <h4>Genres</h4>
-        <div class="genre-row">${m.genres.map(g => `<button type="button" class="genre-pill btn-bare" data-genre="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}</div>
-      </div>` : ''}
     ${desc ? `
       <div class="detail-section">
         <h4>Synopsis</h4>
@@ -5511,30 +5502,6 @@ document.querySelectorAll('#theme-seg .seg-btn').forEach(b => {
     applyTheme();
     updateThemeStripUI();
     savePrefs();
-  });
-});
-
-// Classic or Modern. The stylesheet swaps on the attribute alone; the theme is
-// re-measured against the new design's surfaces, and anything a renderer
-// draws differently per design (the show page's properties) is redrawn.
-document.querySelectorAll('#design-seg .seg-btn').forEach(b => {
-  b.addEventListener('click', () => {
-    if (state.design === b.dataset.design) return;
-    state.design = b.dataset.design;
-    syncSegState('design-seg', 'design', state.design);
-    applyDesign();
-    applyTheme();
-    updateThemeStripUI();
-    savePrefs();
-    detailBodies().forEach(repaintDetailHead);
-    // Rows and cards are drawn differently too: repaint from cache. Search and
-    // Seasonal redraw themselves when next shown (their tabs can't be up while
-    // Settings is, but a keyboard can get anywhere).
-    if (state.activeTab === 'search') refreshSearchTitles();
-    if (state.activeTab === 'seasonal') loadSeasonal();
-    refreshBrowseOverlays();
-    if (state.user) { loadMyList(); loadProfileStats(); }
-    syncDetailHeader();
   });
 });
 

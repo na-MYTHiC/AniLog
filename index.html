@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-design="modern">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -8,7 +8,7 @@
 <!-- The build this HTML belongs to. Must equal VERSION in sw.js: the worker
      refuses to install a shell whose HTML names another build, so one
      version's page never runs on another's scripts. Bump both together. -->
-<meta name="anilog-build" content="anilog-v132">
+<meta name="anilog-build" content="anilog-v133">
 <!-- The saved theme, applied before the first frame. app.js does this too,
      but only once every script has loaded — until then the page painted in
      the default Dark and then switched, so an AMOLED launch went black
@@ -16,30 +16,20 @@
 <script>
   try {
     var p = JSON.parse(localStorage.getItem('anilog-prefs') || '{}');
-    var t = p.theme, modern = p.design === 'modern';
+    var t = p.theme;
     if (t) document.documentElement.setAttribute('data-theme', t);
-    // Classic or Modern (styles/modern.css). Its own backgrounds, so the
-    // status bar matches from the first frame either way.
-    document.documentElement.setAttribute('data-design', modern ? 'modern' : 'classic');
-    var bg = modern
-      ? ({ light: '#ffffff', amoled: '#000000' }[t] || '#131316')
-      : ({ light: '#f7f7fa', amoled: '#000000' }[t] || '#0d0d12');
+    var bg = { light: '#ffffff', amoled: '#000000' }[t] || '#131316';
     document.querySelector('meta[name="theme-color"]').setAttribute('content', bg);
-    // Modern's typeface, asked for now rather than when the stylesheet is
-    // first applied, so text doesn't start in the system font and swap.
-    if (modern) {
-      var f = document.createElement('link');
-      f.rel = 'preload'; f.as = 'font'; f.type = 'font/woff2'; f.crossOrigin = '';
-      f.href = 'assets/fonts/figtree-latin-wght-normal.woff2';
-      document.head.appendChild(f);
-    }
   } catch (e) {}
 </script>
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/app.css">
-<!-- The Modern design. Every rule is scoped to :root[data-design="modern"],
-     so with Classic chosen this file changes nothing. -->
+<!-- The app's look, over the two above. Its rules are scoped to the
+     data-design attribute on <html>, which is what lets them win. -->
 <link rel="stylesheet" href="styles/modern.css">
+<!-- The typeface, asked for now rather than when a stylesheet first uses it,
+     so text doesn't start in the system font and swap. -->
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/figtree-latin-wght-normal.woff2">
 
 <!-- Warm both AniList endpoints at parse time. GraphQL is the first request
      the app fires; the image CDN gets hit as soon as covers render — going
@@ -408,16 +398,6 @@
       <div class="settings-group">
         <div class="settings-row">
           <div>
-            <div class="settings-label">Design</div>
-            <div class="settings-sub">Classic is the original look. Modern is the redesign.</div>
-          </div>
-          <div class="seg" id="design-seg" role="group" aria-label="Design">
-            <button class="seg-btn active" type="button" data-design="classic">Classic</button>
-            <button class="seg-btn" type="button" data-design="modern">Modern</button>
-          </div>
-        </div>
-        <div class="settings-row">
-          <div>
             <div class="settings-label">Theme</div>
             <div class="settings-sub">Light, dark, or true black for OLED screens</div>
           </div>
@@ -624,7 +604,7 @@
             <div class="settings-label">App version</div>
             <!-- The check's result has its own line, so it never replaces the
                  version number. -->
-            <div class="settings-sub">v5.16</div>
+            <div class="settings-sub">v5.17</div>
             <div class="settings-sub" id="update-status" role="status"></div>
           </div>
           <button class="btn-secondary" type="button" id="update-check-btn">Check for updates</button>
@@ -654,7 +634,7 @@
       </div>
 
       <div class="app-footer">
-        AniLog · v5.16 · Powered by AniList
+        AniLog · v5.17 · Powered by AniList
       </div>
     </div>
   </div>

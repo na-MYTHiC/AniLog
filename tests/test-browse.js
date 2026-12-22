@@ -244,8 +244,8 @@ const searches = (S, pred = () => true) => S.log.filter((l) => /pageInfo \{ hasN
     // An explicit sort is not re-ranked by title.
     await type(page, 'show');
     await page.waitForTimeout(1200);
-    const scores = await page.evaluate(() => [...document.querySelectorAll('#search-grid .card .card-score')]
-      .map((e) => parseFloat(e.textContent.replace(/[^\d.]/g, ''))));
+    const scores = await page.evaluate(() => [...document.querySelectorAll('#search-grid .card .card-facts')]
+      .map((e) => parseFloat(e.textContent.match(/★\s*([\d.]+)/)?.[1])));
     check('Top Rated stays in score order with text typed', scores.length > 5 && scores.every((s, i) => !i || s <= scores[i - 1]),
       scores.slice(0, 12).join(' '));
     check('no page errors', page.errors.length === 0, page.errors.join(' | '));

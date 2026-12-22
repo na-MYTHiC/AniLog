@@ -78,7 +78,7 @@ const CONTRAST_FN = `
             text: min(__tok('--text')), dim: min(__tok('--text-dim')), faint: min(__tok('--text-faint')),
             accentText: min(__tok('--accent-text')), accentOn: __cr(__tok('--accent'), __tok('--accent-on')),
             danger: min(__tok('--danger')), warn: min(__tok('--warn')), success: min(__tok('--success')),
-            badge: __cr(__tok('--badge'), '#ffffff'),
+            badge: __cr(__tok('--badge'), '#ffffff'), fill: min(__tok('--accent')),
             accent: __tok('--accent-text'), planning: __tok('--st-planning'), body: __tok('--text') };
           out.push(row);
         }
@@ -92,11 +92,34 @@ const CONTRAST_FN = `
       check(`${label} reads at 4.5:1 on every surface, every theme`, bad.length === 0, bad.slice(0, 4).join(' | '));
     }
     let bad = short('accentText', 4.5);
-    check('every accent, as text, reads at 4.5:1 on every surface (33 theme × accent pairs)', bad.length === 0, bad.slice(0, 6).join(' | '));
+    check(`every accent, as text, reads at 4.5:1 on every surface (${res.length} theme × accent pairs)`, bad.length === 0, bad.slice(0, 6).join(' | '));
     bad = short('accentOn', 4.5);
     check('text on every accent fill reads at 4.5:1', bad.length === 0, bad.slice(0, 6).join(' | '));
     bad = short('badge', 4.5);
     check('the notification badge reads at 4.5:1', bad.length === 0, bad.join(' | '));
+    bad = short('fill', 3);
+    check('every accent fill (bars, rings) stands out at 3:1 from every surface', bad.length === 0, bad.slice(0, 6).join(' | '));
+    const pal = await page.evaluate(() => {
+      const lab = (h) => {
+        const [r, g, b] = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+          s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+        return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+      };
+      const hue = (t) => { const [, a, b] = lab(t.color); return (Math.atan2(b, a) * 180 / Math.PI + 350) % 360; };
+      const ordered = (list) => list.every((t, i) => !i || hue(t) >= hue(list[i - 1]) - 0.5);
+      let near = [Infinity];
+      THEMES.forEach((x, i) => THEMES.slice(0, i).forEach((y) => {
+        const p = lab(x.color), q = lab(y.color), d = 100 * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+        if (d < near[0]) near = [d, y.id, x.id];
+      }));
+      const ids = THEMES.map(t => t.id);
+      return { near, ordered: ordered(THEMES.filter(t => !t.soft)) && ordered(THEMES.filter(t => t.soft)), n: ids.length, unique: new Set(ids).size,
+        kept: ['iris', 'sakura', 'midnight', 'forest', 'sunset', 'ember', 'solstice', 'lavender', 'ocean', 'crimson', 'snow'].every(id => ids.includes(id)) };
+    });
+    check('accents run in rainbow order', pal.ordered);
+    check('no two accents look alike', pal.near[0] >= 5, pal.near.join(' '));
+    check('ids are unique and every accent someone may have saved still exists', pal.unique === pal.n && pal.kept);
     const snow = res.filter(r => r.id === 'snow');
     const same = (a, c) => a.toLowerCase() === c.toLowerCase();
     check('Snow is not the Planning grey, nor body text, on any theme',
@@ -220,8 +243,8 @@ const CONTRAST_FN = `
       return { btn: [Math.round(f.top), Math.round(f.height)], input: [Math.round(i.top), Math.round(i.height)],
         radius: [getComputedStyle(document.getElementById('filter-btn')).borderRadius, getComputedStyle(document.getElementById('search-input')).borderRadius] };
     });
-    check('filter button lines up with the search field (top, height, corner)',
-      r.btn[0] === r.input[0] && r.btn[1] === r.input[1] && r.radius[0] === r.radius[1], JSON.stringify(r));
+    check('filter button lines up with the search field (top, height, both fully round)',
+      r.btn[0] === r.input[0] && r.btn[1] === r.input[1] && r.radius.every((c) => c.endsWith('%') ? parseFloat(c) >= 50 : parseFloat(c) >= r.btn[1] / 2), JSON.stringify(r));
 
     // Histogram: "5" under the fifth bar.
     const h = await page.evaluate(async () => {

@@ -294,6 +294,11 @@ async function boot(b, prefs = PREFS, ctl = {}) {
     check('accent options are buttons, the chosen one pressed and in view',
       picker.tag === 'BUTTON' && picker.pressed === 'true' && picker.inView, JSON.stringify(picker));
     check('the sheet takes focus; Settings under it is inert', picker.focusInModal && picker.settingsInert);
+    const fit = await page.evaluate(() => {
+      const list = document.getElementById('theme-list'), o = [...list.querySelectorAll('.theme-option')].map(e => e.getBoundingClientRect());
+      return { n: o.length, scrolls: list.scrollHeight - list.clientHeight, small: Math.min(...o.map(r => Math.min(r.width, r.height))) };
+    });
+    check('every accent is in view at once, each a full tap target', fit.n === 24 && fit.scrolls <= 1 && fit.small >= 44, JSON.stringify(fit));
     check('Light shows the swatch the theme actually applies (Snow\'s lightColor)', picker.swatch === 'rgb(59, 85, 119)', picker.swatch);
     await page.focus('#theme-list .theme-option[data-theme-id="forest"]');
     await page.keyboard.press('Enter');

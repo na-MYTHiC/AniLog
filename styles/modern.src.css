@@ -1,8 +1,8 @@
-/* AniLog — Modern design.
+/* AniLog — the app's look.
  *
- * The redesign, chosen in Settings → Appearance → Design. Every rule here is
- * scoped to :root[data-design="modern"], so with Classic chosen this file
- * changes nothing: Classic is base.css + app.css exactly as they were.
+ * Loaded after base.css and app.css, which hold the layout and components this
+ * restyles. Every rule is scoped to :root[data-design="modern"], an attribute
+ * fixed on <html>: the scope is what gives these rules the specificity to win.
  *
  * The artwork does the colouring. Everything around it is quiet: tonal
  * surfaces a step apart instead of outlines, space instead of dividers, one
@@ -22,8 +22,7 @@
  */
 
 /* ============ TYPE ============
-   Not scoped, because @font-face can't be; a face nothing uses is never
-   downloaded, so Classic is unaffected. Latin Extended covers the macrons in
+   Latin Extended covers the macrons in
    romaji titles (ō, ū). Japanese falls through to the system font. */
 @font-face {
   font-family: 'Figtree';
@@ -124,7 +123,6 @@ $M .stat-bar-count,
 $M .list-row-meta,
 $M .lr-big,
 $M .lr-ring-n,
-$M .card-score,
 $M .card-progress-n,
 $M .progress-value,
 $M .score-value,
@@ -228,7 +226,7 @@ $M .chip.active {
 $M .chip.active .chip-n { color: inherit; opacity: 0.7; }
 
 $M .genre-pill {
-  min-height: 34px;
+  min-height: 36px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
   font-size: var(--fs-md);
@@ -334,7 +332,6 @@ $M .card-badges {
   z-index: 2;
   pointer-events: none;
 }
-$M .card-badge { display: none; }
 $M .card-badge-on {
   display: block;
   padding: 4px 8px;
@@ -352,11 +349,6 @@ $M .relation-tag {
   font-weight: 600;
   text-transform: none;
   letter-spacing: 0;
-}
-$M .card-score {
-  background: rgba(12, 12, 16, 0.78);
-  border-radius: var(--radius-pill);
-  font-weight: 600;
 }
 /* My List's grid: the count and bar sit on a scrim at the foot of the art
    instead of in a black tag. */
@@ -454,6 +446,9 @@ $M .row-scores {
   max-height: 1.3em;
   overflow: hidden;
 }
+/* Except the scores, which may take a second line rather than lose one: a
+   narrow phone in Spacious has the height for it and not the width. */
+$M .row-scores { max-height: none; }
 $M .row-now .behind { font-weight: 700; }
 $M .row-now .row-time { color: var(--text); font-weight: 700; }
 $M .row-scores .row-score-community { color: var(--text-dim); font-weight: 500; }
@@ -585,6 +580,8 @@ $M .modal {
 }
 $M[data-theme="light"] .modal { background: var(--bg); }
 $M .modal-grip { width: 32px; height: 4px; background: var(--text-decor); opacity: 0.6; margin-bottom: 14px; }
+/* Focused by script when a sheet opens; it isn't a control, so no ring. */
+$M .modal h3:focus-visible { outline: none; }
 $M .modal h3 { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
 $M .modal p { font-size: var(--fs-md); }
 $M .sort-option {
@@ -612,7 +609,27 @@ $M .modal-actions .btn-primary { min-height: 50px; font-size: 16px; }
 $M .modal-actions .btn-primary ~ .btn-secondary { background: none; }
 $M #list-edit-status .chip { min-height: 44px; }
 $M .rate-btn.current { background: var(--accent); }
-$M .theme-option { border-radius: var(--radius-sm); }
+/* The accent picker: a grid of swatches in rainbow order, all in view at once
+   on a phone. */
+$M .theme-list { max-height: 68vh; max-height: 68dvh; margin-top: 4px; padding: 0 calc(var(--gutter) - 8px); }
+$M .theme-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+$M .theme-group-label { padding: 10px 8px 4px; font-weight: 700; font-size: var(--fs-body); }
+$M .theme-option {
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 2px;
+  border-radius: var(--radius-sm);
+}
+$M .theme-option-swatch {
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  border: 0;
+}
+$M .theme-option-name { flex: none; font-size: var(--fs-sm); color: var(--text-dim); }
+/* The chosen one: a ring in its own colour, a tick, and a brighter name. */
+$M .theme-option.active .theme-option-swatch { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--swatch); }
+$M .theme-option.active .theme-option-name { color: var(--text); font-weight: 700; }
+$M .theme-option-check { color: var(--accent-on); }
 
 /* ============ SETTINGS & GROUPED ROWS ============
    One tonal panel per group, its rows split by a hairline inset to the text. */
@@ -721,6 +738,7 @@ $M .detail-title {
 $M .detail-sub { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; font-size: var(--fs-md); font-weight: 500; }
 $M .detail-sub .sub-studio { color: var(--text); font-weight: 600; }
 $M .detail-actions { margin-top: 20px; margin-bottom: 0; }
+$M .detail-action-skel { height: 50px; border-radius: var(--radius-pill); }
 $M .detail-actions .btn-primary,
 $M .detail-plus { min-height: 50px; font-size: 16px; }
 $M .detail-plus { background: var(--accent); color: var(--accent-on); font-weight: 700; min-width: 76px; }
@@ -746,8 +764,6 @@ $M .dstat-you span { color: var(--text-dim); }
 $M .detail-section { padding-top: 16px; padding-bottom: 16px; }
 $M .detail-desc { line-height: 1.6; color: var(--text); font-size: 15.5px; max-width: 68ch; }
 $M .desc-toggle { font-weight: 600; color: var(--text-dim); }
-/* The genres are in the details. */
-$M .detail-genres { display: none; }
 $M .detail-prop {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);

@@ -34,9 +34,6 @@ const state = {
   accent: '#7c5cff',
   theme: 'dark',
   density: 'comfortable',
-  // Which design the app wears: 'classic' (the original look) or 'modern'
-  // (the redesign in styles/modern.css). Same data and features either way.
-  design: 'classic',
   landing: 'home',
   season: 'SPRING',
   seasonYear: 2026,

@@ -8,20 +8,38 @@
 // as text and as a button behind white text. Each one is picked to clear
 // WCAG AA (4.5:1) on every Light surface; applyTheme() measures and nudges
 // anything that doesn't, so a new theme can't ship illegible.
+// Listed in rainbow order, red round to pink, which is the picker's order too.
+// Any two are far enough apart on Dark to tell at a glance, and every one
+// stands out at 3:1 as a progress bar on the dark surfaces (test-visual).
+// Saved prefs name a theme by id: add freely, but don't remove or rename one.
 // Snow is an icy blue rather than white: as near-white it was the same colour
 // as body text on Dark, and its Light twin was the Planning status grey.
 const THEMES = [
-  { id: 'iris',     name: 'Iris',     color: '#7c5cff', lightColor: '#5a40d7' },
-  { id: 'sakura',   name: 'Sakura',   color: '#ff6b9d', lightColor: '#ad1457' },
-  { id: 'midnight', name: 'Midnight', color: '#4f46e5', lightColor: '#4338ca' },
-  { id: 'forest',   name: 'Forest',   color: '#10b981', lightColor: '#046c4e' },
-  { id: 'sunset',   name: 'Sunset',   color: '#f97316', lightColor: '#a8380b' },
-  { id: 'ember',    name: 'Ember',    color: '#ef4444', lightColor: '#b31b1b' },
-  { id: 'solstice', name: 'Solstice', color: '#f59e0b', lightColor: '#8f4806' },
-  { id: 'lavender', name: 'Lavender', color: '#a78bfa', lightColor: '#6a47b3' },
-  { id: 'ocean',    name: 'Ocean',    color: '#06b6d4', lightColor: '#0b6580' },
-  { id: 'crimson',  name: 'Crimson',  color: '#e11d48', lightColor: '#b0103a' },
-  { id: 'snow',     name: 'Snow',     color: '#a8c7fa', lightColor: '#3b5577' },
+  { id: 'crimson',  name: 'Crimson',  color: '#e11d48', lightColor: '#af0032' },
+  { id: 'ember',    name: 'Ember',    color: '#f2452f', lightColor: '#af1200' },
+  { id: 'coral',    name: 'Coral',    color: '#ff8a70', lightColor: '#a0341d' },
+  { id: 'sunset',   name: 'Sunset',   color: '#f97316', lightColor: '#954000' },
+  { id: 'solstice', name: 'Solstice', color: '#fbab18', lightColor: '#7c5203' },
+  { id: 'citrus',   name: 'Citrus',   color: '#f5d930', lightColor: '#685a02' },
+  { id: 'lime',     name: 'Lime',     color: '#a8d930', lightColor: '#4a6300' },
+  { id: 'fern',     name: 'Fern',     color: '#4ccb5a', lightColor: '#00691a' },
+  { id: 'forest',   name: 'Forest',   color: '#10b981', lightColor: '#006746' },
+  { id: 'jade',     name: 'Jade',     color: '#22d3bf', lightColor: '#04655b' },
+  { id: 'ocean',    name: 'Ocean',    color: '#0fb9dc', lightColor: '#046377' },
+  { id: 'sky',      name: 'Sky',      color: '#46b1ff', lightColor: '#015e95' },
+  { id: 'azure',    name: 'Azure',    color: '#2f7dff', lightColor: '#0051c7' },
+  { id: 'midnight', name: 'Midnight', color: '#5a66f4', lightColor: '#4246d2' },
+  { id: 'iris',     name: 'Iris',     color: '#7c5cff', lightColor: '#6036d9' },
+  { id: 'lavender', name: 'Lavender', color: '#a78bfa', lightColor: '#6646ae' },
+  { id: 'grape',    name: 'Grape',    color: '#b04cf7', lightColor: '#870ec9' },
+  { id: 'orchid',   name: 'Orchid',   color: '#dc62f2', lightColor: '#9508ab' },
+  { id: 'fuchsia',  name: 'Fuchsia',  color: '#f046b4', lightColor: '#a60278' },
+  { id: 'sakura',   name: 'Sakura',   color: '#ff6b9d', lightColor: '#aa1357' },
+  // Soft: pale versions, in the same order.
+  { id: 'peach',    name: 'Peach',    color: '#ffc4a8', lightColor: '#725446', soft: true },
+  { id: 'mint',     name: 'Mint',     color: '#a9ecd0', lightColor: '#3e6153', soft: true },
+  { id: 'snow',     name: 'Snow',     color: '#a8c7fa', lightColor: '#3b5577', soft: true },
+  { id: 'blush',    name: 'Blush',    color: '#ffbcd9', lightColor: '#745160', soft: true },
 ];
 
 

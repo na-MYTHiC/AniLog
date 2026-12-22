@@ -410,7 +410,7 @@ const truth = (S) => {
 
   // ---- list styles ---------------------------------------------------------------
   console.log('List styles');
-  const MARK = { classic: '.list-row-meta-sub', cards: '.lr-edge', ring: '.lr-ring', editorial: '.lr-big' };
+  const MARK = { classic: '.row-foot', cards: '.lr-edge', ring: '.lr-ring', editorial: '.lr-big' };
   for (const style of ['classic', 'cards', 'ring', 'editorial']) {
     for (const tint of [false, true]) {
       const tag = `${style}${tint ? '+tint' : ''}`;

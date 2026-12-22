@@ -163,7 +163,7 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
       const full = document.createElement('div');
       full.innerHTML = renderListEntryRow({ id: 1, status: 'CURRENT', score: 0, progress: 0, media: m },
         { lead: '<span class="row-time">7:00 PM</span>', episode: 3 });
-      const lines = (root) => [...root.querySelectorAll('.list-row-meta')]
+      const lines = (root) => [...root.querySelectorAll('.list-row-meta, .row-count')]
         .map(e => e.textContent.replace(/\s+/g, ' ').trim());
       return {
         bareActions: el.querySelectorAll('.list-row-action').length,
@@ -192,8 +192,8 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
     check('schedule row leads with time, episode and "behind"',
       /7:00 PM/.test(bare.fullLines[0]) && /Ep 3/.test(bare.fullLines[0])
       && /2 behind/.test(bare.fullLines[0]), JSON.stringify(bare.fullLines[0]));
-    check('progress drops to the second line on a schedule row',
-      !/0\/12/.test(bare.fullLines[0]) && /0\/12/.test(bare.fullLines[1] || ''),
+    check('progress sits by the bar on a schedule row, not in the first line',
+      !/0 ?\/ ?12/.test(bare.fullLines[0]) && bare.fullLines.at(-1) === '0 / 12',
       JSON.stringify(bare.fullLines));
     await page.close();
   }
