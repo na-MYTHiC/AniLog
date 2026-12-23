@@ -570,7 +570,7 @@ function switchTab(tab) {
   // aria-current as well as the class, so the selected tab isn't conveyed by
   // colour alone.
   document.querySelectorAll('.nav-btn').forEach((b) => {
-    const on = b.dataset.tab === tab;
+    const on = b.dataset.tab === navTabFor(tab);
     b.classList.toggle('active', on);
     if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
@@ -582,6 +582,8 @@ function switchTab(tab) {
   if (tab === 'social') loadSocial();
   if (tab === 'profile' && state.user) { loadProfileStats(); loadFollowing(); }
   if (tab === 'home' && state.user) loadMyList();
+  // A new visit to New's Home starts from what's waiting now.
+  if (tab === 'today') { deck = deck.filter((e) => !e.logged); loadToday(); }
 }
 
 document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -1359,7 +1361,7 @@ function updateSeasonalHeader() {
   if (picker) picker.disabled = inSchedule;
 
   if (inSchedule) {
-    document.getElementById('seasonal-title').textContent = 'This Week';
+    document.getElementById('seasonal-title').textContent = UI_NEW ? 'Airing' : 'This Week';
     // A guest sees everything airing (see scheduleScope); the line at the end
     // of the row is the way to their own list instead.
     sub.innerHTML = state.accessToken ? ''
@@ -2107,6 +2109,7 @@ function renderListTitle() {
     const n = listCounts ? (listCounts[state.listStatus] || 0) : null;
     count.textContent = n === null ? '' : formatNum(n);
   }
+  if (UI_NEW) paintLibraryRail();
 }
 
 // The same sheet Sort uses, so the two dropdowns on Home behave identically —
@@ -2229,6 +2232,10 @@ function updateAuthUI() {
   if (homeOffline) homeOffline.hidden = !knownOffline;
   if (myGrid) myGrid.hidden = !signedIn;
   syncScheduleAuth();
+  if (UI_NEW) {
+    document.getElementById('lib-tools').hidden = !signedIn;
+    if (state.activeTab === 'today' && scheduleAuthState() !== todayMode) loadToday();
+  }
   // The bar's sort and view controls and the status rail act on a list a
   // guest doesn't have.
   const listActions = document.getElementById('list-actions');
@@ -2830,7 +2837,7 @@ function paintSwipe(mediaId, s, entry, wrap, opts) {
 const WATCHING_MEDIA = `
   id
   title { userPreferred english romaji }
-  coverImage { large color }
+  coverImage { extraLarge large color }
   averageScore
   format
   episodes
@@ -3115,6 +3122,7 @@ let myListReqId = 0;
 let myListShown = new Map();   // mediaId → entry, for what's on the grid now
 
 function currentListStyle() {
+  if (UI_NEW) return state.libView === 'list' ? 'classic' : 'grid';
   return LIST_STYLES.includes(state.listStyle) ? state.listStyle : 'classic';
 }
 // Grid cards are drawn in the classic card style; the other four styles are
@@ -3158,6 +3166,8 @@ function myListClass(asGrid) {
 // opts.fresh: from a Retry tap — skip the cache, go to the network.
 async function loadMyList(opts = {}) {
   if (!state.user) return;
+  // New opens on Home; Library loads when it's opened.
+  if (UI_NEW && state.activeTab !== 'home') return;
   // The chip counts follow the list: same call site, so a write that moves a
   // show between lists updates both.
   loadListCounts();
@@ -4228,7 +4238,7 @@ let backWatcherTrusted = false;
 
 function handleBack() {
   if (closeTopLayer()) return armBackTrap();
-  const landing = state.landing || 'home';
+  const landing = landingTab();
   if (state.activeTab !== landing) {
     switchTab(landing);
     return armBackTrap();
@@ -4971,6 +4981,21 @@ function detailHeadHtml(m, seed) {
   const coverEl = bigCover
     ? `<button type="button" class="detail-cover btn-bare" data-lightbox-src="${escapeHtml(bigCover)}" aria-label="View cover"${coverStyle}></button>`
     : `<div class="detail-cover"${coverStyle}></div>`;
+
+  if (UI_NEW) {
+    return `<div class="detail-top${seed ? ' is-seed' : ''}" style="--ambient:${ambientColor(cover.color)}">
+      <div class="detail-banner" style="--tint:${tint}; background-image:${banner};"></div>
+      <div class="detail-head">
+        ${coverEl}
+        <div class="detail-title">${escapeHtml(titleText || '')}</div>
+        <div class="detail-sub">${sub.map(s => `<span>${s}</span>`).join('')}</div>
+      </div>
+      <div class="detail-actions">${actions}${share}</div>
+      ${airing}
+      ${episodeStripHtml(m)}
+      <div class="detail-stats">${stats.join('')}</div>
+    </div>`;
+  }
 
   return `<div class="detail-top${seed ? ' is-seed' : ''}">
     <div class="detail-banner" style="--tint:${tint}; background-image:${banner};"></div>
@@ -6726,7 +6751,7 @@ window.addEventListener('online', retryVisibleFailures);
 document.addEventListener('visibilitychange', retryVisibleFailures);
 
 // ============ BOOT ============
-switchTab(state.landing || 'home');
+switchTab(landingTab());
 // After the OAuth hash (state.js) and the launch-URL params (above) have been
 // stripped, so the fallback's spare entry carries neither. A tap re-arms too:
 // browsers ignore a back catcher (watcher or history entry) set up without a

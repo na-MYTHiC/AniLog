@@ -33,6 +33,9 @@ const state = {
   themeId: 'iris',
   accent: '#7c5cff',
   theme: 'dark',
+  // 'new' (scripts/new.js + styles/new.css) or 'classic' (the app as it was in
+  // v5.17). Read once at launch: changing it reloads the page.
+  ui: 'new',
   density: 'comfortable',
   landing: 'home',
   season: 'SPRING',

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-design="modern">
+<html lang="en" data-design="modern" data-ui="new">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -8,7 +8,7 @@
 <!-- The build this HTML belongs to. Must equal VERSION in sw.js: the worker
      refuses to install a shell whose HTML names another build, so one
      version's page never runs on another's scripts. Bump both together. -->
-<meta name="anilog-build" content="anilog-v133">
+<meta name="anilog-build" content="anilog-v134">
 <!-- The saved theme, applied before the first frame. app.js does this too,
      but only once every script has loaded — until then the page painted in
      the default Dark and then switched, so an AMOLED launch went black
@@ -18,7 +18,11 @@
     var p = JSON.parse(localStorage.getItem('anilog-prefs') || '{}');
     var t = p.theme;
     if (t) document.documentElement.setAttribute('data-theme', t);
-    var bg = { light: '#ffffff', amoled: '#000000' }[t] || '#131316';
+    // New or Classic (Settings, Appearance). New is anything but 'classic'.
+    var classic = p.ui === 'classic';
+    document.documentElement.setAttribute('data-ui', classic ? 'classic' : 'new');
+    var bg = (classic ? { light: '#ffffff', amoled: '#000000' }[t] || '#131316'
+      : { light: '#f4f5f6', amoled: '#000000' }[t] || '#15171a');
     document.querySelector('meta[name="theme-color"]').setAttribute('content', bg);
   } catch (e) {}
 </script>
@@ -27,9 +31,20 @@
 <!-- The app's look, over the two above. Its rules are scoped to the
      data-design attribute on <html>, which is what lets them win. -->
 <link rel="stylesheet" href="styles/modern.css">
+<!-- The New UI, over Classic. Every rule is scoped to :root[data-ui="new"], so
+     with Classic chosen this file changes nothing. -->
+<link rel="stylesheet" href="styles/new.css">
 <!-- The typeface, asked for now rather than when a stylesheet first uses it,
      so text doesn't start in the system font and swap. -->
-<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/figtree-latin-wght-normal.woff2">
+<script>
+  (function () {
+    var l = document.createElement('link');
+    l.rel = 'preload'; l.as = 'font'; l.type = 'font/woff2'; l.crossOrigin = '';
+    l.href = 'assets/fonts/' + (document.documentElement.getAttribute('data-ui') === 'classic'
+      ? 'figtree-latin-wght-normal' : 'mona-sans-latin-wdth-normal') + '.woff2';
+    document.head.appendChild(l);
+  })();
+</script>
 
 <!-- Warm both AniList endpoints at parse time. GraphQL is the first request
      the app fires; the image CDN gets hit as soon as covers render — going
@@ -398,6 +413,16 @@
       <div class="settings-group">
         <div class="settings-row">
           <div>
+            <div class="settings-label">Design</div>
+            <div class="settings-sub">Classic is AniLog as it was before the rebuild</div>
+          </div>
+          <div class="seg" id="ui-seg" role="group" aria-label="Design">
+            <button class="seg-btn" type="button" data-ui="new">New</button>
+            <button class="seg-btn" type="button" data-ui="classic">Classic</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div>
             <div class="settings-label">Theme</div>
             <div class="settings-sub">Light, dark, or true black for OLED screens</div>
           </div>
@@ -604,7 +629,7 @@
             <div class="settings-label">App version</div>
             <!-- The check's result has its own line, so it never replaces the
                  version number. -->
-            <div class="settings-sub">v5.17</div>
+            <div class="settings-sub">v6.0</div>
             <div class="settings-sub" id="update-status" role="status"></div>
           </div>
           <button class="btn-secondary" type="button" id="update-check-btn">Check for updates</button>
@@ -634,7 +659,7 @@
       </div>
 
       <div class="app-footer">
-        AniLog · v5.17 · Powered by AniList
+        AniLog · v6.0 · Powered by AniList
       </div>
     </div>
   </div>
@@ -1019,6 +1044,7 @@ if ('serviceWorker' in navigator && navigator.serviceWorker) {
 <script src="scripts/state.js"></script>
 <script src="scripts/api.js"></script>
 <script src="scripts/render.js"></script>
+<script src="scripts/new.js"></script>
 <script src="scripts/app.js"></script>
 </body>
 </html>

@@ -460,6 +460,7 @@ function formatWatchTime(minutes) {
 // (formatClock) follows the device, for its 12/24-hour convention.
 const APP_LOCALE = 'en-US';
 function scheduleWindow() {
+  const sep = UI_NEW ? ', ' : ' · ';
   const days = [];
   for (let i = 0; i < 7; i++) {
     const start = new Date();
@@ -477,9 +478,9 @@ function scheduleWindow() {
       // comes along in the section heading (not in the chip, which has to
       // stay one short word for seven of them to fit the rail).
       chip: i === 0 ? 'Today' : start.toLocaleDateString(APP_LOCALE, { weekday: 'short' }),
-      title: i === 0 ? `Today · ${weekday}`
-        : i === 1 ? `Tomorrow · ${weekday}`
-        : `${weekday} · ${start.toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' })}`,
+      title: i === 0 ? `Today${sep}${weekday}`
+        : i === 1 ? `Tomorrow${sep}${weekday}`
+        : `${weekday}${sep}${start.toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' })}`,
     });
   }
   return days;
@@ -1390,6 +1391,7 @@ function renderStyledRow(entry, style, o = {}) {
 // page, where the list controls are. A button to the keyboard and to assistive
 // tech, like a row (Enter/Space: the delegated handler in app.js).
 function renderListCard(entry, opts) {
+  if (UI_NEW) return renderPoster(entry, opts);
   const m = entry?.media;
   if (!m) return '';
   const p = entryProgress(entry);

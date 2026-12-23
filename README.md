@@ -14,16 +14,19 @@ AniLog/
 ├── styles/
 │   ├── base.css            # Design tokens (colour, density), themes, reset
 │   ├── app.css             # Components, layouts, modals, overlays
-│   ├── modern.src.css      # The app's look (source; `$M` = its scope)
+│   ├── new.src.css         # The New UI's look (source; `$N` = its scope)
+│   ├── new.css             # Generated from new.src.css — don't edit
+│   ├── modern.src.css      # Classic's look (source; `$M` = its scope)
 │   └── modern.css          # Generated from modern.src.css — don't edit
 ├── scripts/
 │   ├── config.js           # Constants — themes, OAuth, GraphQL fragments, sorts
 │   ├── state.js            # State object + persistence + OAuth hash bootstrap
 │   ├── api.js              # AniList GraphQL client + signIn / signOut / viewer
 │   ├── render.js           # Helpers (escapeHtml, pickTitle, …) + renderers
+│   ├── new.js              # The New UI: Home, Library, episode strip, its shell
 │   └── app.js              # All UI — tabs, overlays, detail page, swipe, boot
 ├── assets/
-│   ├── fonts/              # Figtree (the typeface) and its licence
+│   ├── fonts/              # Mona Sans (New), Figtree (Classic), and their licences
 │   └── icons/              # icon.svg (source) + the icon-*.png generated from it,
 │                           # icon-any-*.png — the glyph on full-bleed black, no
 │                           # plate, which Android draws on the launch screen —
@@ -31,6 +34,7 @@ AniLog/
 ├── tools/
 │   ├── gen-icons.ps1       # Regenerates every icon-*.png natively at each size
 │   ├── gen-vapid.sh        # Prints a fresh VAPID keypair for push setup
+│   ├── build-new.sh        # Expands new.src.css into new.css
 │   ├── build-modern.sh     # Expands modern.src.css into modern.css
 │   ├── send-push.js        # One pass of the sender: read AniList, push what's new
 │   ├── push-loop.sh        # Runs it every 2 minutes; keeps state on the push-state branch
@@ -98,6 +102,7 @@ Every one of these exists because something shipped broken:
 | `test-shell` | sign-in keeping preferences, the update flow (the new worker controls the page before the banner), a version's cached shell never mixing builds, offline launch, focus moving into each layer and back, push re-link after a change while closed |
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
 | `test-modern` | preferences saved under the old Classic / Modern switch, contrast for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
+| `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate), Library, the episode strip, hostile text, failures, every size and theme. All the other suites run against Classic (`tests/ui.js`); `ANILOG_UI=new` points one at New |
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render
@@ -109,7 +114,20 @@ declares its own `display` beats it — a test that checked `el.hidden` passed
 while four controls were still painted on screen. (`base.css` now carries
 `[hidden] { display: none !important }`, but the testing lesson stands.)
 
-## The look
+## The two designs
+
+Settings → Appearance → Design switches between **New** (the default) and
+**Classic** (the app as it was in v5.17). The choice is read once at launch,
+and `<html data-ui>` carries it before the first paint; changing it reloads.
+
+New is `scripts/new.js` and `styles/new.src.css` on top of everything Classic
+uses. It rebuilds the page before `app.js` attaches, adds Home and Library's
+posters, and borrows the rest: data, writes, pages and sheets. Search for
+`UI_NEW` to find where the shared scripts differ. Its rules are scoped to
+`:root[data-ui="new"]`, so Classic can't be changed from there. Edit
+`styles/new.src.css`, then run `bash tools/build-new.sh`.
+
+## Classic's look
 
 `base.css` and `app.css` hold the layout and components; `modern.css` sits on
 top and gives them their look. Its rules are scoped to
