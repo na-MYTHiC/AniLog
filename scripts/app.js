@@ -5779,8 +5779,10 @@ async function resetPushSubscription() {
     await refreshPushStatus();
     await refreshSetupCodes();
     if (await getPushLink()) {
-      const v = await checkPushHealth();
-      showToast(v?.level === 'bad' ? 'New code made, but GitHub didn’t take it' : 'New code made and sent to GitHub');
+      await checkPushHealth();
+      const rec = await getPushLink();
+      showToast(rec?.endpoint === sub.endpoint && !rec.error
+        ? 'New code made and sent to GitHub' : 'New code made, but it didn’t reach GitHub yet');
       return;
     }
     // Worth saying out loud: an unchanged endpoint means the push service
@@ -6023,23 +6025,21 @@ async function saveAutoRepairKey() {
   if (!/^github_pat_\w{20,}$/.test(key)) return showToast('That isn’t a GitHub key — it starts with github_pat_');
   btn.disabled = true;
   btn.textContent = 'Checking…';
+  const old = await getPushLink();
   try {
-    const old = await getPushLink();
-    const bytes = crypto.getRandomValues(new Uint8Array(6));
-    const device = old?.device || Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    const device = await pushDeviceId();
     // First: a subscription the push service has refused is replaced.
     const { sub } = await repairPush(await navigator.serviceWorker.ready, { had: true });
     if (!sub) return showToast('Turn on push notifications first');
-    await linkPush({ key, device }, sub, { ...state.notifs }, true);
+    await linkPush({ ...old, key, device, hello: Date.now() }, sub, { ...state.notifs });
     field.value = '';
     clearPushRelinkFlag();
     await refreshPushStatus();
     await checkPushHealth();
     showToast('Automatic repair is on — a test alert is on its way, within the hour', { duration: 5000 });
   } catch (e) {
-    // A refused key isn't kept: setPushLink only ran if GitHub took it, or to
-    // mark one that used to work.
-    if (e.badKey) await setPushLink(null).catch(() => {});
+    // A refused key isn't kept, and one that was here before stays.
+    if (e.badKey) await setPushLink(old).catch(() => {});
     showToast(e.badKey
       ? 'GitHub refused that key — check it was made for the AniLog repository'
       : 'Couldn’t reach GitHub — try again', { duration: 5000 });
@@ -6340,6 +6340,11 @@ async function checkPushHealth() {
     verdict = pushHealthVerdict(found.health, found.id, Math.floor(Date.now() / 1000), copiedAt, found.rec);
     if (verdict?.relink) markPushNeedsRelink();
     else if (found.rec) clearPushRelinkFlag();
+    // The sender has this one, so it counts as copied: turning automatic
+    // repair off must not claim otherwise.
+    if (found.rec?.endpoint === found.sub.endpoint) {
+      try { localStorage.setItem(PUSH_COPIED_ENDPOINT_KEY, found.sub.endpoint); } catch (e) {}
+    }
   }
   el.hidden = !verdict;
   if (!verdict) return;

@@ -12,6 +12,8 @@
 //    of offering the same dead code to copy again
 //  - what the phone seals, only the sender can open; one bad variable doesn't
 //    silence the rest
+//  - one phone never ends up on the sender's list twice; the test alert comes
+//    even to a phone that was already on it
 //  - the switches in Settings reach the sender, and GitHub refusing the key
 //    says so
 const { chromium } = require('playwright');
@@ -203,10 +205,12 @@ const PREFS = { theme: 'dark', themeId: 'iris', accent: '#7c5cff', accessToken: 
 
     // The sender's side of all that.
     const seal = (v) => page.evaluate(([x, k]) => sealForSender(x, k), [v, PUB]);
-    const mine = { sub: sub('linked'), prefs: { episode: true, reply: true, like: false }, hello: true };
-    const vars = { PUSH_DEVICE_AA: await seal(mine), PUSH_DEVICE_BB: 'not a link', OTHER: 'x' };
+    const mine = { sub: sub('linked'), prefs: { episode: true, reply: true, like: false }, hello: 111, at: 2 };
+    const vars = { PUSH_DEVICE_AA: await seal(mine), PUSH_DEVICE_BB: 'not a link', OTHER: 'x',
+      PUSH_DEVICE_CC: await seal({ sub: sub('linked'), prefs: {}, at: 1 }) };
     setState({ lastId: 20, subs: [idOf('https://push.example/one')], error: 'subscription-expired' });
     let r = run({ vars, secret: sub('one'), items: [like(22), airing(21)], refuse: { 'https://push.example/one': { '*': 410 } } });
+    check('two links for one phone count once, the newer one', r.got.split('airing-21').length === 2 && !/like-22/.test(r.got), r.got);
     check('a linked phone gets a hello, then what it missed, minus what\'s off', r.rc === 0 && r.got === 'linked:push-linked linked:airing-21', r.got);
     check('…with the old code dead beside it, and a bad variable skipped', r.state.error === null && r.state.dead.length === 1 && /PUSH_DEVICE_BB/.test(r.err));
     r = run({ vars, secret: sub('one'), items: [like(22), airing(21)], refuse: { 'https://push.example/one': { '*': 410 } } });
@@ -216,6 +220,31 @@ const PREFS = { theme: 'dark', themeId: 'iris', accent: '#7c5cff', accessToken: 
     setState({ ...r.state, errorSince: now() - 25 * 3600 });
     r = run({ vars, items: [airing(23)], refuse: { 'https://push.example/linked': { '*': 410 } } });
     check('…a day later it is, once', r.rc === 1 && run({ vars, items: [airing(23)], refuse: { 'https://push.example/linked': { '*': 410 } } }).rc === 0);
+
+    setState({ lastId: 30, subs: [idOf('https://push.example/linked')] });
+    r = run({ vars: { PUSH_DEVICE_AA: vars.PUSH_DEVICE_AA }, items: [airing(30)] });
+    check('the test alert comes to a phone the sender already knew', r.got === 'linked:push-linked', r.got);
+
+    // Two phones; one is refused, and comes back with a new code.
+    const B2 = { PUSH_DEVICE_B: await seal({ sub: sub('b2'), was: [idOf('https://push.example/b1')], at: 3 }) };
+    const B1 = { PUSH_DEVICE_B: await seal({ sub: sub('b1'), at: 2 }) };
+    setState({ lastId: 30 });
+    run({ vars: B1, secret: sub('a'), items: [airing(31)], refuse: { 'https://push.example/b1': { '*': 410 } } });
+    r = run({ vars: B2, secret: sub('a'), items: [airing(31)] });
+    check('a phone that comes back gets what it missed, though another had it', r.got === 'b2:airing-31', r.got);
+
+    // Off, on again, and a bad key in between.
+    const name = ctl.writes[0].name;
+    ctl.github = { PATCH: 401 };
+    const save = async () => { await page.evaluate((k) => { document.getElementById('push-auto-key').value = k; document.getElementById('push-auto-save').click(); }, KEY); await page.waitForTimeout(700); };
+    await save();
+    check('a refused key leaves the working one alone', await page.evaluate(async () => { const l = await getPushLink(); return !!l && !l.error; }));
+    await page.evaluate(() => { localStorage.setItem('anilog-push-copied-at', '0'); document.getElementById('push-auto-off').click(); });
+    await page.waitForTimeout(500);
+    check('turning it off raises no false alarm', !(await seen(page)).notice && await page.evaluate(async () => (await getPushLink()) === null));
+    ctl.github = {}; ctl.writes.length = 0;
+    await save();
+    check('on again, it\'s the same variable', ctl.writes.length === 1 && ctl.writes[0].name === name, ctl.writes.map((w) => w.name).join());
 
     // The key is revoked, and the phone changes again.
     ctl.github = { PATCH: 401 };
@@ -233,6 +262,14 @@ const PREFS = { theme: 'dark', themeId: 'iris', accent: '#7c5cff', accessToken: 
     check('notifications switched off on the phone are named, with Enable on show', s.level === 'bad' && /turned off/.test(s.text)
       && await c.page.evaluate(() => !document.getElementById('push-enable-btn').hidden), s.text);
     await c.ctx.close();
+
+    const old = 'https://push.example/first';
+    const f = await phone({ health: health({ subs: [idOf('x')] }) });
+    f.ctl.health = health({ subs: [idOf(old)], dead: [idOf(old)] });
+    await f.page.evaluate(async () => { const reg = await navigator.serviceWorker.ready; reg.pushManager.subscribe = async () => { throw new Error('no'); }; await checkPushHealth(); });
+    const fs_ = await seen(f.page);
+    check('a new subscription that can\'t be had is said, not hidden', fs_.level === 'bad' && /Tap Enable/.test(fs_.text), fs_.text);
+    await f.ctx.close();
 
     const n = await phone({ gone: true, health: health({}) });
     check('a phone that never had push isn\'t nagged or subscribed', !(await seen(n.page)).endpoint && await n.page.evaluate(() => document.getElementById('push-health').hidden));

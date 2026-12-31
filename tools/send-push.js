@@ -124,7 +124,7 @@ function openLink(text, publicKey, privateKey) {
   return JSON.parse(Buffer.concat([box.update(data.subarray(0, -16)), box.final()]).toString('utf8'));
 }
 
-// Each is { sub, prefs, hello, linked }. A link that can't be read is skipped
+// Each is { sub, prefs, was, hello, at, linked }. A link that can't be read is skipped
 // with a note: one bad variable must not silence every other phone.
 function linkedDevices(raw, publicKey, privateKey) {
   const out = [];
@@ -133,14 +133,16 @@ function linkedDevices(raw, publicKey, privateKey) {
   for (const [name, value] of Object.entries(vars)) {
     if (!/^PUSH_DEVICE_/i.test(name)) continue;
     try {
-      const { sub, prefs, hello } = openLink(value, publicKey, privateKey);
+      const { sub, prefs, was, hello, at } = openLink(value, publicKey, privateKey);
       if (!/^https:\/\//.test(sub?.endpoint || '') || !sub.keys) throw new Error('no subscription in it');
-      out.push({ sub, prefs: prefs || {}, hello: !!hello, linked: true });
+      out.push({ sub, prefs: prefs || {}, was: Array.isArray(was) ? was : [], hello: hello || 0, at: at || 0, linked: true });
     } catch (e) {
       console.error(`Could not read ${name}: ${e.message}`);
     }
   }
-  return out;
+  // Newest first, and one per endpoint, or that phone would hear all twice.
+  out.sort((a, b) => b.at - a.at);
+  return out.filter((d, i) => out.findIndex((o) => o.sub.endpoint === d.sub.endpoint) === i);
 }
 
 // The three switches in Settings → Notifications, as sent by a linked phone.
@@ -459,22 +461,31 @@ async function main() {
 
   // One mark per device, so a phone that misses something gets it later
   // without the others hearing it twice. A device not seen before starts where
-  // the last delivery left off: that is what a re-linked phone missed.
+  // the code it replaces left off, or failing that the last delivery to
+  // anyone: that is what a re-linked phone missed.
   const marks = {};
   const dead = [];
+  const greeted = [];
   let sent = 0;
   let pending = false;   // something is still waiting to be delivered
   for (const device of devices) {
     const id = endpointId(device.sub);
-    const from = state.marks?.[id] ?? state.lastId;
-    if (device.hello && !(state.subs || []).includes(id)) {
+    const before = [id, ...(device.was || [])].find((k) => state.marks?.[k] !== undefined);
+    const from = before ? state.marks[before] : state.lastId;
+    let gone = false;
+    if (device.hello) greeted.push(device.hello);
+    if (device.hello && !(state.greeted || []).includes(device.hello)) {
       // The answer to "did that work?" just after setting it up.
       try {
         await send(device.sub, JSON.stringify({ title: 'AniLog', body: 'Alerts are working on this phone.', tag: 'push-linked', url: './' }));
-      } catch (err) { reportSendError(err); }
+      } catch (err) {
+        reportSendError(err);
+        gone = isExpired(err);
+        greeted.pop();   // tried again next time
+      }
     }
     const items = recent.filter((n) => n.id > from);
-    const res = await deliver(send, device, items, from);
+    const res = gone ? { mark: from, sent: 0, dead: true } : await deliver(send, device, items, from);
     sent += res.sent;
     const wasDead = !items.length && (state.dead || []).includes(id);
     if (res.dead || wasDead) dead.push(id);
@@ -497,7 +508,7 @@ async function main() {
   // subscriptions held here; `dead` the ones the push service has refused.
   const next = {
     lastId, marks, checkedAt: now, sentAt: sent ? now : (state.sentAt || null),
-    subs: ids, dead, error, errorSince,
+    subs: ids, dead, greeted, error, errorSince,
     reported: !!error && state.error === error && state.reported !== false,
   };
 

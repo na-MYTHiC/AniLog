@@ -12,7 +12,7 @@
 //
 // Loaded by the page and by sw.js, so nothing here may touch the page or
 // localStorage. What it remembers is in IndexedDB, which both can read:
-//   { key, device, endpoint, prefs, linkedAt, error }
+//   { key, device, endpoint, was, prefs, hello, linkedAt, error }
 const PUSH_VARS_API = 'https://api.github.com/repos/na-MYTHiC/AniLog/actions/variables';
 const PUSH_KEY_PAGE = 'https://github.com/settings/personal-access-tokens/new'
   + '?name=AniLog+alerts&description=Lets+AniLog+repair+its+own+notifications'
@@ -38,6 +38,17 @@ function pushStore(mode, use) {
 }
 const getPushLink = () => pushStore('readonly', (s) => s.get('link')).then((r) => r || null, () => null);
 const setPushLink = (rec) => pushStore('readwrite', (s) => (rec ? s.put(rec, 'link') : s.delete('link')));
+
+// This phone's name on GitHub. Kept apart from the link, so that turning
+// repair off and on, or changing the key, writes over the same variable: two
+// of them for one phone would mean every alert twice.
+async function pushDeviceId() {
+  const known = await pushStore('readonly', (s) => s.get('device'));
+  if (known) return known;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  await pushStore('readwrite', (s) => s.put(id, 'device'));
+  return id;
+}
 
 function pushB64(bytes) {
   let bin = '';
@@ -94,17 +105,21 @@ async function writePushVariable(rec, value) {
   throw err;
 }
 
-// Hands `sub` to the sender and remembers having done so. `hello` asks the
-// sender to answer with an alert, for the first time only.
-async function linkPush(rec, sub, prefs, hello = false) {
+// Hands `sub` to the sender and remembers having done so. With it go `was`,
+// the codes it replaces, so the sender carries on where those left off, and
+// `hello`, a number the sender answers with one test alert when it's new.
+async function linkPush(rec, sub, prefs) {
   const p = prefs || rec.prefs || {};
+  let was = rec.was || [];
+  if (rec.endpoint && rec.endpoint !== sub.endpoint) was = [await pushEndpointId(rec.endpoint), ...was].slice(0, 4);
+  const linkedAt = Date.now();
   try {
-    await writePushVariable(rec, await sealForSender({ sub: sub.toJSON(), prefs: p, hello }));
+    await writePushVariable(rec, await sealForSender({ sub: sub.toJSON(), prefs: p, was, hello: rec.hello || 0, at: linkedAt }));
   } catch (e) {
     if (e.badKey) await setPushLink({ ...rec, error: 'key' }).catch(() => {});
     throw e;
   }
-  const next = { ...rec, endpoint: sub.endpoint, prefs: p, linkedAt: Date.now(), error: null };
+  const next = { ...rec, endpoint: sub.endpoint, was, prefs: p, linkedAt, error: null };
   await setPushLink(next);
   return next;
 }
@@ -150,7 +165,7 @@ async function repairPushNow(reg, { prefs, had }) {
       try { rec = await linkPush(rec, sub, prefs); } catch (e) { rec = (await getPushLink()) || rec; }
     }
   }
-  return { sub, id, rec, health, lost: lost && !sub };
+  return { sub, id, rec, health, lost: (lost || refused) && !sub };
 }
 
 // The page and the worker can both get here at once, and two at a time would
