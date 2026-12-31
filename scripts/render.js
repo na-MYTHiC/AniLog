@@ -760,7 +760,7 @@ function renderCard(m) {
   return `
     <div class="card" role="button" tabindex="0" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
       <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
-        ${coverImg(m.coverImage?.large, m.coverImage?.extraLarge)}
+        ${coverImg(m.coverImage?.large, m.coverImage?.extraLarge)}${UI_NEW ? cardSaveHtml(m) : ''}
       </div>
       <div class="card-title">${escapeHtml(pickTitle(m.title) || 'Unknown')}</div>
       ${cardFacts(m)}

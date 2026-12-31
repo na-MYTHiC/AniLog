@@ -288,6 +288,7 @@ async function logEpisode(entry, wrap, opts) {
   const total = entry.media.episodes || 0;
   if (total && ep > total) return;
   const saving = bumpProgress(entry, +1, wrap, opts);
+  try { navigator.vibrate?.(12); } catch (e) { /* a phone without one */ }
   paintLogged(entry);
   clearLogToasts();
   if (!finishing) {
@@ -323,6 +324,77 @@ function showLogToast(text, undo) {
   clearLogToasts();
   showToast(text, { actionLabel: 'Undo', onAction: undo });
   document.getElementById('toast-stack').lastElementChild?.classList.add('is-log');
+}
+
+// ============ ADD FROM A POSTER ============
+// Any poster of a show that isn't on your list can go to Planning in one tap.
+// It's there only where AniList said so (null); a card that doesn't know
+// (undefined) has no button, and CSS hides it once the card has a list badge.
+function cardSaveHtml(m) {
+  if (!state.accessToken || m.mediaListEntry !== null) return '';
+  return `<button type="button" class="card-save" data-save="${safeId(m.id)}" aria-label="Add ${escapeHtml(pickTitle(m.title) || 'this show')} to Planning">${NEW_ICON(ICON_PLUS, 18, 2.4)}</button>`;
+}
+async function saveFromCard(btn) {
+  if (!state.user) return openSignInModal();
+  const mediaId = safeId(btn.dataset.save);
+  if (!mediaId || btn.disabled) return;
+  const all = () => document.querySelectorAll(`.card-save[data-save="${mediaId}"]`);
+  all().forEach((b) => { b.disabled = true; });
+  repaintListBadges(mediaId, { status: 'PLANNING' });
+  const res = await saveListEntry({ mediaId, status: 'PLANNING' });
+  all().forEach((b) => { b.disabled = false; });
+  if (res.queued) return showToast(res.message);
+  const saved = res.data?.SaveMediaListEntry;
+  if (!saved) { repaintListBadges(mediaId, null); return showToast("Couldn't add — try again"); }
+  showLogToast('Added to Planning', async () => {
+    const r = await mutateList('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: saved.id, __mediaId: mediaId });
+    if (r.queued) showToast(r.message);
+    else if (!r.data?.DeleteMediaListEntry?.deleted) showToast("Couldn't undo — try again");
+  });
+}
+if (UI_NEW) {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('.card-save');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();   // the card under it opens the show
+    saveFromCard(btn);
+  }, true);
+}
+
+// ============ OPENING A SHOW ============
+// The cover you tapped travels to its place on the show page, so you can see
+// where you went. Only a picture moves: the page is already there under it.
+// Posters only: a wide banner would land and then turn into a poster.
+let tappedArt = null;
+if (UI_NEW) {
+  document.addEventListener('click', (e) => {
+    const from = e.target.closest?.('.card, .list-row, .coming-row, .deck-card, .notif-item, .va-role-row');
+    const img = from?.querySelector('.card-image img, .list-row-cover img, .coming-art img, .deck-art img, .notif-cover img, img.notif-cover, .va-role-cover img');
+    tappedArt = img ? { img, at: performance.now() } : null;
+  }, true);
+}
+function flyCover(body) {
+  const from = tappedArt;
+  tappedArt = null;
+  const to = body.querySelector('.detail-cover');
+  if (!from || !to || performance.now() - from.at > 500 || scrollBehavior() === 'auto' || !from.img.animate || !from.img.complete) return;
+  const a = from.img.getBoundingClientRect();
+  if (!a.width || a.width > a.height || a.bottom < 0 || a.top > innerHeight || a.right < 0 || a.left > innerWidth) return;
+  const page = body.closest('.overlay');
+  page.classList.add('is-flying');       // no scale while it opens, so the target holds still
+  const b = to.getBoundingClientRect();
+  const ghost = document.createElement('img');
+  ghost.className = 'fly-cover';
+  ghost.alt = '';
+  ghost.src = from.img.currentSrc || from.img.src;
+  document.body.append(ghost);
+  const box = (r, radius) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: radius });
+  const round = getComputedStyle(from.img.parentElement).borderTopLeftRadius;
+  const run = ghost.animate([box(a, round), box(b, getComputedStyle(to).borderTopLeftRadius)],
+    { duration: 300, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' });
+  const done = () => { ghost.remove(); page.classList.remove('is-flying'); };
+  run.finished.then(done, done);
 }
 
 // Put an entry back as it was, and say so if that didn't work.
@@ -470,6 +542,32 @@ function queueHtml(e) {
     ${coverImg(e.media.coverImage?.large)}${done ? NEW_ICON(ICON_CHECK, 20, 3) : ''}</button>`;
 }
 
+// The show after this one that still has something out.
+function nextReady(e) {
+  const i = deck.findIndex((d) => d.media.id === e.media.id);
+  return [...deck.slice(i + 1), ...deck.slice(0, Math.max(0, i))].find((d) => d.status !== 'COMPLETED' && entryProgress(d).behind > 0);
+}
+
+// Where to watch it: the service you last opened from here, if it has the
+// show, or the first one listed.
+const WATCH_SITE_KEY = 'anilog-watch-site';
+function watchPillHtml(m) {
+  const links = watchLinks(m.externalLinks);
+  let last = '';
+  try { last = localStorage.getItem(WATCH_SITE_KEY) || ''; } catch (e) { /* no storage */ }
+  const l = links.find((x) => x.site === last) || links[0];
+  if (!l) return '';
+  const site = escapeHtml(l.site || 'Watch');
+  return `<a class="deck-play" href="${escapeHtml(safeHref(l.url))}" target="_blank" rel="noopener noreferrer" data-site="${site}" aria-label="Watch ${escapeHtml(pickTitle(m.title) || 'this show')} on ${site}">${NEW_ICON('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>', 17, 1.6)}<span>${site}</span></a>`;
+}
+if (UI_NEW) {
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('.deck-play, .stream-btn');
+    if (!a) return;
+    try { localStorage.setItem(WATCH_SITE_KEY, a.dataset.site || a.textContent.trim()); } catch (err) { /* no storage */ }
+  });
+}
+
 function deckCardHtml(e) {
   const m = e.media;
   const p = entryProgress(e);
@@ -485,7 +583,8 @@ function deckCardHtml(e) {
   } else if (p.behind === 0) {
     main = '<div class="deck-word">Caught up</div>';
     line = p.next ? `Episode ${safeId(p.next.episode)}, ${dayName(p.next.airingAt)} ${escapeHtml(formatClock(p.next.airingAt))}` : 'No new episode announced yet';
-    action = '';
+    const next = nextReady(e);
+    action = next ? `<button type="button" class="deck-next" data-queue="${safeId(next.media.id)}">Next: ${escapeHtml(pickTitle(next.media.title) || 'the next show')}</button>` : '';
   } else {
     main = `<div class="deck-ep"><span>Episode</span><strong>${p.progress + 1}</strong><em>${
       p.behind === 1 ? (p.total === p.progress + 1 ? 'The last one' : 'Newest') : `${p.behind} ready`}</em></div>`;
@@ -497,6 +596,7 @@ function deckCardHtml(e) {
   }
   return `<article class="deck-card${done || p.behind === 0 ? ' is-done' : ''}" data-media-id="${id}" style="background-color:${safeColor(m.coverImage?.color)}">
     <button type="button" class="deck-art" data-open="${id}" aria-label="Open ${title}">${coverImg(m.coverImage?.extraLarge || m.coverImage?.large)}</button>
+    ${watchPillHtml(m)}
     <div class="deck-foot">
       <h2 class="deck-title">${title}</h2>
       ${main}
@@ -612,7 +712,7 @@ async function loadPlan() {
       .filter((e) => e?.media && (recentListEdit(e.media.id)?.status || 'PLANNING') === 'PLANNING' && airedCount(e.media) > 0).slice(0, 12);
     el.hidden = !list.length;
     el.innerHTML = list.length ? `<div class="section-header"><h2 class="section-title">Start from your plans</h2><button class="section-link" type="button" data-plans>See all</button></div>
-      <div class="carousel">${list.map((e) => renderCard({ ...e.media, mediaListEntry: null })).join('')}</div>` : '';
+      <div class="carousel">${list.map((e) => renderCard({ ...e.media, mediaListEntry: undefined })).join('')}</div>` : '';
   };
   paint(await anilist(PLANNING_QUERY, { userId: state.user.id, status: 'PLANNING' }, { priority: 'low', onFresh: paint }));
 }

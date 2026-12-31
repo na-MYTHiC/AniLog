@@ -118,7 +118,7 @@ Every one of these exists because something shipped broken:
 | `test-shell` | sign-in keeping preferences, the update flow (the new worker controls the page before the banner), a version's cached shell never mixing builds, offline launch, focus moving into each layer and back, push re-link after a change while closed |
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
 | `test-modern` | preferences saved under the old Classic / Modern switch, contrast for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
-| `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate), Library, the show page, long shows, scores, the week, notifications, switches, user pages, hostile text, failures, every size and theme. All the other suites run on both designs |
+| `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate, watch link, Next), + to Planning, the travelling cover, launch shortcuts, Library, the show page, long shows, scores, the week, notifications, switches, user pages, hostile text, failures, every size and theme. All the other suites run on both designs |
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render

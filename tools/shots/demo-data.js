@@ -14,13 +14,14 @@ function fix(o){ if(Array.isArray(o)) return o.map(fix); if(!o||typeof o!=='obje
  for(const k in o) o[k]=fix(o[k]);
  if(o.coverImage&&o.id>=1000){if(!('bannerImage' in o)&&o.id%3)o.bannerImage=null;const i=(o.id-1000)%14,t=T[i];o.title={userPreferred:t[0],english:t[0],romaji:t[0]};o.coverImage={large:poster(i),extraLarge:poster(i),color:C[i][1]};o.episodes=t[2];o.averageScore=t[3];o.genres=t[4];o.format='TV';o.duration=24;
   const rel=[0,1,2,3,5,8,10,13].includes(i);o.status=rel?'RELEASING':'FINISHED';o.nextAiringEpisode=rel?{airingAt:now()+(i%6)*86400+5400+i*1700,episode:t[2]?Math.min(t[2]-1,9+i):1156,timeUntilAiring:6000}:null;
+  o.externalLinks=[['Crunchyroll','#F88B24'],['Netflix','#E50914']].slice(0,i%4==2?0:1+i%2).map(([site,color],k)=>({id:k+1,url:`https://example.com/${site.toLowerCase()}`,site,type:'STREAMING',icon:null,color,language:null}));
   o.studios={nodes:[{id:1,name:t[1]}]}; if('bannerImage' in o){o.bannerImage=banner(i);o.description='Decades after her party defeated the Demon King, an old friend’s funeral launches the elf Frieren on a journey of self-discovery. Having lived for over a thousand years, she begins to understand what the brief time she shared with her companions truly meant.<br><br>With a new apprentice in tow, she retraces the old road north, collecting spells and memories in equal measure.';}}
  if(o.avatar) o.avatar={medium:face((o.id||1)%14),large:face((o.id||1)%14)};
  return o;}
 const names=['Kaito','mirai_no_neko','Sora','yuki88','Haru','tanukisan','Ren','plusultra'];
 function handler(){const S=F.makeState();S.entries.clear();
  const st=['CURRENT','CURRENT','CURRENT','CURRENT','COMPLETED','CURRENT','COMPLETED','COMPLETED','CURRENT','COMPLETED','PLANNING','PAUSED','COMPLETED','PLANNING'],pr=[7,10,8,11,25,1140,12,24,14,24,0,4,74,0],sc=[9.5,8,0,7,9,8,10,9,0,8.5,0,6,10,0];
- st.forEach((s,i)=>S.entries.set(1000+i,{id:500+i,status:s,score:sc[i],progress:pr[i]}));
+ st.forEach((s,i)=>[4,7,9,11].includes(i)||S.entries.set(1000+i,{id:500+i,status:s,score:sc[i],progress:pr[i]}));
  const h=F.handler(S,{scoreFormat:'POINT_10_DECIMAL'});
  return async route=>{const u=route.request().url(); if(u.startsWith('data:')||u.includes('//localhost:'))return route.continue();
   const q=JSON.parse(route.request().postData()||'{}').query||'';
