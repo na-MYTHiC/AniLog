@@ -177,10 +177,7 @@ function buildNewShell() {
   $('lib-rail').addEventListener('click', (e) => {
     const b = e.target.closest('[data-status]');
     if (!b || b.dataset.status === state.listStatus) return;
-    state.listStatus = b.dataset.status;
-    savePrefs();
-    $('lib-find').value = '';
-    renderListTitle();
+    pickLibraryList(b.dataset.status);
     if (state.user) loadMyList();
   });
   $('lib-view-btn').addEventListener('click', () => {
@@ -215,6 +212,15 @@ function syncLibraryView() {
 }
 
 // ============ LIBRARY ============
+// Every way to another list starts it fresh: from the top, with no filter left
+// over to make it look empty.
+function pickLibraryList(status) {
+  state.listStatus = status;
+  savePrefs();
+  document.getElementById('lib-find').value = '';
+  tabScroll.home = 0;
+  renderListTitle();
+}
 function paintLibraryRail() {
   const rail = document.getElementById('lib-rail');
   if (!rail) return;
@@ -482,6 +488,7 @@ async function loadToday(opts = {}) {
   const myReq = ++todayReq;
   const paint = (r) => { if (todayReq === myReq) paintToday(r); };
   paint(await anilist(WATCHING_QUERY, { userId: state.user.id }, { fresh: !!opts.fresh, onFresh: paint }));
+  loadPlan();
 }
 
 function paintToday(result) {
@@ -517,7 +524,7 @@ function paintToday(result) {
 
   body.dataset.state = 'ready';
   const scroll = body.querySelector('.deck')?.scrollLeft || 0;
-  const plan = document.getElementById('today-plan');
+  const plan = document.getElementById('today-plan');   // loadToday brings it up to date
   body.innerHTML = `
     ${deck.length ? deckHtml() : caughtUpHtml()}
     <div id="today-coming">${comingHtml()}</div>
@@ -528,7 +535,6 @@ function paintToday(result) {
   deckAt = -1;
   syncDeck();
   if (!deck.length) setTodayAmbient(nextUp()[0] || null);
-  if (!plan) loadPlan();
 }
 
 // ---- the deck ----
@@ -703,16 +709,26 @@ function comingHtml() {
 }
 
 // ---- start something ---- your Planning list, what's already out first.
+// Asked for again after something is planned, after a failure, and when it's
+// old: not on every visit, which would hold up the show you open next.
+let planAt = 0;
 async function loadPlan() {
   if (!state.user) return;
+  if (document.getElementById('today-plan')?.dataset.ids !== undefined && Date.now() - planAt < CACHE_TTL_MS) return;
   const paint = (r) => {
     const el = document.getElementById('today-plan');
     if (!el || !r?.MediaListCollection) return;
+    planAt = Date.now();
+    const seen = new Set();   // a show can be on a custom list as well
     const list = (r.MediaListCollection.lists || []).flatMap((l) => l.entries || [])
-      .filter((e) => e?.media && (recentListEdit(e.media.id)?.status || 'PLANNING') === 'PLANNING' && airedCount(e.media) > 0).slice(0, 12);
+      .filter((e) => e?.media && !seen.has(e.media.id) && seen.add(e.media.id) && (recentListEdit(e.media.id)?.status || 'PLANNING') === 'PLANNING' && airedCount(e.media) > 0).slice(0, 12);
     el.hidden = !list.length;
-    el.innerHTML = list.length ? `<div class="section-header"><h2 class="section-title">Start from your plans</h2><button class="section-link" type="button" data-plans>See all</button></div>
+    const html = list.length ? `<div class="section-header"><h2 class="section-title">Start from your plans</h2><button class="section-link" type="button" data-plans>See all</button></div>
       <div class="carousel">${list.map((e) => renderCard({ ...e.media, mediaListEntry: undefined })).join('')}</div>` : '';
+    const ids = list.map((e) => e.media.id).join();
+    if (el.dataset.ids === ids && el.querySelectorAll('.card').length === list.length) return;   // stays where you scrolled it
+    el.dataset.ids = ids;
+    el.innerHTML = html;
   };
   paint(await anilist(PLANNING_QUERY, { userId: state.user.id, status: 'PLANNING' }, { priority: 'low', onFresh: paint }));
 }
@@ -754,13 +770,14 @@ function wireToday() {
     else if (d.go) switchTab(d.go);
     else if ('signin' in d) signIn();
     else if ('week' in d) { state.seasonalView = 'schedule'; savePrefs(); switchTab('seasonal'); }
-    else if ('plans' in d) { state.listStatus = 'PLANNING'; savePrefs(); renderListTitle(); switchTab('home'); }
+    else if ('plans' in d) { pickLibraryList('PLANNING'); switchTab('home'); }
   });
   // A write made anywhere else: the edit sheet, the show page, a queued one
   // syncing. A card in the deck is redrawn where it is.
   window.addEventListener('anilog-list-entry', (e) => {
     const { mediaId, entry } = e.detail || {};
     if (!mediaId) return;
+    if (entry?.status === 'PLANNING') planAt = 0;
     // Started, or taken off the list: it leaves the plans.
     if (entry?.status !== 'PLANNING') {
       document.querySelector(`#today-plan .card[data-media-id="${safeId(mediaId)}"]`)?.remove();
@@ -862,7 +879,7 @@ function wireEpisodeStrip() {
     const b = e.target.closest('.ep');
     if (!b) return;
     if (!state.user) return openSignInModal();
-    const m = detailMediaOf(b);
+    const m = detailMediaOf(b) || await detailLoaded(b.closest('.overlay-body'));
     if (!m) return;
     const entry = m.mediaListEntry;
     const at = entry?.progress || 0;
@@ -870,23 +887,38 @@ function wireEpisodeStrip() {
     await setEpisode(m, entry, n === at ? n - 1 : n);
   });
 }
-let settingEpisode = false;
+// The numbers are up before the show itself has loaded, and a tap on one waits
+// for it: until then the app can't tell watching from rewatching.
+async function detailLoaded(body) {
+  const req = detailReqOf.get(body);
+  for (let i = 0; i < 150; i++) {
+    await new Promise((done) => setTimeout(done, 100));
+    if (detailReqOf.get(body) !== req) return null;   // another show by now
+    if (detailPageMedia.get(body)) return detailPageMedia.get(body);
+  }
+  return null;
+}
+const settingEpisode = new Set();   // shows with a save on its way
 async function setEpisode(m, entry, n) {
-  if (settingEpisode) return;
-  settingEpisode = true;
+  if (settingEpisode.has(m.id)) return;
+  settingEpisode.add(m.id);
   clearLogToasts();
   const before = entry ? { progress: entry.progress || 0, status: entry.status } : null;
   // Tapping an episode of a finished show, or one you only planned, is
   // watching it.
   const from = !entry || entry.status === 'PLANNING' || (entry.status === 'COMPLETED' && n < (m.episodes || 0)) ? 'CURRENT' : entry.status;
   const status = autoListStatus(from, n, m.episodes || 0);
-  document.querySelectorAll('#detail-body .ep').forEach((el) => el.classList.toggle('is-seen', +el.dataset.ep <= n));
+  // Only this show's page: another may be open by the time a save fails.
+  const paint = (to) => document.querySelectorAll('#detail-body .ep').forEach((el) => {
+    if (detailMediaOf(el)?.id === m.id) el.classList.toggle('is-seen', +el.dataset.ep <= to);
+  });
+  paint(n);
   const vars = { mediaId: m.id, progress: n };
   if (status !== entry?.status) vars.status = status;
   try {
     const res = await saveListEntry(vars);
     if (!res.queued && !res.data?.SaveMediaListEntry) {
-      document.querySelectorAll('#detail-body .ep').forEach((el) => el.classList.toggle('is-seen', +el.dataset.ep <= (before?.progress || 0)));
+      paint(before?.progress || 0);
       showToast("Couldn't save — try again");
       return;
     }
@@ -894,7 +926,7 @@ async function setEpisode(m, entry, n) {
     const said = status === 'COMPLETED' ? 'Marked Completed' : !before ? 'Added to Watching' : n > before.progress ? `Watched up to episode ${n}` : `Back to episode ${n}`;
     if (before) showLogToast(said, () => undoEntry(m.id, before));
     else showToast(said);
-  } finally { settingEpisode = false; }
+  } finally { settingEpisode.delete(m.id); }
 }
 
 // ============ SHOW PAGE: THE REST ============
@@ -967,8 +999,15 @@ function soonLabel(at) {
 }
 
 // ============ YOU, AND OTHER PEOPLE ============
+let youColor = null;
 function lightYou(m) {
-  document.documentElement.style.setProperty('--you-room', ambientColor(m?.coverImage?.color));
+  youColor = m?.coverImage?.color;
+  document.documentElement.style.setProperty('--you-room', ambientColor(youColor));
+}
+// The light is mixed for the theme, so a new theme mixes it again.
+if (UI_NEW) {
+  new MutationObserver(() => { if (youColor) lightYou({ coverImage: { color: youColor } }); })
+    .observe(document.documentElement, { attributeFilter: ['data-theme'] });
 }
 // A status in the statistics opens that list: yours in Library, theirs here.
 function legendButton(r) {
@@ -1002,9 +1041,7 @@ if (UI_NEW) {
       theirs.scrollTop = 0;
       return;
     }
-    state.listStatus = st.dataset.listStatus;
-    savePrefs();
-    renderListTitle();
+    pickLibraryList(st.dataset.listStatus);
     switchTab('home');
   });
 }
