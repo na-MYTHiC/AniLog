@@ -249,7 +249,7 @@
   mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, 0.75) 40%, transparent);
   pointer-events: none;
 }
-:root[data-ui="new"]:has(#tab-today.active) .status-scrim { background: color-mix(in srgb, var(--room, var(--bg)) 80%, var(--bg)); }
+:root[data-ui="new"][data-screen="today"] .status-scrim { background: color-mix(in srgb, var(--room, var(--bg)) 80%, var(--bg)); }
 :root[data-ui="new"] #tab-today > :not(.ambient) { position: relative; }
 :root[data-ui="new"] #tab-today .list-bar { background: none; position: relative; }
 
@@ -515,7 +515,7 @@
 :root[data-ui="new"] .list-bar .icon-btn:last-child { margin-right: -10px; }
 :root[data-ui="new"] .you-switch .seg { display: grid; grid-template-columns: 1fr 1fr; }
 :root[data-ui="new"] #tab-profile .ambient { background-color: var(--you-room, transparent); }
-:root[data-ui="new"]:has(#tab-profile.active) .status-scrim { background: color-mix(in srgb, var(--you-room, var(--bg)) 80%, var(--bg)); }
+:root[data-ui="new"][data-screen="profile"] .status-scrim { background: color-mix(in srgb, var(--you-room, var(--bg)) 80%, var(--bg)); }
 :root[data-ui="new"] #tab-profile > :not(.ambient) { position: relative; }
 :root[data-ui="new"] #tab-profile .list-bar { background: none; }
 /* The hours are the headline; the rest of the numbers sit under them. */

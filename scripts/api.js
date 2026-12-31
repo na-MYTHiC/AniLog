@@ -57,6 +57,10 @@ const PERSIST_CAP = 120;            // most recently used keys are persisted
 // to crowd everything else out: the quota fallback used to halve the whole
 // set, so one big entry evicted half the cache.
 const PERSIST_ENTRY_MAX = 150 * 1024;      // characters
+// Your own lists get more room: Completed passes the cap at about 350 shows, so
+// anyone with a long history waited on AniList for it at every launch, and had
+// nothing at all offline.
+const PERSIST_LIST_MAX = 500 * 1024;
 const PERSIST_TOTAL_MAX = 2 * 1024 * 1024; // characters; prefs and the queue need room too
 // Written at most this long after the last change, and never later than the
 // max wait — a burst of fetches is one rewrite, not one each.
@@ -151,7 +155,7 @@ function persistNow() {
       try { json = JSON.stringify(cache[k]); } catch (e) { json = ''; }
       _persistJson.set(k, json);
     }
-    if (!json || json.length > PERSIST_ENTRY_MAX) continue;
+    if (!json || json.length > (k.includes('MediaListCollection') ? PERSIST_LIST_MAX : PERSIST_ENTRY_MAX)) continue;
     parts.push(`${JSON.stringify(k)}:{"data":${json},"exp":${cacheExpires.get(k) || 0}}`);
   }
   if (!parts.length) { try { localStorage.removeItem(PERSIST_KEY); } catch (_) {} return; }

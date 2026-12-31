@@ -178,7 +178,6 @@ function buildNewShell() {
     const b = e.target.closest('[data-status]');
     if (!b || b.dataset.status === state.listStatus) return;
     pickLibraryList(b.dataset.status);
-    if (state.user) loadMyList();
   });
   $('lib-view-btn').addEventListener('click', () => {
     state.libView = state.libView === 'grid' ? 'list' : 'grid';
@@ -218,21 +217,27 @@ function pickLibraryList(status) {
   state.listStatus = status;
   savePrefs();
   document.getElementById('lib-find').value = '';
+  filterLibrary();
   tabScroll.home = 0;
   renderListTitle();
+  if (state.activeTab !== 'home') switchTab('home');
+  else if (state.user) loadMyList();
+  paintLibraryRail();   // brings the chosen tab into view, now it can be measured
 }
+
 function paintLibraryRail() {
   const rail = document.getElementById('lib-rail');
   if (!rail) return;
   const focused = rail.contains(document.activeElement);
   const left = rail.scrollLeft;
-  rail.innerHTML = LIST_STATUS_OPTIONS.map((o) => {
+  const drew = drawHtml(rail, LIST_STATUS_OPTIONS.map((o) => {
     const on = o.value === state.listStatus;
     const n = listCounts ? (listCounts[o.value] || 0) : null;
     return `<button type="button" class="chip${on ? ' active' : ''}" data-status="${o.value}" aria-pressed="${on}">${escapeHtml(o.label)}${
       n === null ? '' : `<span class="chip-n">${formatNum(n)}</span>`}</button>`;
-  }).join('');
-  rail.scrollLeft = left;
+  }).join(''));
+  if (state.activeTab !== 'home') return;   // nothing to measure while it's hidden
+  if (drew) rail.scrollLeft = left;
   const on = rail.querySelector('.active');
   if (on && (on.offsetLeft < rail.scrollLeft || on.offsetLeft + on.offsetWidth > rail.scrollLeft + rail.clientWidth)) {
     rail.scrollLeft = on.offsetLeft - 20;
@@ -430,6 +435,7 @@ let todayMode = '';
 let deck = [];         // entries in the deck, in the order they're shown
 let watching = [];     // everything you're watching
 let deckAt = 0;
+let todayHtml = '';    // what paintToday last drew
 
 const PLANNING_QUERY = `query ($userId: Int, $status: MediaListStatus) {
   MediaListCollection(userId: $userId, type: ANIME, status: $status, sort: ADDED_TIME_DESC) {
@@ -449,10 +455,15 @@ function ambientColor(hex) {
   return `rgb(${out.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(', ')})`;
 }
 function setTodayAmbient(entry) {
-  // On the root: the strip under the status bar takes it too.
-  const root = document.documentElement.style;
-  if (entry) root.setProperty('--room', ambientColor(entry.media.coverImage?.color));
-  else root.removeProperty('--room');
+  lightTab('today', '--room', entry ? ambientColor(entry.media.coverImage?.color) : '');
+}
+// The strip under the status bar takes the colour too. Set on the two things
+// that use it, not on the root: there, every element on the page has to be
+// restyled for each card you swipe to.
+function lightTab(tab, name, color) {
+  document.querySelectorAll(`#tab-${tab} > .ambient, .status-scrim`).forEach((el) => {
+    if (el.style.getPropertyValue(name) !== color) el.style.setProperty(name, color);
+  });
 }
 
 // "Today", "Tomorrow", "Friday" for anything in the next week.
@@ -461,8 +472,8 @@ function dayName(at) {
   if (day === 0) return 'Today';
   if (day === 1) return 'Tomorrow';
   const d = new Date(at * 1000);
-  return day > 1 ? d.toLocaleDateString(APP_LOCALE, { weekday: 'long' })
-    : d.toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' });
+  return day > 1 ? dateFormat(APP_LOCALE, { weekday: 'long' }).format(d)
+    : dateFormat(APP_LOCALE, { month: 'short', day: 'numeric' }).format(d);
 }
 
 async function loadToday(opts = {}) {
@@ -522,13 +533,25 @@ function paintToday(result) {
   const ids = new Set(inDeck.map((e) => e.media.id));
   deck = [...inDeck, ...ready.filter((e) => !ids.has(e.media.id))];
 
-  body.dataset.state = 'ready';
-  const scroll = body.querySelector('.deck')?.scrollLeft || 0;
-  const plan = document.getElementById('today-plan');   // loadToday brings it up to date
-  body.innerHTML = `
+  // Drawn from the saved copy, then again when AniList answers: usually the same
+  // cards, so they stay as they are. A cover that failed to load is worth another go.
+  const html = `
     ${deck.length ? deckHtml() : caughtUpHtml()}
     <div id="today-coming">${comingHtml()}</div>
     <div class="section" id="today-plan" hidden></div>`;
+  const same = body.dataset.state === 'ready' && html === todayHtml && !body.querySelector('.deck-art:not(:has(img))');
+  todayHtml = html;
+  if (same) {   // the light still follows the theme
+    deckAt = -1;
+    syncDeck();
+    if (!deck.length) setTodayAmbient(nextUp()[0] || null);
+    return;
+  }
+
+  body.dataset.state = 'ready';
+  const scroll = body.querySelector('.deck')?.scrollLeft || 0;
+  const plan = document.getElementById('today-plan');
+  body.innerHTML = html;
   if (plan) document.getElementById('today-plan').replaceWith(plan);
   const el = body.querySelector('.deck');
   if (el) { el.scrollLeft = scroll; el.addEventListener('scroll', onDeckScroll, { passive: true }); }
@@ -618,6 +641,7 @@ function repaintDeckCard(entry) {
   const card = document.querySelector(`.deck-card[data-media-id="${id}"]`);
   const held = deck.find((e) => e.media.id === entry.media.id);
   if (!card || !held) return;
+  todayHtml = '';   // no longer what was drawn
   held.logged = true;
   if (held !== entry) Object.assign(held, { progress: entry.progress, status: entry.status, score: entry.score });
   const w = watching.find((e) => e.media.id === entry.media.id);
@@ -721,7 +745,7 @@ async function loadPlan() {
     planAt = Date.now();
     const seen = new Set();   // a show can be on a custom list as well
     const list = (r.MediaListCollection.lists || []).flatMap((l) => l.entries || [])
-      .filter((e) => e?.media && !seen.has(e.media.id) && seen.add(e.media.id) && (recentListEdit(e.media.id)?.status || 'PLANNING') === 'PLANNING' && airedCount(e.media) > 0).slice(0, 12);
+      .filter((e) => e?.media && e.status !== null && !seen.has(e.media.id) && seen.add(e.media.id) && (recentListEdit(e.media.id)?.status || 'PLANNING') === 'PLANNING' && airedCount(e.media) > 0).slice(0, 12);
     el.hidden = !list.length;
     const html = list.length ? `<div class="section-header"><h2 class="section-title">Start from your plans</h2><button class="section-link" type="button" data-plans>See all</button></div>
       <div class="carousel">${list.map((e) => renderCard({ ...e.media, mediaListEntry: undefined })).join('')}</div>` : '';
@@ -770,7 +794,7 @@ function wireToday() {
     else if (d.go) switchTab(d.go);
     else if ('signin' in d) signIn();
     else if ('week' in d) { state.seasonalView = 'schedule'; savePrefs(); switchTab('seasonal'); }
-    else if ('plans' in d) { pickLibraryList('PLANNING'); switchTab('home'); }
+    else if ('plans' in d) pickLibraryList('PLANNING');
   });
   // A write made anywhere else: the edit sheet, the show page, a queued one
   // syncing. A card in the deck is redrawn where it is.
@@ -955,7 +979,7 @@ function newDetailFacts(m) {
   const facts = [
     row('Length', Number(m.duration) > 0 ? `${safeId(m.duration)} min${m.episodes === 1 ? '' : ' an episode'}` : ''),
     start === end ? row(m.status === 'NOT_YET_RELEASED' ? 'Starts' : 'Released', start)
-      : row(m.status === 'NOT_YET_RELEASED' ? 'Starts' : 'Started', start) + row(m.status === 'FINISHED' ? 'Ended' : 'Ends', end),
+      : row(m.status === 'NOT_YET_RELEASED' ? 'Starts' : 'Started', start) + row(m.status === 'FINISHED' || m.status === 'CANCELLED' ? 'Ended' : 'Ends', end),
   ].join('');
   if (!genres && !facts) return '';
   return `<div class="detail-section detail-info">${genres ? `<div class="detail-prop-tags">${genres}</div>` : ''}${facts ? `<div class="detail-props">${facts}</div>` : ''}</div>`;
@@ -1002,7 +1026,7 @@ function soonLabel(at) {
 let youColor = null;
 function lightYou(m) {
   youColor = m?.coverImage?.color;
-  document.documentElement.style.setProperty('--you-room', ambientColor(youColor));
+  lightTab('profile', '--you-room', ambientColor(youColor));
 }
 // The light is mixed for the theme, so a new theme mixes it again.
 if (UI_NEW) {
@@ -1042,7 +1066,6 @@ if (UI_NEW) {
       return;
     }
     pickLibraryList(st.dataset.listStatus);
-    switchTab('home');
   });
 }
 

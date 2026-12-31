@@ -460,12 +460,15 @@ function world() {
     await p.waitForSelector('#my-list-grid [data-media-id="1004"]:visible', { timeout: 4000 }).catch(() => {});
     check('See all plans opens the whole list, whatever was typed before', await p.locator('#my-list-grid [data-media-id="1004"]').isVisible() && await p.inputValue('#lib-find') === '');
 
+    const last = await E(p, () => document.querySelector('#lib-rail .chip:last-child').dataset.status);
+    await E(p, (st) => { switchTab('profile'); pickLibraryList(st); }, last); await p.waitForTimeout(600);
+    check('and the list you came for is in view among the tabs', await E(p, () => { const r = document.querySelector('#lib-rail .active').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }));
     await E(p, async () => { await saveListEntry({ mediaId: 1006, status: 'PLANNING' }); switchTab('today'); });
     await p.waitForSelector('#today-plan .card[data-media-id="1006"]', { timeout: 5000 }).catch(() => {});
     check('Home\'s plans keep up with the list', await p.locator('#today-plan .card[data-media-id="1006"]').count() === 1);
 
     const light = await E(p, async () => {
-      const g = () => document.documentElement.style.getPropertyValue('--you-room');
+      const g = () => document.querySelector('#tab-profile .ambient').style.getPropertyValue('--you-room');
       state.theme = 'dark'; applyTheme(); lightYou({ coverImage: { color: '#336699' } }); const a = g();
       state.theme = 'light'; applyTheme(); await new Promise((r) => setTimeout(r)); return [a, g(), ambientColor('#336699')];
     });

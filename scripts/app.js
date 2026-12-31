@@ -572,6 +572,7 @@ function switchTab(tab) {
   tabsBooted = true;
   state.activeTab = tab;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + tab));
+  document.documentElement.dataset.screen = tab;   // New lights the status bar from it
   // aria-current as well as the class, so the selected tab isn't conveyed by
   // colour alone.
   document.querySelectorAll('.nav-btn').forEach((b) => {
@@ -3314,14 +3315,16 @@ async function loadMyList(opts = {}) {
       <p class="state-panel-text">Your <strong>${escapeHtml(listStatusLabel(state.listStatus))}</strong> list is empty.</p>
     </div>`;
   } else if (asGrid) {
-    grid.innerHTML = entries.map((e) => renderListCard(e, { showStatus: isAll })).join('');
+    drawHtml(grid, entries.map((e) => renderListCard(e, { showStatus: isAll })).join(''));
   } else {
     // The style travels with the row's handlers, so the repaint after a swipe
     // redraws it in the same style rather than falling back to classic.
     const o = myListOpts(isAll);
-    grid.innerHTML = entries.map((e) => renderListEntryRow(e, o)).join('');
+    const drew = drawHtml(grid, entries.map((e) => renderListEntryRow(e, o)).join(''));
     Array.from(grid.children).forEach((wrap, i) => {
-      if (entries[i]) attachListRowHandlers(wrap, entries[i], o);
+      if (!entries[i]) return;
+      if (drew) attachListRowHandlers(wrap, entries[i], o);
+      else rowRecords.set(wrap, { entry: entries[i], opts: o });   // same rows, this copy
     });
   }
   // A repaint under a keyboard user keeps their place.
@@ -4214,6 +4217,13 @@ const LAYER_CLOSERS = {
   'filter-modal':    () => closeFilterModal(),
   'season-modal':    () => closeSeasonModal(),
 };
+// Every sheet and the lightbox. They're painted above the pages, so whatever a
+// tapped notification opens would come up hidden behind them.
+function closeSheets() {
+  Object.keys(LAYER_CLOSERS).forEach((id) => {
+    if (document.getElementById(id)?.classList.contains('visible')) LAYER_CLOSERS[id]();
+  });
+}
 const LAYER_SELECTOR = '.modal-backdrop, .overlay, .lightbox';
 
 function closeTopLayer() {
@@ -4340,6 +4350,8 @@ function syncLayers() {
     if (el) el.inert = !!top;
   });
   layers.forEach((el) => { el.inert = !!top && el !== top && open.includes(el); });
+  // Where toasts go while a sheet is up (.toast-stack in app.css).
+  document.getElementById('toast-stack').classList.toggle('over-sheet', open.some((el) => el.matches('.modal-backdrop')));
 
   let restored = false;
   closed.forEach((el) => {
@@ -5681,6 +5693,7 @@ document.querySelectorAll('.seg[data-notif]').forEach(seg => {
       syncSegButtons(seg.querySelectorAll('.seg-btn'), (x) => x === b);
       state.notifs[key] = b.dataset.on === 'true';
       savePrefs();
+      applyNotifPrefsToPush();
     });
   });
 });
@@ -5692,13 +5705,6 @@ document.querySelectorAll('.seg[data-notif]').forEach(seg => {
 // iOS only permits Web Push for a PWA installed to the Home Screen — never in
 // a Safari tab — and the permission prompt must come from a real tap, which is
 // why this is a button rather than something that runs on load.
-
-// VAPID keys travel as base64url; PushManager wants raw bytes.
-function urlBase64ToUint8Array(base64) {
-  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-  const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
 
 function pushSupported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -5750,9 +5756,9 @@ async function refreshPushStatus() {
     return;
   }
   statusEl.textContent = 'Get alerts even when AniLog is closed.';
+  await refreshSetupCodes();
   btn.textContent = 'Enable push notifications';
   btn.hidden = false;
-  await refreshSetupCodes();
 }
 
 // Throw the current subscription away and register a fresh one.
@@ -5790,6 +5796,13 @@ async function resetPushSubscription() {
     setSetupCodesOpen(true);
     await refreshPushStatus();
     await refreshSetupCodes();
+    if (await getPushLink()) {
+      await checkPushHealth();
+      const rec = await getPushLink();
+      showToast(rec?.endpoint === sub.endpoint && !rec.error
+        ? 'New code made and sent to GitHub' : 'New code made, but it didn’t reach GitHub yet');
+      return;
+    }
     // Worth saying out loud: an unchanged endpoint means the push service
     // handed back the same registration, so pasting it again won't help.
     showToast(sub.endpoint === oldEndpoint
@@ -5821,6 +5834,7 @@ async function enablePush() {
       });
     }
     await refreshPushStatus();
+    if (await getPushLink()) { await checkPushHealth(); return; }
     // Expand once, right here — this is the one moment the code is actually
     // wanted, and making the user hunt for it after tapping Enable would be
     // perverse. Every subsequent load starts collapsed again.
@@ -5974,8 +5988,9 @@ async function refreshSetupCodes() {
   if (sub) {
     let copied = null;
     try { copied = localStorage.getItem(PUSH_COPIED_ENDPOINT_KEY); } catch (e) {}
-    if (copied && copied !== sub.endpoint) markPushNeedsRelink();
+    if (copied && copied !== sub.endpoint && !(await getPushLink())) markPushNeedsRelink();
   }
+  await refreshAutoRepair(!!sub);
 
   if (subWrap) subWrap.hidden = !sub;
   if (tokenWrap) tokenWrap.hidden = !state.accessToken;
@@ -6003,6 +6018,86 @@ document.getElementById('token-copy-btn')?.addEventListener('click', () => copyF
 document.getElementById('token-github-btn')?.addEventListener('click',
   () => copyAndOpenSecret('token-value', 'ANILIST_TOKEN', 'Token'));
 
+// ---- Automatic repair ----
+// scripts/push-link.js does the work; this is its corner of Settings. Setting
+// it up is the last time anything has to be copied.
+async function refreshAutoRepair(subscribed) {
+  const wrap = document.getElementById('push-auto');
+  if (!wrap) return;
+  const rec = await getPushLink();
+  wrap.hidden = !subscribed && !rec;
+  const on = !!rec && rec.error !== 'key';
+  document.getElementById('push-auto-sub').textContent = on
+    ? 'On. If this phone loses its connection for alerts, AniLog fixes it by itself.'
+    : rec ? 'GitHub no longer accepts the key. Make a new one to turn this back on.'
+      : 'Phones drop alerts every so often. Set this up once and AniLog fixes it by itself.';
+  document.getElementById('push-auto-toggle').hidden = on;
+  document.getElementById('push-auto-off').hidden = !rec;
+  if (on) document.getElementById('push-auto-setup').hidden = true;
+}
+
+async function saveAutoRepairKey() {
+  const field = document.getElementById('push-auto-key');
+  const btn = document.getElementById('push-auto-save');
+  const key = field.value.trim();
+  if (!/^github_pat_\w{20,}$/.test(key)) return showToast('That isn’t a GitHub key — it starts with github_pat_');
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
+  const old = await getPushLink();
+  try {
+    const device = await pushDeviceId();
+    // First: a subscription the push service has refused is replaced.
+    const { sub } = await repairPush(await navigator.serviceWorker.ready, { had: true });
+    if (!sub) return showToast('Turn on push notifications first');
+    await linkPush({ ...old, key, device, hello: Date.now() }, sub, { ...state.notifs });
+    field.value = '';
+    clearPushRelinkFlag();
+    await refreshPushStatus();
+    await checkPushHealth();
+    showToast('Automatic repair is on — a test alert is on its way, within the hour', { duration: 5000 });
+  } catch (e) {
+    // A refused key isn't kept, and one that was here before stays.
+    if (e.badKey) await setPushLink(old).catch(() => {});
+    showToast(e.badKey
+      ? 'GitHub refused that key — check it was made for the AniLog repository'
+      : 'Couldn’t reach GitHub — try again', { duration: 5000 });
+    await refreshPushStatus();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save key';
+  }
+}
+
+document.getElementById('push-auto-toggle')?.addEventListener('click', () => {
+  const box = document.getElementById('push-auto-setup');
+  box.hidden = !box.hidden;
+});
+document.getElementById('push-auto-make')?.addEventListener('click', () => {
+  const win = window.open(PUSH_KEY_PAGE, '_blank');
+  if (win) { try { win.opener = null; } catch (e) {} }
+});
+document.getElementById('push-auto-save')?.addEventListener('click', saveAutoRepairKey);
+document.getElementById('push-auto-off')?.addEventListener('click', async () => {
+  await setPushLink(null).catch(() => {});
+  await refreshPushStatus();
+  showToast('Automatic repair is off. Alerts keep coming until this phone drops them', { duration: 5000 });
+});
+
+// The switches under Push notifications. In-app alerts follow them at once;
+// the sender only hears of them from a linked phone.
+let _notifPrefsTimer = null;
+async function applyNotifPrefsToPush() {
+  clearTimeout(_notifPrefsTimer);
+  if (await getPushLink()) {
+    _notifPrefsTimer = setTimeout(() => checkPushHealth().catch(() => {}), 1500);
+    return;
+  }
+  const reg = await navigator.serviceWorker?.getRegistration().catch(() => null);
+  if (await reg?.pushManager?.getSubscription().catch(() => null)) {
+    showToast('Changed for alerts inside AniLog. Set up automatic repair and it covers the ones on your phone too', { duration: 5000 });
+  }
+}
+
 refreshPushStatus();
 
 // ---- Update banner ----
@@ -6013,6 +6108,7 @@ refreshPushStatus();
 function showUpdateBanner() {
   const el = document.getElementById('update-banner');
   if (el) el.hidden = false;
+  document.getElementById('toast-stack').classList.add('over-banner');
   const status = document.getElementById('update-status');
   if (status) status.textContent = 'Update downloaded — reload to apply';
 }
@@ -6021,6 +6117,7 @@ window.anilogShowUpdateBanner = showUpdateBanner;
 document.getElementById('update-banner-dismiss')?.addEventListener('click', () => {
   const el = document.getElementById('update-banner');
   if (el) el.hidden = true;
+  document.getElementById('toast-stack').classList.remove('over-banner');
   // Not remembered: the next return to the foreground raises it again (see
   // index.html). Dismiss means "not now", and a pending update keeps asking.
 });
@@ -6132,6 +6229,8 @@ document.getElementById('update-check-btn')?.addEventListener('click', checkForU
 // activity, and anything else opens the person who caused it. The name may be
 // missing; the profile fetches it (see openUser).
 function openFromNotification({ mediaId, activityId, userId, userName }) {
+  if (!mediaId && !activityId && !userId) return;
+  closeSheets();
   if (mediaId) return openMedia(mediaId);
   if (activityId) return openActivity(activityId);
   if (userId) return openUser(userId, userName || '');
@@ -6147,7 +6246,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   else if (d.type === 'anilog-push-resubscribed') {
     markPushNeedsRelink();
     // Sent with `open` when the re-link notification itself was tapped.
-    if (d.open) openSettings();
+    if (d.open) { closeSheets(); openSettings(); }
   }
 });
 
@@ -6164,6 +6263,11 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
 const PUSH_COPIED_ENDPOINT_KEY = 'anilog-push-copied-endpoint';
 function markPushNeedsRelink() {
   try { localStorage.setItem('anilog-push-relink', '1'); } catch (e) {}
+  refreshPushRelinkNotice();
+}
+
+function clearPushRelinkFlag() {
+  try { localStorage.removeItem('anilog-push-relink'); } catch (e) {}
   refreshPushRelinkNotice();
 }
 
@@ -6198,26 +6302,28 @@ function refreshPushRelinkNotice() {
 //   - the phone's subscription rotated, so the code in the secret is dead
 //   - the AniList token in the secret expired
 //   - the sender itself stopped running
-// Same fingerprint as tools/send-push.js: sha256 of the endpoint, 16 hex chars.
-async function pushEndpointId(endpoint) {
-  const bytes = new TextEncoder().encode(String(endpoint || ''));
-  const hash = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
-}
-
-function pushHealthVerdict(health, myId, nowSec, copiedAt) {
+function pushHealthVerdict(health, myId, nowSec, copiedAt, link) {
   if (!health || typeof health !== 'object') return null;
   const ago = (t) => formatRelativeTime(t);
+  if (link?.error === 'key') {
+    return { level: 'bad', text: 'Automatic repair has stopped: GitHub no longer accepts its key. Make a new one below.' };
+  }
   if (health.error === 'anilist-token') {
     return { level: 'bad', text: 'The sender can no longer read your AniList notifications — its token expired. Open the setup codes below and copy a new token into ANILIST_TOKEN.' };
   }
   // Only meaningful once the sender has recorded which codes it holds.
   if (Array.isArray(health.subs) && myId) {
+    if (link && (!health.subs.includes(myId) || (health.dead || []).includes(myId))) {
+      const recent = link.linkedAt && nowSec * 1000 - link.linkedAt < PUSH_LINK_SETTLE_MS;
+      return recent
+        ? { level: 'warn', text: 'Reconnected. Alerts start again within the hour, with anything missed in the last day.' }
+        : { level: 'warn', text: 'Reconnecting this phone to alerts. AniLog tries again each time you open it.' };
+    }
     if (!health.subs.includes(myId) || (health.dead || []).includes(myId)) {
       if (copiedAt && nowSec * 1000 - copiedAt < 90 * 60 * 1000) {
         return { level: 'warn', text: 'New code copied. Once it is saved in PUSH_SUBSCRIPTION on GitHub, the sender picks it up within the hour.' };
       }
-      return { level: 'bad', relink: true, text: "This phone's push code isn't the one GitHub has, so nothing can reach it. Open the setup codes below and copy the subscription into PUSH_SUBSCRIPTION." };
+      return { level: 'bad', relink: true, text: "This phone's push code isn't the one GitHub has, so nothing can reach it. Set up automatic repair below, or copy the subscription from the setup codes into PUSH_SUBSCRIPTION." };
     }
   }
   if (health.checkedAt && nowSec - health.checkedAt > 3 * 3600) {
@@ -6229,30 +6335,59 @@ function pushHealthVerdict(health, myId, nowSec, copiedAt) {
   return null;
 }
 
+// Puts right what it can first (repairPush), then says how things are.
+let _lastPushCheck = 0;
 async function checkPushHealth() {
   const el = document.getElementById('push-health');
   if (!el || !pushSupported()) return;
-  let sub = null;
+  _lastPushCheck = Date.now();
+  let copied = null;
+  let copiedAt = 0;
+  try {
+    copied = localStorage.getItem(PUSH_COPIED_ENDPOINT_KEY);
+    copiedAt = parseInt(localStorage.getItem('anilog-push-copied-at') || '0', 10) || 0;
+  } catch (e) {}
+  let found = null;
   try {
     const reg = await navigator.serviceWorker.getRegistration();
-    sub = await reg?.pushManager.getSubscription();
+    if (reg?.pushManager) found = await repairPush(reg, { prefs: { ...state.notifs }, had: !!copied });
+    if (found?.rec) reg.periodicSync?.register('anilog-push-repair', { minInterval: 12 * 3600 * 1000 }).catch(() => {});
   } catch (e) {}
-  if (!sub) { el.hidden = true; return; }
-  let health = null;
-  try {
-    const res = await fetch(PUSH_HEALTH_URL, { cache: 'no-store' });
-    if (res.ok) health = await res.json();
-  } catch (e) { /* offline, or the sender hasn't written one yet */ }
-  let copiedAt = 0;
-  try { copiedAt = parseInt(localStorage.getItem('anilog-push-copied-at') || '0', 10) || 0; } catch (e) {}
-  const verdict = pushHealthVerdict(health, await pushEndpointId(sub.endpoint), Math.floor(Date.now() / 1000), copiedAt);
+  let verdict = null;
+  if (found?.lost) {
+    verdict = Notification.permission === 'granted'
+      ? { level: 'bad', text: 'This phone has dropped alerts for AniLog. Tap Enable to turn them back on.' }
+      : { level: 'bad', text: 'Notifications are turned off for AniLog on this phone. Allow them, then tap Enable.' };
+  } else if (found?.sub) {
+    verdict = pushHealthVerdict(found.health, found.id, Math.floor(Date.now() / 1000), copiedAt, found.rec);
+    if (verdict?.relink) markPushNeedsRelink();
+    else if (found.rec) clearPushRelinkFlag();
+    // The sender has this one, so it counts as copied: turning automatic
+    // repair off must not claim otherwise.
+    if (found.rec?.endpoint === found.sub.endpoint) {
+      try { localStorage.setItem(PUSH_COPIED_ENDPOINT_KEY, found.sub.endpoint); } catch (e) {}
+    }
+  }
   el.hidden = !verdict;
   if (!verdict) return;
   el.textContent = verdict.text;
   el.dataset.level = verdict.level;
-  if (verdict.relink) markPushNeedsRelink();
+  // The code on show may have just been replaced.
+  await refreshPushStatus();
   return verdict;
 }
+
+// Says so if alerts are broken. An installed app can stay in memory for days,
+// so this runs on coming back to it as well as at launch.
+async function announcePushHealth() {
+  const v = await checkPushHealth().catch(() => null);
+  if (v?.level === 'bad') {
+    showToast('Push notifications need attention', { actionLabel: 'Fix', onAction: openSettings });
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - _lastPushCheck > 60 * 60 * 1000) announcePushHealth();
+});
 
 // Cold start from a notification tap: ./?media=123, ./?activity=456,
 // ./?user=789&name=Foo, or ./?relink=1 (the push re-link alert). Also tidies
@@ -6429,6 +6564,7 @@ async function fetchAndSurfaceNewNotifs() {
   for (const n of fresh.slice(0, 5)) {
     notifState.shownIds.add(n.id);
     if (!reg || (pushOn && PUSH_TAG_PREFIX[n.__typename])) continue;
+    if (state.notifs[NOTIF_PREF_OF[n.__typename]] === false) continue;
     const { title, ...options } = notifOsPayload(n);
     try { await reg.showNotification(title, options); } catch (e) {}
   }
@@ -6655,8 +6791,16 @@ function notifRowContent(n) {
   }
 }
 
-// The tags (and, for an episode, the title and wording) tools/send-push.js
+// The switch map comes first; then the tags (and, for an episode, the title and wording) tools/send-push.js
 // uses: a system notification for the same event replaces, never doubles.
+// The switch in Settings that covers each kind; PREF_OF in the sender matches.
+const NOTIF_PREF_OF = {
+  AiringNotification: 'episode',
+  ActivityReplyNotification: 'reply',
+  ActivityReplySubscribedNotification: 'reply',
+  ActivityLikeNotification: 'like',
+  ActivityReplyLikeNotification: 'like',
+};
 const PUSH_TAG_PREFIX = {
   AiringNotification: 'airing',
   FollowingNotification: 'follow',
@@ -6833,15 +6977,7 @@ initNotifications();
 
 // Once things are quiet, see whether push is still wired up, and say so if it
 // isn't — the moment you open the app is the only chance to tell you.
-_idle(async () => {
-  const v = await checkPushHealth().catch(() => null);
-  if (v?.level === 'bad') {
-    showToast('Push notifications need attention', {
-      actionLabel: 'Fix',
-      onAction: openSettings,
-    });
-  }
-}, { timeout: 6000 });
+_idle(announcePushHealth, { timeout: 6000 });
 
 // ============ IDLE PRELOAD ============
 // After boot settles, silently warm the Seasonal tab (the most-visited

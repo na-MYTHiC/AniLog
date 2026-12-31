@@ -20,7 +20,8 @@ AniLog/
 │   └── modern.css          # Generated from modern.src.css — don't edit
 ├── scripts/
 │   ├── config.js           # Constants — themes, OAuth, GraphQL fragments, sorts
-│   ├── state.js            # State object + persistence + OAuth hash bootstrap
+│   ├── push-link.js        # Keeps this phone's push subscription alive; sw.js loads it too
+│   ├── state.js             # State object + persistence + OAuth hash bootstrap
 │   ├── api.js              # AniList GraphQL client + signIn / signOut / viewer
 │   ├── render.js           # Helpers (escapeHtml, pickTitle, …) + renderers
 │   ├── new.js              # The New UI: its shell, Home, Library, and what differs elsewhere
@@ -35,6 +36,7 @@ AniLog/
 ├── HANDOFF.md              # Where the work stands and what's next
 ├── tools/
 │   ├── shots/              # Screenshots of every screen, on stand-in data
+│   ├── perf/               # Times the app on a slowed-down phone, on stand-in data
 │   ├── gen-icons.ps1       # Regenerates every icon-*.png natively at each size
 │   ├── gen-vapid.sh        # Prints a fresh VAPID keypair for push setup
 │   ├── build-new.sh        # Expands new.src.css into new.css
@@ -117,8 +119,14 @@ Every one of these exists because something shipped broken:
 | `test-browse` | Search and Seasonal: filters as a draft until applied, counts always the current query's, recent searches only for real searches, Seasonal keeping its pages and scroll, the schedule's day rail, guests and late sign-in on the schedule, the date changing while the app is open |
 | `test-shell` | sign-in keeping preferences, the update flow (the new worker controls the page before the banner), a version's cached shell never mixing builds, offline launch, focus moving into each layer and back, push re-link after a change while closed |
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
+| `test-push` | the push sender run for real against a stand-in AniList and push service: nothing lost or repeated after a hiccup, a dead subscription's alerts reaching its replacement; and the phone's side: renewing a dead subscription, automatic repair, a refused key, the switches |
 | `test-modern` | preferences saved under the old Classic / Modern switch, contrast for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
+| `test-speed` | what made the app slow: the hidden Airing tab loading a whole season at launch, lists and Home redrawn when nothing had changed, `:has()` on the root or body (the browser searches the whole page after every change), a long list too big to keep between launches |
 | `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate, watch link, Next), + to Planning, the travelling cover, launch shortcuts, Library, the show page, long shows, scores, the week, notifications, switches, user pages, hostile text, failures, every size and theme. All the other suites run on both designs |
+
+`tools/perf/perf.js` times every screen with the CPU slowed down and AniList
+400ms away. Use it to compare two checkouts on one machine; the numbers mean
+nothing on their own.
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render
@@ -284,10 +292,38 @@ Settings → Secrets and variables → Actions:
 | --- | --- |
 | `VAPID_PRIVATE_KEY` | `bash tools/gen-vapid.sh` — prints both halves. Must pair with the public key in `config.js`; regenerating means replacing both and re-enrolling every device. |
 | `ANILIST_TOKEN` | App → Profile → **Show AniList token for setup** → Copy token. The sender reads *your* notifications, so it needs it. |
-| `PUSH_SUBSCRIPTION` | App → Profile → **Enable push notifications** → Copy. One blob per device; for several devices store a JSON array of them. |
+| `PUSH_SUBSCRIPTION` | Not needed with automatic repair (below). Otherwise App → Profile → **Enable push notifications** → Copy. One blob per device; for several devices store a JSON array of them. |
 
 Order doesn't matter. Until all three exist the workflow exits 0 with a line
 saying which are missing, so no run goes red mid-setup.
+
+### Automatic repair
+
+Phones lose push subscriptions. On this project it happened about every few
+days through December 2026, and each time alerts stopped until a new code was
+copied into the secret by hand; the last one lasted 12 days. So a phone can now
+look after its own (`scripts/push-link.js`, used by the page and by `sw.js`):
+
+- **Set-up, once per phone:** Settings → Push notifications → **Set up
+  automatic repair**. It opens GitHub's page for a fine-grained key with the
+  one permission it needs, *Variables: write*, already filled in. Choose the
+  AniLog repository, generate, paste it into the app. The key stays on the
+  phone, in IndexedDB. It can't touch code or secrets.
+- **What it does:** when the app opens (and at most once an hour as you come
+  back to it) it reads the sender's record. If the push service has refused
+  this phone's subscription, or it's gone, the app gets a new one and writes it
+  to a repository variable, `PUSH_DEVICE_<id>`. On Android the installed app
+  may also do this in the background, about twice a day (`periodicsync`).
+- **What's in the variable** is the subscription and the three switches,
+  encrypted to the VAPID public key (ECDH, HKDF, AES-GCM). Workflow logs on a
+  public repository are public; only the sender's private key opens it.
+- **The switches under Push notifications** reach the sender this way too.
+  Without automatic repair they only cover alerts inside the app.
+- A phone that has reinstalled the app gets a new id and needs a new key. The
+  old `PUSH_DEVICE_…` variable is harmless and can be deleted on GitHub.
+
+Without it, a dead subscription is still replaced when the app opens, and the
+app asks for the new code to be copied across.
 
 ### How it stays running
 
@@ -304,20 +340,24 @@ between runs was never sent. So:
   on `main`. It holds the last id sent and a health record: when the sender
   last checked, when it last delivered, fingerprints of the subscriptions it
   holds and which of them the push service has refused.
-- **Nothing is dropped while delivery is broken.** If no subscription accepts
-  a notification the marker doesn't move, so re-pairing the phone delivers the
-  last 24 hours.
+- **Nothing is dropped while delivery is broken.** Each phone has its own mark
+  for how far it has got. A failed send stops there and the next pass carries
+  on from it; a new subscription starts where the last delivery left off, so
+  it gets the last 24 hours.
+- **Alerts go out at high urgency.** At normal urgency Android may hold a push
+  until the phone is next picked up.
 - **A broken setup fails one run, once** (expired AniList token, every
   subscription expired), so GitHub emails about it a single time. While it
   stays broken, jobs end after one pass and restart five minutes later, which
-  is what picks up a corrected secret quickly.
+  is what picks up a corrected secret quickly. With
+  automatic repair on, a dead subscription only fails a run after a day, since
+  opening the app fixes it.
 - **The app reads the health record** (Settings → Push notifications) and says
   which of those it is: working, this phone's code isn't the one GitHub holds,
   the token expired, or the sender has stopped.
 
-It still can't self-heal: the subscription lives in a secret, and only you can
-change a secret. A phone that's given a new subscription needs the code copied
-across again — the app now tells you when.
+The AniList token still has to be renewed by hand, about once a year; the app
+says when.
 
 ### Testing it
 
@@ -355,8 +395,8 @@ Notes:
   Profile screen detects that case specifically (by user agent) and explains it
   rather than offering a button that can't work; Android never hits that path.
 - Subscriptions expire when the app is deleted or push is reset. The sender
-  logs that clearly; you re-enable in the app and update the secret. It can't
-  self-heal — the subscription lives in a secret the workflow can't rewrite.
+  logs that clearly. With automatic repair the phone fixes it; without, you
+  copy the new code across.
   The **Copy & open GitHub secret** button in the setup-codes panel goes
   straight to that field, which is the whole re-pairing: tap, paste, save.
 - **Updating doesn't need a reinstall.** The registration in `index.html`
