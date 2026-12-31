@@ -1340,18 +1340,20 @@
 }
 /* The update banner waits for a decision; a toast used to land exactly on
    top of it and hide it for as long as toasts kept coming. Stack above it. */
-body:has(.update-banner:not([hidden])) .toast-stack {
+/* Classes from app.js, not body:has(…): that made the browser search the whole
+   page for a banner or an open sheet after every change to it. */
+.toast-stack.over-banner {
   bottom: calc(var(--toast-lane) + var(--banner-h) + 8px);
 }
 /* A bottom sheet's buttons live where toasts land, and a toast swallowed taps
    on "Save" or "Continue with AniList" for up to six seconds. While a sheet
    is open the lane moves to the top of the screen, and toasts slide down
    into it instead of up. */
-body:has(.modal-backdrop.visible) .toast-stack {
+.toast-stack.over-sheet {
   bottom: auto;
   top: calc(env(safe-area-inset-top, 0px) + 12px);
 }
-body:has(.modal-backdrop.visible) .toast:not(.in) { transform: translateY(-60px); }
+.toast-stack.over-sheet .toast:not(.in) { transform: translateY(-60px); }
 .toast {
   background: var(--surface);
   color: var(--text);

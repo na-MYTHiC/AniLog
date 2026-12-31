@@ -90,6 +90,15 @@ forum posts, not from user testing.
   `--` and a reason: on New, Classic's list styles and the Grid with cover
   colours.
 
+## Speed (v6.5)
+
+Measured with `tools/perf/perf.js`, on stand-in data only. What was slow, and
+is held by `test-speed`: every launch loaded a whole season into the hidden
+Airing tab; four `:has()` rules on the page's root were checked after every
+change; Home and Library were redrawn when AniList sent back the same thing.
+`drawHtml()` in `scripts/render.js` is how a list skips a needless redraw. What's
+left is mostly drawing covers while scrolling.
+
 ## What to do next
 
 1. **What the owner reports from their phone**, before anything else: is the

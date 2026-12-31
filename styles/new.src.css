@@ -248,7 +248,7 @@ $N .ambient {
   mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, 0.75) 40%, transparent);
   pointer-events: none;
 }
-$N:has(#tab-today.active) .status-scrim { background: color-mix(in srgb, var(--room, var(--bg)) 80%, var(--bg)); }
+$N[data-screen="today"] .status-scrim { background: color-mix(in srgb, var(--room, var(--bg)) 80%, var(--bg)); }
 $N #tab-today > :not(.ambient) { position: relative; }
 $N #tab-today .list-bar { background: none; position: relative; }
 
@@ -514,7 +514,7 @@ $N .you-switch { padding: 6px var(--gutter) 14px; }
 $N .list-bar .icon-btn:last-child { margin-right: -10px; }
 $N .you-switch .seg { display: grid; grid-template-columns: 1fr 1fr; }
 $N #tab-profile .ambient { background-color: var(--you-room, transparent); }
-$N:has(#tab-profile.active) .status-scrim { background: color-mix(in srgb, var(--you-room, var(--bg)) 80%, var(--bg)); }
+$N[data-screen="profile"] .status-scrim { background: color-mix(in srgb, var(--you-room, var(--bg)) 80%, var(--bg)); }
 $N #tab-profile > :not(.ambient) { position: relative; }
 $N #tab-profile .list-bar { background: none; }
 /* The hours are the headline; the rest of the numbers sit under them. */

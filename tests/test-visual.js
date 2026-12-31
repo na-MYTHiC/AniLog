@@ -195,7 +195,7 @@ async function drawnContrast(page, sels) {
         for (const i of document.querySelectorAll('.deck-art img')) { i.src = src; await i.decode(); }
         document.querySelectorAll('#detail-body .detail-banner').forEach((x) => { x.style.backgroundImage = `url("${src}")`; });
         document.querySelectorAll('#detail-body .detail-top').forEach((x) => x.style.setProperty('--ambient', ambientColor(c)));
-        document.documentElement.style.setProperty('--room', ambientColor(c));
+        document.querySelectorAll('#today-ambient, .status-scrim').forEach((x) => x.style.setProperty('--room', ambientColor(c)));
       }, cover);
       await paint(); await page.waitForTimeout(700);
       const home = await drawnContrast(page, ['#tab-today .list-bar-title', '.deck-title', '.deck-ep span', '.deck-ep strong', '.deck-ep em', '.deck-watched']);

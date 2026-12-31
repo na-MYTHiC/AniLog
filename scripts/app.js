@@ -572,6 +572,7 @@ function switchTab(tab) {
   tabsBooted = true;
   state.activeTab = tab;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + tab));
+  document.documentElement.dataset.screen = tab;   // New lights the status bar from it
   // aria-current as well as the class, so the selected tab isn't conveyed by
   // colour alone.
   document.querySelectorAll('.nav-btn').forEach((b) => {
@@ -3314,14 +3315,16 @@ async function loadMyList(opts = {}) {
       <p class="state-panel-text">Your <strong>${escapeHtml(listStatusLabel(state.listStatus))}</strong> list is empty.</p>
     </div>`;
   } else if (asGrid) {
-    grid.innerHTML = entries.map((e) => renderListCard(e, { showStatus: isAll })).join('');
+    drawHtml(grid, entries.map((e) => renderListCard(e, { showStatus: isAll })).join(''));
   } else {
     // The style travels with the row's handlers, so the repaint after a swipe
     // redraws it in the same style rather than falling back to classic.
     const o = myListOpts(isAll);
-    grid.innerHTML = entries.map((e) => renderListEntryRow(e, o)).join('');
+    const drew = drawHtml(grid, entries.map((e) => renderListEntryRow(e, o)).join(''));
     Array.from(grid.children).forEach((wrap, i) => {
-      if (entries[i]) attachListRowHandlers(wrap, entries[i], o);
+      if (!entries[i]) return;
+      if (drew) attachListRowHandlers(wrap, entries[i], o);
+      else rowRecords.set(wrap, { entry: entries[i], opts: o });   // same rows, this copy
     });
   }
   // A repaint under a keyboard user keeps their place.
@@ -4340,6 +4343,8 @@ function syncLayers() {
     if (el) el.inert = !!top;
   });
   layers.forEach((el) => { el.inert = !!top && el !== top && open.includes(el); });
+  // Where toasts go while a sheet is up (.toast-stack in app.css).
+  document.getElementById('toast-stack').classList.toggle('over-sheet', open.some((el) => el.matches('.modal-backdrop')));
 
   let restored = false;
   closed.forEach((el) => {
@@ -6013,6 +6018,7 @@ refreshPushStatus();
 function showUpdateBanner() {
   const el = document.getElementById('update-banner');
   if (el) el.hidden = false;
+  document.getElementById('toast-stack').classList.add('over-banner');
   const status = document.getElementById('update-status');
   if (status) status.textContent = 'Update downloaded — reload to apply';
 }
@@ -6021,6 +6027,7 @@ window.anilogShowUpdateBanner = showUpdateBanner;
 document.getElementById('update-banner-dismiss')?.addEventListener('click', () => {
   const el = document.getElementById('update-banner');
   if (el) el.hidden = true;
+  document.getElementById('toast-stack').classList.remove('over-banner');
   // Not remembered: the next return to the foreground raises it again (see
   // index.html). Dismiss means "not now", and a pending update keeps asking.
 });
