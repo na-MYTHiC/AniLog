@@ -3,9 +3,9 @@
 // checking.
 //
 //   ROOT=$PWD PORT=8099 node tests/static.js &
-//   node tools/shots/shots.js <outdir> [dark|light|amoled] [width] [height]
+//   node tools/shots/shots.js <outdir> [dark|light|paper|amoled] [width] [height]
 //
-// Env: UI_=classic  DENSITY=compact|spacious  ACCENT=#hex  GUEST=1  DPR=2
+// Env: UI_=classic  DENSITY=compact|spacious  ACCENT=<id>  GUEST=1  DPR=2
 //      ONLY=01,04 (name prefixes)  BASE=http://localhost:8099
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -22,8 +22,8 @@ fs.mkdirSync(out, { recursive: true });
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   await p.addInitScript((x) => { if (!localStorage.getItem('anilog-prefs')) localStorage.setItem('anilog-prefs', JSON.stringify(x)); }, {
-    ui: classic ? 'classic' : 'new', theme, density: env.DENSITY || 'comfortable', themeId: 'iris',
-    accent: env.ACCENT || '#7c5cff', accessToken: env.GUEST ? null : 'TOK', listStatus: 'CURRENT',
+    ui: classic ? 'classic' : 'new', theme, density: env.DENSITY || 'comfortable', themeId: env.ACCENT || 'iris',
+    accent: '#7c5cff', accessToken: env.GUEST ? null : 'TOK', listStatus: 'CURRENT',
   });
   await p.route('**/*', handler());
   await p.goto((env.BASE || 'http://localhost:8099') + '/index.html');
@@ -49,6 +49,7 @@ fs.mkdirSync(out, { recursive: true });
   await tab('profile', 2200); await shot('10profile');
   await tab('social', 1800); await shot('11friends');
   await p.evaluate(() => openSettings()); await p.waitForTimeout(700); await shot('12settings');
+  await p.evaluate(() => openThemeModal()); await p.waitForTimeout(600); await shot('12b-accents'); await p.evaluate(() => closeThemeModal());
   await p.evaluate(() => { closeAllPages(); openMedia(1000); }); await p.waitForTimeout(2200); await shot('13show');
   if (!env.GUEST) {
     await p.click('#detail-list-btn'); await p.waitForTimeout(800); await shot('14edit');

@@ -537,10 +537,30 @@ function listSortLabel(v) { return LIST_SORT_OPTIONS.find(o => o.value === v)?.l
 
 // ============ THEME / DENSITY / SEG STATE ============
 
+function hexRgb(hex) {
+  let h = String(hex || '').trim().replace('#', '');
+  if (h.length === 3) h = h.replace(/./g, c => c + c);
+  return /^[0-9a-f]{6}$/i.test(h) ? [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)) : null;
+}
+function hexLum(hex) {
+  const [r, g, b] = hexRgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+// Paper is New's off-white: Light with warmer surfaces, so everything that
+// asks "is it light?" treats the two alike. Classic shows it as Light.
+function isLightTheme() { return state.theme === 'light' || state.theme === 'paper'; }
+// The colour an accent's buttons and its swatch wear, before any nudging.
+function accentFace(t) {
+  const classic = state.ui === 'classic';
+  if (!isLightTheme()) return (!classic && t.face) || t.color;
+  return !classic && !t.face && hexLum(t.color) >= 0.4 ? t.color : t.lightColor || t.color;
+}
+
 function applyTheme() {
   const root = document.documentElement;
-  root.setAttribute('data-theme', state.theme);
-  const light = state.theme === 'light';
+  const light = isLightTheme();
+  root.setAttribute('data-theme', light ? 'light' : state.theme);
+  root.toggleAttribute('data-paper', state.theme === 'paper' && state.ui !== 'classic');
   // The accent is resolved by measuring, not by a lookup: three tokens, each
   // held to WCAG AA (4.5:1) against what it is actually drawn on. A luminance
   // cutoff used to choose the text on accent fills, and accents were used as
@@ -552,19 +572,11 @@ function applyTheme() {
   // Light uses the theme's own darker `lightColor` for both fill and text, so
   // buttons keep their colour instead of going pale; the nudging below is the
   // backstop for any colour that still falls short.
-  const themeDef = (typeof THEMES !== 'undefined' ? THEMES : []).find(t => t.id === state.themeId);
+  const themeDef = findAccent(state.themeId, state.ui === 'classic');
   const base = themeDef ? (light && themeDef.lightColor) || themeDef.color : state.accent;
-  const rgb = (hex) => {
-    let h = String(hex || '').trim().replace('#', '');
-    if (h.length === 3) h = h.replace(/./g, c => c + c);
-    return /^[0-9a-f]{6}$/i.test(h) ? [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)) : null;
-  };
+  const rgb = hexRgb, lum = hexLum;
   const toHex = (c) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
-  const lum = (hex) => {
-    const [r, g, b] = rgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
   const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const INK = '#0d0d12';
   // Step a colour toward black or white until `ok` holds (or 100% of the way).
@@ -591,6 +603,15 @@ function applyTheme() {
   root.style.setProperty('--accent-text', text);
   root.style.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.15)`);
   root.style.setProperty('--accent-on', contrast(fill, '#ffffff') >= contrast(fill, INK) ? '#ffffff' : INK);
+  // New: where a button's colour isn't also the bars' (black on a dark screen,
+  // a pastel on a light one), the button colours go to the rules under ACCENT
+  // FACES in new.src.css.
+  const face = themeDef ? accentFace(themeDef) : fill;
+  const split = !!themeDef && state.ui !== 'classic' && face !== start;
+  root.toggleAttribute('data-face', split);
+  const btn = split ? face : fill;
+  root.style.setProperty('--face', btn);
+  root.style.setProperty('--face-on', contrast(btn, '#ffffff') >= contrast(btn, INK) ? '#ffffff' : INK);
   // Android tints the status bar from this and the gesture bar from the page
   // background, so it has to be the theme's own --bg.
   document.querySelector('meta[name="theme-color"]').setAttribute('content', cs.getPropertyValue('--bg').trim() || '#0d0d12');

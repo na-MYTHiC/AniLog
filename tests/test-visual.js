@@ -115,8 +115,8 @@ async function drawnContrast(page, sels) {
     await page.evaluate(CONTRAST_FN);
     const res = await page.evaluate(() => {
       const out = [];
-      const ids = THEMES.map(t => t.id);
-      for (const theme of ['light', 'dark', 'amoled']) {
+      const ids = accentList(!UI_NEW).map(t => t.id);
+      for (const theme of [...(UI_NEW ? ['paper'] : []), 'light', 'dark', 'amoled']) {
         for (const id of ids) {
           state.theme = theme; state.themeId = id; state.accent = THEMES.find(t => t.id === id).color;
           applyTheme();
@@ -127,6 +127,7 @@ async function drawnContrast(page, sels) {
             accentText: min(__tok('--accent-text')), accentOn: __cr(__tok('--accent'), __tok('--accent-on')),
             danger: min(__tok('--danger')), warn: min(__tok('--warn')), success: min(__tok('--success')),
             badge: __cr(__tok('--badge'), '#ffffff'), fill: min(__tok('--accent')),
+            faceOn: __cr(__tok('--face'), __tok('--face-on')),
             // New's own two surfaces: the floating bar, and a raised button.
             bar: UI_NEW ? Math.min(__cr(__tok('--text'), __tok('--bar')), __cr(__tok('--text-dim'), __tok('--bar'))) : 99,
             raised: UI_NEW ? __cr(__tok('--text'), __tok('--raised')) : 99,
@@ -146,6 +147,8 @@ async function drawnContrast(page, sels) {
     check(`every accent, as text, reads at 4.5:1 on every surface (${res.length} theme × accent pairs)`, bad.length === 0, bad.slice(0, 6).join(' | '));
     bad = short('accentOn', 4.5);
     check('text on every accent fill reads at 4.5:1', bad.length === 0, bad.slice(0, 6).join(' | '));
+    bad = short('faceOn', 4.5);
+    check('text on every button face reads at 4.5:1', bad.length === 0, bad.slice(0, 6).join(' | '));
     bad = short('badge', 4.5);
     check('the notification badge reads at 4.5:1', bad.length === 0, bad.join(' | '));
     bad = short('fill', 3);
@@ -164,15 +167,24 @@ async function drawnContrast(page, sels) {
       const hue = (t) => { const [, a, b] = lab(t.color); return (Math.atan2(b, a) * 180 / Math.PI + 350) % 360; };
       const ordered = (list) => list.every((t, i) => !i || hue(t) >= hue(list[i - 1]) - 0.5);
       let near = [Infinity];
-      THEMES.forEach((x, i) => THEMES.slice(0, i).forEach((y) => {
-        const p = lab(x.color), q = lab(y.color), d = 100 * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      state.theme = 'dark';
+      const all = accentList(!UI_NEW);
+      const shown = (t) => lab(accentFace(t));   // the swatch, and the buttons
+      all.forEach((x, i) => all.slice(0, i).forEach((y) => {
+        const p = shown(x), q = shown(y), d = 100 * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
         if (d < near[0]) near = [d, y.id, x.id];
       }));
       const ids = THEMES.map(t => t.id);
-      return { near, ordered: ordered(THEMES.filter(t => !t.soft)) && ordered(THEMES.filter(t => t.soft)), n: ids.length, unique: new Set(ids).size,
+      return { near, n: ids.length, unique: new Set(ids).size,
+        ordered: UI_NEW ? ['light', 'paper', 'dark', 'amoled'].every((t) => { state.theme = t; const l = accentList();
+          return l.length === 44 && l.every((x, i) => x.row === Math.floor(i / 5) + 1 && (!i || l[i - 1].row !== x.row || hexLum(accentFace(l[i - 1])) <= hexLum(accentFace(x)))); }) : ordered(all.filter(t => !t.soft)) && ordered(all.filter(t => t.soft)),
+        neutrals: all.slice(-4).map((t) => t.id).join(), cut: THEMES.filter((t) => t.now).every((t) => all.some((x) => x.id === (UI_NEW ? t.now : t.id))),
         kept: ['iris', 'sakura', 'midnight', 'forest', 'sunset', 'ember', 'solstice', 'lavender', 'ocean', 'crimson', 'snow'].every(id => ids.includes(id)) };
     });
-    check('accents run in rainbow order', pal.ordered);
+    check(NEW ? 'a row per colour, each darkest to lightest, in every theme' : 'accents run in rainbow order', pal.ordered);
+    check(NEW ? 'black, the greys and white close the list' : 'Classic keeps its own 24 accents',
+      NEW ? pal.neutrals === 'onyx,graphite,silver,pearl' : await page.evaluate(() => accentList(true).length === 24 && accentList(true).every((t) => !t.added)), pal.neutrals);
+    check(NEW ? 'an accent New dropped has one that takes its place' : 'Classic still has the accents New dropped', pal.cut);
     check('no two accents look alike', pal.near[0] >= 5, pal.near.join(' '));
     check('ids are unique and every accent someone may have saved still exists', pal.unique === pal.n && pal.kept);
     const snow = res.filter(r => r.id === 'snow');
@@ -188,7 +200,7 @@ async function drawnContrast(page, sels) {
     // Words on artwork, over the covers that make it hardest: a white one, and
     // a black one, whatever the theme.
     console.log('Words on artwork');
-    for (const theme of ['dark', 'light', 'amoled']) for (const cover of ['#ffffff', '#000000']) {
+    for (const theme of ['dark', 'light', 'paper', 'amoled']) for (const cover of ['#ffffff', '#000000']) {
       const { page } = await boot(b, { theme });
       const paint = () => page.evaluate(async (c) => {
         const src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360"><rect width="240" height="360" fill="${c}"/></svg>`);
@@ -220,7 +232,7 @@ async function drawnContrast(page, sels) {
 
   // ---- theme / density buttons stay in the current theme --------------------
   console.log('Settings segments');
-  for (const theme of ['dark', 'light', 'amoled']) {
+  for (const theme of ['dark', 'light', ...(NEW ? ['paper'] : []), 'amoled']) {
     const { page } = await boot(b, { theme });
     const r = await page.evaluate(async () => {
       switchTab('profile');

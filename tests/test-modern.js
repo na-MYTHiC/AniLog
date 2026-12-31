@@ -139,7 +139,7 @@ async function coverLight(page) {
       return `rgb(${d[0]},${d[1]},${d[2]})`;
     };
     const out = [];
-    for (const theme of ['light', 'dark', 'amoled']) {
+    for (const theme of ['light', 'paper', 'dark', 'amoled']) {
       state.theme = theme; applyTheme();
       for (const c of ['#ffffff', '#000000', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff', '#808080', '#e41a1a', '#f1c9ae']) {
         const entry = { media: { coverImage: { color: c } } };
@@ -224,8 +224,8 @@ async function coverLight(page) {
     await page.evaluate(CONTRAST_FN);
     const res = await page.evaluate(() => {
       const out = [];
-      for (const theme of ['light', 'dark', 'amoled']) {
-        for (const t of THEMES) {
+      for (const theme of [...(UI_NEW ? ['paper'] : []), 'light', 'dark', 'amoled']) {
+        for (const t of accentList(!UI_NEW)) {
           state.theme = theme; state.themeId = t.id; state.accent = t.color;
           applyTheme();
           const surf = ['--bg', '--surface', '--surface-2'].map(__tok);
@@ -246,7 +246,7 @@ async function coverLight(page) {
     }
     if (NEW) await coverLight(page);
     // Genre tags: measured as drawn, on the show page, in each theme.
-    for (const theme of ['light', 'dark', 'amoled']) {
+    for (const theme of [...(NEW ? ['paper'] : []), 'light', 'dark', 'amoled']) {
       await page.evaluate((th) => { state.theme = th; applyTheme(); }, theme);
       await page.evaluate(() => openMedia(1001));
       await page.waitForTimeout(1500);

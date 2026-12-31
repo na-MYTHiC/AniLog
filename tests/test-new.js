@@ -477,6 +477,61 @@ function world() {
     await c.close();
   }
 
+  // Home can be switched off, and any page can open first.
+  {
+    const { p, c, errs } = await open({});
+    await p.waitForSelector('.deck-card[data-media-id]');
+    const now = () => E(p, () => ({ tab: state.activeTab, nav: [...document.querySelectorAll('.nav-btn')].filter((x) => x.checkVisibility()).map((x) => x.dataset.tab).join(),
+      start: document.querySelector('#landing-seg .active')?.dataset.landing, n: [...document.querySelectorAll('#landing-seg .seg-btn')].filter((x) => !x.hidden).length,
+      bell: document.getElementById('notif-bell').closest('.tab').id }));
+    await E(p, () => openSettings()); await p.waitForTimeout(400);
+    const fits = await E(p, () => { const s = document.getElementById('landing-seg').getBoundingClientRect(); return [...document.querySelectorAll('#landing-seg .seg-btn')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= s.left && r.right <= s.right && x.scrollWidth <= x.clientWidth; }); });
+    check('six startup pages, all in view', (await now()).n === 6 && fits, JSON.stringify(await now()));
+    await p.locator('#home-switch').click(); await p.waitForTimeout(300);
+    let r = await now();
+    check('Home off: gone from the bar and the startup pages, and Library stands in', r.nav === 'home,search,seasonal,profile' && r.n === 5 && r.start === 'library' && r.tab !== 'today' && r.bell === 'tab-home', JSON.stringify(r));
+    await p.reload(); await p.waitForSelector('#my-list-grid [data-media-id]');
+    r = await now();
+    check('…and stays off after a restart', r.tab === 'home' && r.nav === 'home,search,seasonal,profile' && await p.locator('#notif-bell').isVisible(), JSON.stringify(r));
+    for (const [pick, tab] of [['social', 'social'], ['profile', 'profile'], ['library', 'home']]) {
+      await E(p, (x) => document.querySelector(`#landing-seg [data-landing="${x}"]`).click(), pick);
+      await p.reload(); await p.waitForTimeout(500);
+      r = await now();
+      check(`starts on ${pick}`, r.tab === tab && r.start === pick, JSON.stringify(r));
+    }
+    await E(p, () => document.getElementById('home-switch').click());
+    await E(p, () => document.querySelector('#landing-seg [data-landing="home"]').click());
+    await p.reload(); await p.waitForSelector('.deck-card[data-media-id]');
+    r = await now();
+    check('Home back on: first in the bar, with the bell', r.tab === 'today' && r.nav.startsWith('today,') && r.bell === 'tab-today', JSON.stringify(r));
+    check('startup: no script errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+
+  // Paper, and accents whose buttons aren't the colour of their bars.
+  {
+    const look = () => { const r = document.documentElement, g = (el, k) => getComputedStyle(el)[k];
+      return { theme: r.dataset.theme, paper: r.hasAttribute('data-paper'), bg: getComputedStyle(r).getPropertyValue('--bg').trim(), meta: document.querySelector('meta[name="theme-color"]').content,
+        btn: document.querySelector('.deck-watched') && g(document.querySelector('.deck-watched'), 'backgroundColor'), face: r.hasAttribute('data-face') }; };
+    const at = async (prefs) => { const { p, c } = await open(prefs); await p.waitForSelector(prefs.ui === 'classic' ? '#my-list-grid .list-row' : '.deck-card[data-media-id]'); const r = await E(p, look);
+      if (prefs.ui === 'classic') r.seg = await E(p, () => [...document.querySelectorAll('#theme-seg .seg-btn')].map((x) => x.dataset.theme + (x.classList.contains('active') ? '*' : '')).join());
+      await c.close(); return r; };
+    const [paper, classic, onyx, pearl, iris, cut] = await Promise.all([{ theme: 'paper' }, { theme: 'paper', themeId: 'onyx', landing: 'library', hideHome: true, ui: 'classic' }, { theme: 'amoled', themeId: 'onyx' },
+      { theme: 'light', themeId: 'pearl' }, { theme: 'dark', themeId: 'iris' }, { theme: 'dark', themeId: 'lime', accent: '#a8d930' }].map(at));
+    check('Paper is a light theme on off-white', paper.theme === 'light' && paper.paper && paper.bg === paper.meta && paper.bg !== '#f4f5f6', JSON.stringify(paper));
+    check('Classic shows Paper as its Light, and keeps its three themes', classic.theme === 'light' && !classic.paper && classic.bg === '#ffffff' && classic.seg === 'light*,dark,amoled', JSON.stringify(classic));
+    {
+      const { p, c } = await open({ theme: 'amoled' }); await p.waitForSelector('.deck-card[data-media-id]');
+      const ink = await E(p, () => ({ t: document.querySelector('#theme-seg .active').textContent, bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() }));
+      check('someone on AMOLED is still on it, now called Ink', ink.t === 'Ink' && ink.bg === '#000000', JSON.stringify(ink));
+      await c.close();
+    }
+    check('Onyx on black: black buttons', onyx.btn === 'rgb(0, 0, 0)' && onyx.face, JSON.stringify(onyx));
+    check('Pearl on white: white buttons', pearl.btn === 'rgb(255, 255, 255)' && pearl.face, JSON.stringify(pearl));
+    check('other accents are one colour throughout', !iris.face && iris.btn === 'rgb(119, 88, 245)', JSON.stringify(iris));
+    check('someone on Lime, which New dropped, gets Pistachio', cut.btn === 'rgb(191, 217, 138)', JSON.stringify(cut));
+  }
+
   await b.close();
   console.log(fail ? `\n${fail} FAILED` : '\nall passed');
   process.exit(fail ? 1 : 0);

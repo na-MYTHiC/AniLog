@@ -37,7 +37,10 @@ const state = {
   // v5.17). Read once at launch: changing it reloads the page.
   ui: 'new',
   density: 'comfortable',
+  // The first tab. 'home' is Classic's List and New's Home; New also has
+  // 'library', 'profile' and 'social' (landingTab in new.js).
   landing: 'home',
+  hideHome: false,   // New: no Home page, Library stands in for it
   season: 'SPRING',
   seasonYear: 2026,
   seasonalSort: 'TRENDING_DESC',
