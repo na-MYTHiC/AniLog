@@ -424,6 +424,59 @@ function world() {
     await c.close();
   }
 
+  // Leftovers: a save on one show, a filter, the plans, the theme's light
+  {
+    const { p, c, S, errs } = await open();
+    await p.waitForSelector('#today-plan .card');
+    await E(p, () => { window.__save = saveListEntry; window.__hold = []; window.__sent = [];
+      saveListEntry = (v) => { __sent.push(v.mediaId); return new Promise((ok) => __hold.push(ok)); }; });
+    await E(p, () => openMedia(1000)); await p.waitForSelector('#detail-body .ep[data-ep="8"]');
+    await p.locator('#detail-body .ep[data-ep="8"]').click();
+    await E(p, () => closeOverlay('detail-overlay')); await p.waitForTimeout(500);
+    await E(p, () => openMedia(1001)); await p.waitForFunction(() => detailMediaOf(document.querySelector('#detail-body .ep'))?.id === 1001);
+    const seen = () => p.locator('#detail-body .ep.is-seen').count();
+    const was = await seen();
+    await E(p, () => __hold[0]({ errors: [{ message: 'no' }] })); await p.waitForTimeout(200);
+    check('a save that fails leaves another show\'s episodes alone', await seen() === was && was === 5, `${was} ${await seen()}`);
+    await p.locator('#detail-body .ep[data-ep="6"]').click();
+    await E(p, () => closeOverlay('detail-overlay')); await p.waitForTimeout(500);
+    await E(p, () => openMedia(1003)); await p.waitForFunction(() => detailMediaOf(document.querySelector('#detail-body .ep'))?.id === 1003);
+    await p.locator('#detail-body .ep[data-ep="7"]').click();
+    check('a slow save on one show does not swallow taps on another', await E(p, () => __sent.join()) === '1000,1001,1003', await E(p, () => __sent.join()));
+    await E(p, () => { __hold.forEach((f) => f({ errors: [{ message: 'no' }] })); saveListEntry = __save; closeOverlay('detail-overlay'); });
+    await p.waitForTimeout(500);
+
+    // The numbers are drawn from the list before the show has loaded.
+    await E(p, () => { window.__ask = anilist; anilist = async (q, ...a) => { if (/Media\(id:/.test(q)) await new Promise((r) => setTimeout(r, 900)); return __ask(q, ...a); }; openMedia(1002); });
+    await p.locator('#detail-body .ep[data-ep="4"]').click({ timeout: 700 }).catch(() => {});
+    const early = await E(p, () => !detailMediaOf(document.querySelector('#detail-body .ep')));
+    await p.waitForTimeout(1600);
+    check('an episode tapped before the show has loaded still counts', early && S.entries.get(1002).progress === 4, `${early} ${S.entries.get(1002).progress}`);
+    await E(p, () => { anilist = __ask; closeOverlay('detail-overlay'); }); await p.waitForTimeout(400);
+
+    await E(p, () => switchTab('home')); await p.waitForSelector('#my-list-grid [data-media-id]');
+    await p.fill('#lib-find', 'zzzz');
+    await E(p, () => switchTab('today')); await p.locator('[data-plans]').click();
+    await p.waitForSelector('#my-list-grid [data-media-id="1004"]:visible', { timeout: 4000 }).catch(() => {});
+    check('See all plans opens the whole list, whatever was typed before', await p.locator('#my-list-grid [data-media-id="1004"]').isVisible() && await p.inputValue('#lib-find') === '');
+
+    const last = await E(p, () => document.querySelector('#lib-rail .chip:last-child').dataset.status);
+    await E(p, (st) => { switchTab('profile'); pickLibraryList(st); }, last); await p.waitForTimeout(600);
+    check('and the list you came for is in view among the tabs', await E(p, () => { const r = document.querySelector('#lib-rail .active').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }));
+    await E(p, async () => { await saveListEntry({ mediaId: 1006, status: 'PLANNING' }); switchTab('today'); });
+    await p.waitForSelector('#today-plan .card[data-media-id="1006"]', { timeout: 5000 }).catch(() => {});
+    check('Home\'s plans keep up with the list', await p.locator('#today-plan .card[data-media-id="1006"]').count() === 1);
+
+    const light = await E(p, async () => {
+      const g = () => document.querySelector('#tab-profile .ambient').style.getPropertyValue('--you-room');
+      state.theme = 'dark'; applyTheme(); lightYou({ coverImage: { color: '#336699' } }); const a = g();
+      state.theme = 'light'; applyTheme(); await new Promise((r) => setTimeout(r)); return [a, g(), ambientColor('#336699')];
+    });
+    check('a new theme relights You', light[0] !== light[1] && light[1] === light[2], light.join(' '));
+    check('leftovers: no script errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+
   await b.close();
   console.log(fail ? `\n${fail} FAILED` : '\nall passed');
   process.exit(fail ? 1 : 0);

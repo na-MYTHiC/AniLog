@@ -1,9 +1,9 @@
 # Handoff
 
-Written 31 December 2026, at v6.6. v6.1 finished the New UI's screens, v6.2
+Written 31 December 2026, at v6.7. v6.1 finished the New UI's screens, v6.2
 made the three densities clearly different, v6.3 took steps out of everyday
-use, v6.4 makes push repair itself, v6.5 makes the app faster, and v6.6 fixes
-about thirty bugs found by hunting for them (no new screens). Update or delete
+use, v6.4 makes push repair itself, v6.5 makes the app faster, and v6.6 and
+v6.7 fix the bugs found by hunting for them (no new screens). Update or delete
 this file as the work moves on.
 
 ## What the owner wants
