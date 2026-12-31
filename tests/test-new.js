@@ -332,6 +332,27 @@ function world() {
     await c.close();
   }));
 
+  // Density moves the spacing, and the edit sheet fits the smallest phone
+  const sizes = {};
+  await Promise.all([['compact', 360, 640], ['spacious', 430, 932], ['comfortable', 320, 568]].map(async ([density, width, height]) => {
+    const { p, c, errs } = await open({ density }, { width, height });
+    await p.waitForSelector('.coming-art');
+    sizes[density] = await E(p, () => [document.querySelector('.coming-art').getBoundingClientRect().height,
+      document.querySelector('.coming-row').getBoundingClientRect().height, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--h2'))]);
+    await E(p, () => document.querySelector('.deck-card [data-edit]').click());
+    await p.waitForTimeout(600);
+    const r = await E(p, () => {
+      const m = document.querySelector('#list-edit-modal .modal'); const q = m.getBoundingClientRect();
+      m.scrollTop = m.scrollHeight;
+      const last = [...m.querySelectorAll('.modal-actions button')].filter((x) => x.offsetParent);
+      return { top: q.top, wide: m.scrollWidth - m.clientWidth, end: Math.max(...last.map((x) => x.getBoundingClientRect().bottom)), h: innerHeight, tall: last.filter((x) => x.scrollWidth > x.clientWidth + 1).length };
+    });
+    check(`${density} ${width}x${height}: the edit sheet can be read top to bottom`, r.top >= 0 && r.wide <= 0 && r.end <= r.h && !r.tall, JSON.stringify(r));
+    check(`${density} ${width}x${height}: no script errors`, errs.length === 0, errs.join(' | '));
+    await c.close();
+  }));
+  check('Compact is tighter than Cozy, and Spacious roomier', [0, 1, 2].every((i) => sizes.compact[i] <= sizes.comfortable[i] && sizes.comfortable[i] < sizes.spacious[i]) && sizes.compact[1] < sizes.comfortable[1], JSON.stringify(sizes));
+
   await b.close();
   console.log(fail ? `\n${fail} FAILED` : '\nall passed');
   process.exit(fail ? 1 : 0);

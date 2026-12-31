@@ -1,8 +1,7 @@
 # Handoff
 
-Written 31 December 2026, at v6.1. v6.1 finishes the New UI's screens and is on
-branch `claude/project-thread-0cfdj2` (PR 1); `main` is v6.0 until the owner
-says to merge it. Update or delete this file as the work moves on.
+Written 31 December 2026, at v6.1. v6.1 finishes the New UI's screens (PR 1; the
+owner approved merging it). Update or delete this file as the work moves on.
 
 ## What the owner wants
 
@@ -43,6 +42,11 @@ Settings → Appearance → Design.
 
 Still Classic's, restyled: search and its filters, the friends' feed, the sort
 and accent sheets.
+
+Density (Compact, Cozy, Spacious) moves the spacing, headings and thumbnails as
+well as the covers: the tokens are at the top of `styles/new.src.css`. The owner
+cares about both ends of it. Look at Compact and Spacious, and at a 320 px wide
+phone, after any layout change.
 
 ### The design in short
 
