@@ -1,16 +1,16 @@
 # Handoff
 
-Written 31 December 2026, at v6.0 (commit `3e3dad5`), and checked against the
-code the same day. v6.0 is what's live on `main`; nothing but notes and tools
-has changed since. Nothing is half done. Update or delete this file as the work
-moves on.
+Written 31 December 2026, at v6.1. v6.1 finishes the New UI's screens and is on
+branch `claude/project-thread-0cfdj2` (PR 1); `main` is v6.0 until the owner
+says to merge it. Update or delete this file as the work moves on.
 
 ## What the owner wants
 
 The best-looking modern anime tracker there is: very easy to use, clean and
 fast. The latest request was a complete rebuild of the UI with full creative
 freedom, and the old one kept behind a Classic / New switch "just as the
-safety net". It's now becoming a project so the rest can be done properly.
+safety net". They then approved finishing every screen in one go, and cleaning
+up code or changing language if it helped (it stayed plain JavaScript).
 
 What they've said along the way, which still applies:
 
@@ -31,16 +31,18 @@ Settings → Appearance → Design.
 
 | Screen | State in New |
 |---|---|
-| Home | New. Swipeable cards for episodes that are out, one Watched button, Undo, a score prompt on finishing, Coming up, Start from your plans |
-| Library | New. List tabs, posters or rows, a filter, + on posters. The rows are Classic's row, restyled |
-| Show page | New top half: cover-coloured background and a tappable episode strip. Synopsis, relations, characters and the rest are Classic's |
-| Discover | Classic's search and rows, restyled, plus a genre row |
-| Airing | Classic's schedule and season grid, restyled, week first |
-| You | Classic's profile, stats and activity feed, restyled and joined by a Profile / Friends switch |
-| Settings, notifications, edit and rating sheets, genre, studio, character, staff and user pages | Classic's, restyled only |
+| Home | Swipeable cards for episodes that are out, one Watched button, Undo, a score prompt on finishing, Coming up, Start from your plans |
+| Library | List tabs, posters or rows, a filter, + on posters. Undo on rows and swipes too |
+| Show page | Cover-coloured top, +1 that names the episode ("Ep 9", only while one is out) with Undo, every episode of a long show a hundred at a time, where to watch and the trailer near the top, friends' scores |
+| Discover | A genre row; the Top 100 numbered on the covers, there and on its own page; format and year on results |
+| Airing | The week as seven days across, whose shows beside the title, "in 3h" on what's soon |
+| You | Lit by your first favourite, favourites first, watch time as the headline, a status opens that list |
+| Notifications | Grouped by day, the show's name first |
+| Settings, sheets | On / Off as switches, themes as pictures, a score in one tap |
+| Genre, studio, Top 100, character, staff, user pages | Large titles, lit by the first cover, portraits; a user page is List or Statistics |
 
-So the rebuild is complete for the screens used daily, and a restyle for the
-rest.
+Still Classic's, restyled: search and its filters, the friends' feed, the sort
+and accent sheets.
 
 ### The design in short
 
@@ -54,65 +56,45 @@ Reasons worth keeping: the most common complaint about trackers is how many
 steps logging takes, then a "next" that's wrong or lists episodes that aren't
 out. So logging is one tap, Home never offers an unaired episode, and scoring is
 separate from logging. Undo follows a log from Home, a Library poster or the
-episode strip; the +1 on the show page and on Library's rows still has none,
-unless it finishes the show from a Library row. That came from search summaries
-of reviews and forum posts, not from user testing.
+episode strip, and since v6.1 the show page's +1 and Library's rows too; it goes
+away when the save fails or you change the number again, so it can't undo the
+wrong thing. The first part of this came from search summaries of reviews and
+forum posts, not from user testing.
 
 ## What was checked, and what wasn't
 
 - All 22 older suites pass on Classic, and `test-new` passes on New at phone,
   tablet and desktop sizes in all three themes.
 - Classic matched v5.17 pixel for pixel on 13 of 14 screens (dark, phone); the
-  14th is Settings, which gained the switch.
+  14th is Settings, which gained the switch. At v6.1, 17 of 18, Settings again.
 - **Real AniList has never been reached from a cloud session.** Every test and
   screenshot uses stand-in data and generated art.
 - **Not checked on a real phone**, installed or in a browser: the floating bar
   against the iPhone home indicator, the strip under the status bar, swiping.
-- With `ANILOG_UI=new`, 16 of the 22 older suites fail and 6 pass (addtolist,
-  api, failstates, mobile, nav, stampede). Nearly all of it is the suite
-  expecting Classic: its list rows on the first screen, its headings, labels
-  and look. Those are gaps in coverage for New, not known bugs.
-- `visual` did turn up two real, small ones: in dark, three accents (Crimson,
-  Midnight, Iris) sit just under 3:1 against New's lighter surfaces, and in
-  light the green "success" text lands a hair under 4.5:1.
-- **Light theme, show page:** the title is dark text over the lower half of the
-  banner, so a dark banner makes it hard to read. Seen in screenshots.
+- With `ANILOG_UI=new`, 16 of the 22 older suites failed at v6.0 and 6 passed
+  (addtolist, api, failstates, mobile, nav, stampede). Nearly all of it is the
+  suite expecting Classic's screens: gaps in coverage for New, not known bugs.
 
 ## What to do next
 
-The owner is asked to approve this order before any of it starts. One screen at
-a time, one pull request each, and only one thread in New's files at once.
-
-0. **What they report from their phone**, before anything else: is the text on
-   the Home cards readable over real covers, and does the bottom bar sit right?
-1. **Show page.** Readable title in light; where to watch and the trailer moved
-   up from the very bottom; Details stops repeating the facts under the title;
-   the strip reaches every episode of a long show (it shows 40 either side of
-   where you are); Undo on +1. There are three ways to change progress (the
-   list button, +1 and the strip): ask before removing one.
-2. **Discover**: search, results, filters, the rows.
-3. **Airing**: the week and the season grid.
-4. **You**: profile, stats, favourites, friends' activity.
-5. **Notifications**: grouped by day, and what's new marked.
-6. **Settings and the sheets** (edit, rate, filters, sort), with the accent and
-   success colours above.
-7. **Genre, studio, character, staff and user pages.** The screenshot tool has
-   no stand-in data for staff yet, so that page shows its error state.
-8. **Finish**: Undo on Library's rows, and trim the main font file (98 KB,
-   against Classic's 20 KB).
-
-Alongside, in a second thread that stays out of New's files: make the older
-suites work on both designs, starting with ratelimit, poisoned and security,
-then run the tests on GitHub for every push. The only workflow today is the
-notification sender, so nothing stops a broken push to `main`.
-
-Later: **decide Classic's future** once New has settled. Keeping both means
-every shared change has to be checked twice.
+1. **What the owner reports from their phone**, before anything else: is the
+   text on the Home cards readable over real covers, and does the bottom bar
+   sit right?
+2. **The older suites on both designs**, then the tests on GitHub for every
+   push. A second thread has this. The only workflow today is the notification
+   sender, so nothing stops a broken push to `main`.
+3. **Ask before removing anything.** The show page has three ways to change
+   progress (the list button, +1 and the strip); all three are still there.
+4. Later: **decide Classic's future** once New has settled. Keeping both means
+   every shared change has to be checked twice.
 
 ## Already considered
 
-- **Rewriting in Rust** was raised. The app stayed in plain JavaScript and
-  nothing has been converted. It mostly draws pages and waits on AniList, so a
+- **Trimming the main font** (98 KB, kept by the phone after the first visit).
+  Mona Sans's licence reserves the name "Mona", so a cut-down copy would have
+  to ship under another name. Left alone.
+- **Another language** was raised twice (Rust, then "whatever is easiest").
+  The app stayed in plain JavaScript. It mostly draws pages and waits on AniList, so a
   rewrite would add a build step for little gain in speed.
 - **One design only** was done in v5.17 at the owner's request, then replaced
   by the Classic / New switch, also at their request. The `data-design="modern"`

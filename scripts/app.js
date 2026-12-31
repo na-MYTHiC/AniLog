@@ -2606,6 +2606,7 @@ function attachListRowHandlers(wrap, entry, opts) {
   // New offers every +1 back (logEpisode).
   const step = (delta) => {
     const now = rowRecords.get(wrap)?.opts || opts;
+    if (UI_NEW) clearLogToasts();
     return UI_NEW && delta > 0 ? logEpisode(current(), wrap, now) : bumpProgress(current(), delta, wrap, now);
   };
 
@@ -2817,6 +2818,7 @@ async function bumpProgress(entry, delta, wrap, opts) {
   paintSwipe(mid, final, entry, wrap, opts);
 
   if (failed) {
+    if (UI_NEW) clearLogToasts();   // nothing was logged, so nothing to undo
     showToast("Couldn't save — try again");
   } else if (final.status === 'COMPLETED' && w.start !== 'COMPLETED' && w.undo) {
     const undo = w.undo;
@@ -3025,6 +3027,7 @@ function stepProgress(delta) {
 // Commits progress, status and score in one mutation.
 async function saveListEdit() {
   if (!editingMediaId || sheetBusy) return;
+  if (UI_NEW) clearLogToasts();
   clampProgressField();
   const progress = readProgressField();
   const picked = sheetStatus() || suggestedStatus(progress);
@@ -3063,6 +3066,7 @@ async function saveListEdit() {
 
 async function removeFromList() {
   if (!editingEntry?.id || sheetBusy) return;
+  if (UI_NEW) clearLogToasts();
   const mid = editingMediaId;
   const title = document.getElementById('list-edit-sub')?.textContent || 'Show';
   // Snapshot the entry first so we can re-create it on Undo
@@ -4982,7 +4986,7 @@ function detailHeadHtml(m, seed) {
     const list = entry
       ? `<button class="btn-primary list-btn-on" type="button" id="detail-list-btn" data-media-id="${safeId(m.id)}">${CHECK}
           <span id="detail-list-label">${escapeHtml(listStatusLabel(entry.status))}</span>${entry.progress != null
-            ? `<span class="list-btn-prog" id="detail-list-prog">${safeId(entry.progress)}/${m.episodes || '?'}</span>` : ''}
+            ? `<span class="list-btn-prog" id="detail-list-prog">${safeId(entry.progress)}${ofTotal(m)}</span>` : ''}
         </button>`
       : `<button class="btn-primary" type="button" id="detail-list-btn" data-media-id="${safeId(m.id)}">+ Add to list</button>`;
     // +1 without opening the sheet, while there's an episode left to count.
@@ -5154,6 +5158,8 @@ document.addEventListener('visibilitychange', tickAiringCountdowns);
 // The write's anilog-list-entry event repaints the header (also when it was
 // queued offline); only a refusal is handled here.
 const detailBumping = new Set();
+// "/12", or Classic's "/?" while nobody knows; New says just the number.
+const ofTotal = (m) => (m.episodes ? `/${m.episodes}` : UI_NEW ? '' : '/?');
 async function bumpDetailProgress(body) {
   const m = detailPageMedia.get(body);
   const entry = m?.mediaListEntry;
@@ -5164,10 +5170,11 @@ async function bumpDetailProgress(body) {
   const next = Math.min(total, old + 1);
   if (next === old) return;
   detailBumping.add(m.id);
+  if (UI_NEW) clearLogToasts();
   const btn = body.querySelector('#detail-plus-btn');
   const prog = body.querySelector('#detail-list-prog');
   if (btn) btn.disabled = true;
-  if (prog) prog.textContent = `${next}/${m.episodes || '?'}`;
+  if (prog) prog.textContent = `${next}${ofTotal(m)}`;
   // The list's own rule (autoListStatus, where it exists): reaching the last
   // episode completes a show only from Watching or no status — a rewatch
   // stays a rewatch.
@@ -5183,7 +5190,7 @@ async function bumpDetailProgress(body) {
   try {
     const res = await mutateList(mutation, vars);
     if (!res.queued && !res.data?.SaveMediaListEntry) {
-      if (prog?.isConnected) prog.textContent = `${old}/${m.episodes || '?'}`;
+      if (prog?.isConnected) prog.textContent = `${old}${ofTotal(m)}`;
       if (btn?.isConnected) btn.disabled = false;
       showToast("Couldn't save — try again");
       return;
@@ -6498,8 +6505,10 @@ async function openNotifications(opts = {}) {
   const body = document.getElementById('notif-body');
   if (!body) return;
   const myReq = ++notifReqId;
-  if (UI_NEW) skeletonFillRows(body, 7);
-  else body.innerHTML = `<div class="state-panel" role="status"><p class="state-panel-text">Loading…</p></div>`;
+  if (UI_NEW) {
+    skeletonFillRows(body, 7);
+    body.insertAdjacentHTML('afterbegin', '<p class="sr-only" role="status">Loading…</p>');
+  } else body.innerHTML = `<div class="state-panel" role="status"><p class="state-panel-text">Loading…</p></div>`;
   const items = await fetchNotifications(true);
   if (myReq !== notifReqId) return;
   if (!items) {

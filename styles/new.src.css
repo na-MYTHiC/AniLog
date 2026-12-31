@@ -101,6 +101,7 @@ $N .section-title,
 $N .detail-section h4,
 $N .field-label { font-size: 20px; font-weight: 750; letter-spacing: -0.025em; }
 $N .list-row-title { font-weight: 650; }
+$N :is(.list-row-title, .va-role-show, .notif-text, .coming-text strong) { text-wrap: pretty; }
 
 /* ============ SHELL ============
    The bar floats over the content, so the content ends below it. */
@@ -138,7 +139,7 @@ $N[data-theme="light"] .bottombar { box-shadow: 0 0 0 1px var(--border), 0 10px 
 $N .nav-btn { padding: 0; gap: 3px; border-radius: 19px; color: var(--text-dim); }
 $N .nav-btn svg { width: 23px; height: 23px; stroke-width: 1.9; }
 $N .nav-btn span { font-size: 11px; font-weight: 600; }
-$N .nav-btn::before { inset: 0; max-width: none; border-radius: 19px; background: var(--surface-2); }
+$N .nav-btn::before { inset: 0; max-width: none; border-radius: 19px; background: color-mix(in srgb, var(--text) 11%, transparent); }
 $N .nav-btn.active,
 $N .nav-btn[aria-current="page"] { color: var(--text); }
 $N .nav-btn.active svg,
@@ -372,6 +373,12 @@ $N .list-row-action { top: 1px; bottom: 1px; }
 /* ============ DISCOVER ============ */
 $N #tab-search .search-wrap { padding-top: 4px; }
 $N .search-input { border-radius: 24px; }
+$N .search-input::placeholder { color: var(--text-dim); opacity: 1; }
+/* One long title doesn't leave its neighbours' last lines at another height. */
+$N .grid > .card,
+$N .list-grid > .list-card { display: flex; flex-direction: column; }
+$N .grid > .card .card-facts,
+$N .list-grid > .list-card .card-sub { margin-top: auto; padding-top: 3px; }
 $N .genre-rail { padding-top: 8px; padding-bottom: 6px; }
 $N .spotlight,
 $N #trending-row .card:not(.spotlight) .card-image { border-radius: var(--radius-lg); }
@@ -384,12 +391,12 @@ $N :is(#top-row, [data-ranked]) .card[data-media-id] .card-image { position: rel
 $N :is(#top-row, [data-ranked]) .card[data-media-id] .card-image::before {
   content: counter(rank);
   position: absolute; inset: auto 0 0; z-index: 1;
-  padding: 34px 10px 5px;
-  background: linear-gradient(to top, rgba(9, 11, 13, 0.82), rgba(9, 11, 13, 0));
+  padding: 44px 10px 6px;
+  background: linear-gradient(to top, rgba(9, 11, 13, 0.94), rgba(9, 11, 13, 0.8) 45%, rgba(9, 11, 13, 0));
   color: #fff;
   font-size: 44px; font-weight: 850; font-stretch: 116%; line-height: 1; letter-spacing: -0.055em;
 }
-$N [data-ranked] .card[data-media-id] .card-image::before { font-size: 60px; padding: 48px 14px 8px; }
+$N [data-ranked] .card[data-media-id] .card-image::before { font-size: 60px; padding: 60px 14px 9px; }
 $N .carousel .fact-kind { display: none; }
 
 /* ============ AIRING ============ */
@@ -398,8 +405,10 @@ $N .seasonal-controls .seg:not([hidden]) { flex: 1 1 0; display: flex; }
 $N .seasonal-controls .seg-btn { flex: 1; padding-inline: 6px; white-space: nowrap; }
 $N .seasonal-bar .seg { padding: 3px; }
 $N .seasonal-bar .seg-btn { min-height: 38px; padding-inline: 13px; font-size: 14px; }
+$N .schedule .list-row > .list-row-body { justify-content: flex-start; gap: 7px; }
+$N .schedule .list-row-body > :last-child { margin-top: auto; }
 /* Seven days across, whatever's on; the quiet ones can't be picked. */
-$N .day-rail { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding: 10px calc(var(--gutter) - 6px); }
+$N .day-rail { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding: 10px var(--gutter); }
 $N .day-cell {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   padding: 9px 0 8px;
@@ -417,6 +426,7 @@ $N .day-cell.active :is(span, i) { color: inherit; }
 
 /* ============ YOU ============ */
 $N .you-switch { padding: 6px var(--gutter) 14px; }
+$N .list-bar .icon-btn:last-child { margin-right: -10px; }
 $N .you-switch .seg { display: grid; grid-template-columns: 1fr 1fr; }
 $N #tab-profile .ambient { background-color: var(--you-room, transparent); }
 $N:has(#tab-profile.active) .status-scrim { background: color-mix(in srgb, var(--you-room, var(--bg)) 80%, var(--bg)); }
@@ -431,7 +441,10 @@ $N .stat-tile-label { font-size: 14.5px; margin-top: 3px; }
 $N .stat-legend { grid-template-columns: 1fr 1fr; gap: 0 18px; margin-bottom: -8px; }
 $N .stat-legend-row { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; color: var(--text); text-align: left; cursor: pointer; }
 $N .stat-hist { height: calc(var(--chart-h) + 22px); }
-$N .stat-hist-n { font-size: 11.5px; font-weight: 600; text-align: center; color: var(--text-dim); margin-bottom: 4px; }
+$N .stat-hist-col { padding-top: 20px; box-sizing: border-box; }
+$N .stat-hist-bar { flex: none; }
+$N .stat-hist-bar:first-child { background: var(--surface-2); }
+$N .stat-hist-n { height: 16px; line-height: 16px; margin-top: -20px; font-size: 11.5px; font-weight: 600; text-align: center; color: var(--text-dim); margin-bottom: 4px; }
 $N .stats-group { container-type: inline-size; }
 /* Someone else: their list, or their numbers. */
 $N #user-body[data-show="stats"] :is(.user-list-bar, #user-list-rows),
@@ -449,16 +462,20 @@ $N .detail-head:not(:has(.detail-titleblock)) {
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: 1fr auto auto;
   column-gap: 16px;
+  row-gap: 0;
   margin-top: -72px;
 }
 $N .detail-head .detail-cover { grid-row: 1 / 4; border-radius: 14px; }
-$N .detail-head > .detail-title { grid-row: 2; font-size: clamp(22px, 6.2vw, 28px); letter-spacing: -0.035em; }
+$N .detail-head > .detail-title { grid-row: 2; margin-bottom: 6px; font-size: clamp(22px, 6.2vw, 28px); letter-spacing: -0.035em; }
 $N .detail-head > .detail-sub { grid-row: 3; color: var(--text); }
 $N .detail-actions { padding-bottom: 0; }
 $N .detail-actions .list-btn-on,
 $N .detail-actions .icon-btn { background: color-mix(in srgb, var(--text) 13%, transparent); }
 $N .detail-airing { margin-top: 14px; color: var(--text); }
-$N .detail-plus { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; background: var(--accent); color: var(--accent-on); border-color: transparent; }
+$N .detail-actions .list-btn-on { flex: 1 1 0; min-width: 0; padding-inline: 8px; gap: 5px; }
+$N .detail-actions .list-btn-on svg { flex: none; }
+$N .detail-plus svg { flex: none; }
+$N .detail-plus { flex: none; padding-inline: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; background: var(--accent); color: var(--accent-on); border-color: transparent; }
 $N .detail-info { display: grid; gap: 12px; }
 $N .detail-info .genre-pill { min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--surface-2); color: var(--text); font-size: 14.5px; font-weight: 600; }
 $N .character-row { --char-cols: 3.4; --char-gap: 12px; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
@@ -477,9 +494,10 @@ $N :is(#category-overlay, #genre-overlay, #studio-overlay, #character-overlay, #
   background: linear-gradient(to bottom, var(--ambient, var(--bg)) 0, color-mix(in srgb, var(--ambient, var(--bg)) 45%, var(--bg)) 190px, var(--bg) 460px);
 }
 $N :is(#category-overlay, #genre-overlay, #studio-overlay, #character-overlay, #staff-overlay, #user-overlay) .overlay-header { background: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
-$N :is(#category-overlay, #genre-overlay, #studio-overlay) .overlay-title { font-size: 26px; font-weight: 800; font-stretch: 116%; letter-spacing: -0.035em; }
+$N .overlay .sort-trigger { background: color-mix(in srgb, var(--text) 11%, transparent); }
+$N :is(#category-overlay, #genre-overlay, #studio-overlay, #settings-overlay, #notif-overlay, #follow-overlay) .overlay-title { font-size: 26px; font-weight: 800; font-stretch: 116%; letter-spacing: -0.035em; }
 $N :is(#character-overlay, #staff-overlay, #user-overlay) .overlay-title { transition: opacity 0.2s ease; }
-$N :is(#character-overlay, #staff-overlay, #user-overlay):not(.is-scrolled) .overlay-title { opacity: 0; }
+$N :is(#character-overlay, #staff-overlay, #user-overlay):not(.is-scrolled):has(.user-hero-name, .staff-hero-name) .overlay-title { opacity: 0; }
 $N :is(.user-hero, .staff-hero) { border: 0; padding-top: 4px; padding-bottom: 20px; gap: 18px; }
 $N .staff-hero { align-items: flex-end; }
 $N .staff-hero-image { width: 124px; height: 168px; border: 0; border-radius: var(--radius); }
@@ -519,18 +537,20 @@ $N .eps-row::-webkit-scrollbar { display: none; }
 $N .ep {
   flex: 0 0 auto; min-width: 46px; height: 46px; padding: 0 8px;
   border: 0; border-radius: 13px;
-  background: var(--surface-2); color: var(--text);
+  background: color-mix(in srgb, var(--text) 11%, transparent); color: var(--text);
   font: 650 15.5px/1 var(--font);
   cursor: pointer;
 }
 $N .ep.is-seen { background: var(--accent); color: var(--accent-on); }
 $N .ep.is-next:not(.is-seen) { box-shadow: inset 0 0 0 2px var(--text); font-weight: 800; }
-$N .ep.is-later { background: none; box-shadow: inset 0 0 0 1px var(--border); color: var(--text-dim); cursor: default; }
+$N .ep.is-later { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent); color: var(--text-dim); cursor: default; }
 
 /* ============ SHEETS ============ */
 $N .modal { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 $N .modal h3 { font-size: 23px; font-weight: 800; letter-spacing: -0.03em; }
 $N .rate-btn { min-height: 54px; font-size: 18px; border-radius: 14px; }
+$N .progress-editor:has(#score-minus) { padding-inline: 0; }
+$N .progress-editor:has(#score-minus) .progress-field { padding-inline: 0; }
 $N .edit-score { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: -6px 0 18px; }
 $N .edit-score .rate-btn { min-height: 44px; padding: 0; border: 0; font-size: 16px; border-radius: 12px; }
 $N .edit-score .rate-btn.active { background: var(--accent); color: var(--accent-on); }

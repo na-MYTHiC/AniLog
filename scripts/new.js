@@ -264,7 +264,7 @@ function renderPoster(entry, opts) {
     ? `<button type="button" class="poster-plus" aria-label="Mark episode ${p.progress + 1} watched">${NEW_ICON(ICON_PLUS, 20, 2.6)}</button>` : '';
   const left = waiting ? `<span class="card-behind">${p.behind} ready</span>`
     : entry.status === 'COMPLETED' ? (p.total ? `<span>${p.total} ep</span>` : '<span>Finished</span>')
-      : started ? `<span>${p.progress} of ${p.total || '?'}</span>`
+      : started ? `<span>${p.progress}${p.total ? ` of ${p.total}` : ' watched'}</span>`
         : p.total ? `<span>${p.total} ep</span>` : '';
   const score = entry.score > 0 ? `<span class="card-sub-score${mine ? ' is-you' : ''}">★ ${escapeHtml(String(entry.score))}</span>` : '';
   return `
@@ -689,10 +689,10 @@ async function rateFromDeck(btn) {
 const EP_BLOCK = 100;
 const EP_WHOLE = 150;   // up to this many, all of them at once
 function episodeStripHtml(m, block) {
-  const aired = airedCount(m);
-  const total = Math.max(m.episodes || 0, aired, m.mediaListEntry?.progress || 0);
-  if (!total || total === 1) return '';
   const at = m.mediaListEntry?.progress || 0;
+  const aired = Math.max(airedCount(m), at);   // whatever you've watched is out
+  const total = Math.max(m.episodes || 0, aired);
+  if (!total || total === 1) return '';
   const blocks = total > EP_WHOLE ? Math.ceil(total / EP_BLOCK) : 1;
   const cur = Math.max(0, Math.min(blocks - 1, block ?? Math.floor(at / EP_BLOCK)));
   const from = cur * EP_BLOCK + 1;
@@ -755,6 +755,7 @@ let settingEpisode = false;
 async function setEpisode(m, entry, n) {
   if (settingEpisode) return;
   settingEpisode = true;
+  clearLogToasts();
   const before = entry ? { progress: entry.progress || 0, status: entry.status } : null;
   // Tapping an episode of a finished show, or one you only planned, is
   // watching it.
@@ -772,7 +773,8 @@ async function setEpisode(m, entry, n) {
     }
     if (res.queued) { showToast(res.message); return; }
     const said = status === 'COMPLETED' ? 'Marked Completed' : !before ? 'Added to Watching' : n > before.progress ? `Watched up to episode ${n}` : `Back to episode ${n}`;
-    showToast(said, before ? { actionLabel: 'Undo', onAction: () => undoEntry(m.id, before) } : {});
+    if (before) showLogToast(said, () => undoEntry(m.id, before));
+    else showToast(said);
   } finally { settingEpisode = false; }
 }
 
@@ -783,7 +785,7 @@ async function setEpisode(m, entry, n) {
 function newDetailPlus(m, room) {
   if (!room) return '';
   const next = (m.mediaListEntry?.progress || 0) + 1;
-  const known = Number.isFinite(m.nextAiringEpisode?.episode) || m.episodes;
+  const known = m.status === 'NOT_YET_RELEASED' || Number.isFinite(m.nextAiringEpisode?.episode) || m.episodes;
   if (known && next > airedCount(m)) return '';
   return `<button class="btn-secondary detail-plus" id="detail-plus-btn" type="button" aria-label="Mark episode ${next} watched">${NEW_ICON(ICON_CHECK, 18, 2.8)}Ep ${next}</button>`;
 }

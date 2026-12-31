@@ -186,8 +186,24 @@ function world() {
     await c.close();
   }
   {
-    const { p, c, errs } = await open();   // a fresh minute of requests
+    const { p, S, c, errs } = await open();   // a fresh minute of requests
     await p.waitForSelector('.deck-card[data-media-id]');
+    // Undo undoes what it says, or isn't there
+    const stale = () => E(p, () => document.querySelectorAll('#toast-stack .is-log').length);
+    await E(p, () => { state.libView = 'list'; switchTab('home'); }); await p.waitForSelector('#my-list-grid .row-plus');
+    const row = p.locator('#my-list-grid .list-row-wrap[data-media-id="1001"]');
+    await row.locator('.row-plus').click(); await p.waitForTimeout(400);
+    await row.locator('.list-row').press('ArrowLeft'); await p.waitForTimeout(400);
+    check('taking the +1 back by hand takes its Undo away', await stale() === 0 && S.entries.get(1001).progress === 5);
+    await p.route('**/*', (r) => ((r.request().postData() || '').includes('SaveMediaListEntry')
+      ? r.fulfill({ status: 400, contentType: 'application/json', body: '{"errors":[{"message":"no","status":400}]}' }) : r.fallback()));
+    await row.locator('.row-plus').click(); await p.waitForTimeout(700);
+    check('a +1 that failed offers no Undo', await stale() === 0 && S.entries.get(1001).progress === 5);
+    check('episodes you’ve watched count as out; unreleased shows have none', await E(p, () => {
+      const el = document.createElement('div');
+      el.innerHTML = episodeStripHtml({ status: 'RELEASING', episodes: null, mediaListEntry: { progress: 30, status: 'CURRENT' } });
+      return el.querySelectorAll('.ep:not(:disabled)').length === 30 && newDetailPlus({ status: 'NOT_YET_RELEASED', mediaListEntry: { progress: 0 } }, true) === '';
+    }));
     // Airing: seven days
     await E(p, () => { state.seasonalView = 'schedule'; switchTab('seasonal'); }); await p.waitForSelector('.day-cell');
     check('the week is seven days, one of them today', await E(p, () => document.querySelectorAll('.day-cell').length === 7 && document.querySelectorAll('.day-chip.active').length === 1));
