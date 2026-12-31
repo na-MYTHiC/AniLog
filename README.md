@@ -120,7 +120,7 @@ Every one of these exists because something shipped broken:
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
 | `test-push` | the push sender run for real against a stand-in AniList and push service: nothing lost or repeated after a hiccup, a dead subscription's alerts reaching its replacement; and the phone's side: renewing a dead subscription, automatic repair, a refused key, the switches |
 | `test-modern` | preferences saved under the old Classic / Modern switch, contrast for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
-| `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate), Library, the show page, long shows, scores, the week, notifications, switches, user pages, hostile text, failures, every size and theme. All the other suites run on both designs |
+| `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate, watch link, Next), + to Planning, the travelling cover, launch shortcuts, Library, the show page, long shows, scores, the week, notifications, switches, user pages, hostile text, failures, every size and theme. All the other suites run on both designs |
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render

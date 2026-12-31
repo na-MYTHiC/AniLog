@@ -1,8 +1,9 @@
 # Handoff
 
-Written 31 December 2026, at v6.4. v6.1 finished the New UI's screens; v6.2
-makes the three densities clearly different; v6.4 makes push repair itself.
-Update or delete this file as the work moves on.
+Written 31 December 2026, at v6.4. v6.1 finished the New UI's screens, v6.2
+made the three densities clearly different, v6.3 takes steps out of everyday
+use, and v6.4 makes push repair itself. Update or delete this file as the work
+moves on.
 
 ## What the owner wants
 
@@ -32,12 +33,12 @@ Settings → Appearance → Design.
 
 | Screen | State in New |
 |---|---|
-| Home | Swipeable cards for episodes that are out, one Watched button, Undo, a score prompt on finishing, Coming up, Start from your plans |
+| Home | Swipeable cards for episodes that are out, one Watched button, Undo, a score prompt on finishing, a button to the streaming service you last used, "Next" once a show is caught up, Coming up, Start from your plans |
 | Library | List tabs, posters or rows, a filter, + on posters. Undo on rows and swipes too |
 | Show page | Cover-coloured top, +1 that names the episode ("Ep 9", only while one is out) with Undo, every episode of a long show a hundred at a time, where to watch and the trailer near the top, friends' scores |
-| Discover | A genre row; the Top 100 numbered on the covers, there and on its own page; format and year on results |
+| Discover | A genre row; the Top 100 numbered on the covers, there and on its own page; format and year on results; + on a poster (here and anywhere a show isn't on the list) adds it to Planning, with Undo |
 | Airing | The week as seven days across, whose shows beside the title, "in 3h" on what's soon |
-| You | Lit by your first favourite, favourites first, watch time as the headline, a status opens that list |
+| You | Lit by your first favourite, favourites first, watch time as the headline, statistics without boxes, a status opens that list |
 | Notifications | Grouped by day, the show's name first |
 | Settings, sheets | On / Off as switches, themes as pictures, a score in one tap |
 | Genre, studio, Top 100, character, staff, user pages | Large titles, lit by the first cover, portraits; a user page is List or Statistics |
@@ -51,6 +52,10 @@ properly small and Cozy to sit halfway (v6.2); posters go 4, 3 and 2 across on
 a phone. Sizes are drawn for Spacious and scaled by `--k`, `--kc` and `--kt`, at
 the top of `styles/new.src.css` and under DENSITY near its end. Look at all
 three, and at a 320 px wide phone, after any layout change.
+
+A cover you tap travels to its place on the show page (`flyCover`), unless the
+phone asks for reduced motion. Holding the app's icon offers Library, Search and
+Airing this week on Android (`shortcuts` in `manifest.json`; `?tab=`).
 
 ### Push notifications
 
@@ -89,7 +94,8 @@ forum posts, not from user testing.
 - **Real AniList has never been reached from a cloud session.** Every test and
   screenshot uses stand-in data and generated art.
 - **Not checked on a real phone**, installed or in a browser: the floating bar
-  against the iPhone home indicator, the strip under the status bar, swiping.
+  against the iPhone home indicator, the strip under the status bar, swiping,
+  how the travelling cover feels, and whether a watch link opens the service's app.
 - Since v6.1 every older suite runs on both designs, and GitHub runs them all
   on every push (`.github/workflows/tests.yml`). It warns; it doesn't hold back
   a push to `main`. Checks that mean nothing on one design are printed with
