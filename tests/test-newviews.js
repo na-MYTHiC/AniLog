@@ -10,6 +10,7 @@
 //  - the schedule's "My List" scope issues one list query and no more
 const { chromium } = require('playwright');
 const { makeState, handler } = require('./anilist-fake');
+const { NEW } = require('./ui');
 
 let fails = 0;
 const check = (n, ok, d) => {
@@ -72,6 +73,8 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
       grid.gridShown && grid.sortShown && grid.arrowsShown && !grid.schedShown && !grid.scopeShown,
       JSON.stringify(grid));
 
+    // New's Home has already asked for what you're watching.
+    const atLaunch = seen.filter(r => label(r) === 'Watching').length;
     seen.length = 0;
     await page.evaluate(() => document.querySelector('#seasonal-view-seg [data-sview="schedule"]').click());
     await page.waitForTimeout(1400);
@@ -91,7 +94,11 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
       sched.schedShown && !sched.gridShown && !sched.sortShown && sched.scopeShown,
       JSON.stringify({ s: sched.schedShown, g: sched.gridShown, so: sched.sortShown, sc: sched.scopeShown }));
     check('season arrows hidden (no season to step)', !sched.arrowsShown);
-    check('header reads This Week', sched.title === 'This Week', `"${sched.title}"`);
+    // New's title is the tab's name; the switch under it says which view.
+    if (NEW) {
+      const on = await page.evaluate(() => document.querySelector('#seasonal-view-seg .seg-btn.active')?.dataset.sview);
+      check('header reads Airing, with the week view picked', sched.title === 'Airing' && on === 'schedule', `"${sched.title}" ${on}`);
+    } else check('header reads This Week', sched.title === 'This Week', `"${sched.title}"`);
     // Only days with something airing: four "Nothing airing" headings in a
     // row pushed the week's episodes below the fold.
     check('a section per day that has episodes, and no empty ones',
@@ -122,7 +129,8 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
 
     // One list query for the scope, not one per repaint.
     const listCalls = seen.filter(r => label(r) === 'Watching').length;
-    check('My List scope is one list query', listCalls === 1, `${listCalls} calls`);
+    if (NEW) check('Home and the My List scope share one list query', atLaunch === 1 && listCalls === 0, `${atLaunch} at launch, ${listCalls} after`);
+    else check('My List scope is one list query', listCalls === 1, `${listCalls} calls`);
 
     // Every row in the My List scope is a tracked show, so all of them get the
     // full treatment — bar and swipe targets included.
@@ -500,7 +508,8 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
   // can't be changed.
   console.log('Following and friend profiles');
   for (const listStyle of ['ring', 'grid']) {
-    const { page, seen } = await boot(b, { prefs: { listStyle } });
+    // New has no List Style: their list follows your Library, rows or posters.
+    const { page, seen } = await boot(b, { prefs: NEW ? { libView: listStyle === 'grid' ? 'grid' : 'list' } : { listStyle } });
     await page.evaluate(() => switchTab('profile'));
     await page.waitForTimeout(1600);
     if (listStyle === 'ring') {
@@ -563,7 +572,8 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
         u.tiles === 'Titles,Episodes,Watched' && u.stack === 3 && u.hist === 1 && u.allBars === 6 && !u.moreBtn, JSON.stringify(u));
       check('their list has your bar: the list name with its count, and sort', u.bar && u.oldTriggers === 0
         && u.label === 'Watching' && /^\d+$/.test(u.count), JSON.stringify(u));
-      check('drawn in your List Style', /\blst-ring\b/.test(u.cls) && u.rows > 0, u.cls);
+      if (NEW) check('drawn as your Library is: rows', /\blst-classic\b/.test(u.cls) && u.rows > 0 && u.cards === 0, u.cls);
+      else check('drawn in your List Style', /\blst-ring\b/.test(u.cls) && u.rows > 0, u.cls);
       check('read-only: no swipe targets, and scores aren\'t labelled "you"', u.swipe === 0 && !u.you, JSON.stringify(u));
       // The dropdown switches their list, with counts in the sheet.
       seen.length = 0;
@@ -582,6 +592,12 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
         && calls.length === 1 && calls[0].v.userId === 7000, JSON.stringify({ sw, calls: calls.map(c => c.v) }));
     } else {
       check('Grid style draws their list as posters', /\blst-grid\b/.test(u.cls) && u.cards > 0 && u.rows === 0, JSON.stringify(u));
+      if (NEW) {
+        const p = await page.evaluate(() => ({ cards: document.querySelectorAll('#user-list-rows .list-card').length,
+          plus: document.querySelectorAll('#user-list-rows .poster-plus').length,
+          yours: document.querySelectorAll('#user-list-rows .is-you').length }));
+        check('read-only posters: nothing to log, and no score marked as yours', p.cards > 0 && p.plus === 0 && p.yours === 0 && !u.you, JSON.stringify(p));
+      }
     }
     await page.close();
   }

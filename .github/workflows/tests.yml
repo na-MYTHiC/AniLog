@@ -1,0 +1,43 @@
+name: Tests
+
+# Every suite in tests/, on Classic and on New, for every push. AniList is a
+# stand-in throughout: nothing here signs in or needs a secret.
+on:
+  push:
+    branches-ignore: [push-state]   # the notification sender's own notes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a branch replaces the run for the older one. main always
+# finishes, because that's what is live.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  suites:
+    name: ${{ matrix.design }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        design: [classic, new]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Pinned, so a new browser can't turn a push red by itself.
+      - run: npm install playwright@1.63.0 --no-save
+      - run: npx playwright install --with-deps chromium
+      - run: bash tests/run.sh ${{ matrix.design }}
+        env:
+          KEEP: test-output
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: output-${{ matrix.design }}
+          path: test-output

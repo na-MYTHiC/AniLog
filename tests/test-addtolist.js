@@ -3,6 +3,9 @@
 //  B) does the new list badge show on Search immediately, or only after
 //     leaving the tab and coming back?
 const { chromium } = require('playwright');
+const { openLibrary, homeReady, NEW } = require('./ui');
+let fails=0;
+const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n}${d!==undefined?'  '+d:''}`); };
 const LAT = 260;
 const mk=(c)=>'data:image/svg+xml;utf8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180"><rect width="120" height="180" fill="${c}"/></svg>`);
 const IMG=mk('#3a3550');
@@ -18,7 +21,7 @@ const MEDIA=()=>Array.from({length:12},(_,i)=>media(i));
 (async()=>{
   const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium'});
   const page=await b.newPage({viewport:{width:412,height:915}});
-  let reqs=[], inflight=0, peak=0;
+  let reqs=[], inflight=0, peak=0; const leaked=[];
   await page.addInitScript(()=>localStorage.setItem('anilog-prefs',
     JSON.stringify({theme:'dark',themeId:'iris',accessToken:'TOK'})));
   await page.route('**/*',async r=>{const u=r.request().url();
@@ -30,7 +33,7 @@ const MEDIA=()=>Array.from({length:12},(_,i)=>media(i));
       :q.includes('Media(id:')?'Detail':'Page');
     inflight++; peak=Math.max(peak,inflight);
     const send=(d)=>setTimeout(()=>{inflight--; r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:d})});},LAT);
-    if(Object.keys(v).some(k=>k.startsWith('__'))) console.log('   !! private key leaked to the API:', JSON.stringify(v));
+    if(Object.keys(v).some(k=>k.startsWith('__'))) leaked.push(JSON.stringify(v));
     if(q.includes('SaveMediaListEntry')){ listed.add(v.mediaId); return send({SaveMediaListEntry:{id:7,progress:0,status:'PLANNING',score:0}}); }
     if(q.includes('DeleteMediaListEntry')) return send({DeleteMediaListEntry:{deleted:true}});
     if(q.includes('Viewer'))return send({Viewer:{id:42,name:'me',avatar:{large:IMG},unreadNotificationCount:0,statistics:{anime:{count:3,minutesWatched:1,episodesWatched:1}}}});
@@ -54,7 +57,8 @@ const MEDIA=()=>Array.from({length:12},(_,i)=>media(i));
   });
 
   await page.evaluate(()=>switchTab('search')); await page.waitForTimeout(1500);
-  console.log('before add — search badge on Anime 5:', JSON.stringify(await badges()));
+  let g=await badges();
+  check('before the add, no badge on Search', g.total>0&&g.targetHasBadge===false, JSON.stringify(g));
 
   // Add media 1005 to the list, exactly as the detail sheet does.
   reqs=[]; peak=0;
@@ -65,27 +69,30 @@ const MEDIA=()=>Array.from({length:12},(_,i)=>media(i));
     await mutateList(m, {mediaId:1005, status:'PLANNING'});
   });
   await page.waitForTimeout(1500);
-  console.log('right after add  — search badge:', JSON.stringify(await badges()));
-  console.log(`   requests during/after add: ${reqs.length} ${JSON.stringify(reqs.reduce((a,k)=>(a[k]=(a[k]||0)+1,a),{}))}  peak concurrent: ${peak}`);
+  g=await badges();
+  check('right after it, the badge is there', g.targetHasBadge===true, JSON.stringify(g));
+  check('the add is one request, not a storm', reqs.join()==='MUTATION', reqs.join());
 
   // Leave the tab and come back — the user's workaround.
   reqs=[]; peak=0;
   await page.evaluate(()=>switchTab('home')); await page.waitForTimeout(900);
   await page.evaluate(()=>switchTab('search')); await page.waitForTimeout(1800);
-  console.log('after leave+return — search badge:', JSON.stringify(await badges()));
+  g=await badges();
+  check('and still there after leaving and coming back', g.targetHasBadge===true, JSON.stringify(g));
 
   // Then browse everything and see whether it still loads.
   reqs=[]; peak=0;
-  const t0=Date.now();
   for (const t of ['seasonal','social','profile','home','search']) {
     await page.evaluate(tt=>switchTab(tt),t); await page.waitForTimeout(1300); }
+  const n=reqs.length, top=peak;
+  const home=!NEW||await page.evaluate(()=>{switchTab('today'); return new Promise(r=>setTimeout(r,1500));}).then(()=>homeReady(page));
+  await openLibrary(page);
   const after=await page.evaluate(()=>({
-    rows:document.querySelectorAll('.list-row').length,
+    rows:document.querySelectorAll('#my-list-grid .list-row').length,
     searchCards:document.querySelectorAll('#tab-search .carousel .card').length,
   }));
-  console.log(`browsing all tabs after the add: ${reqs.length} requests, peak concurrent ${peak}, ${Date.now()-t0}ms`);
-  console.log(`   ${JSON.stringify(reqs.reduce((a,k)=>(a[k]=(a[k]||0)+1,a),{}))}`);
-  console.log(`   still rendering: list rows=${after.rows} search cards=${after.searchCards}`);
+  check('browsing every tab afterwards costs a handful of requests', n<=6&&top<=4, `${n} requests, ${top} at once: ${reqs.slice(0,n).join()}`);
+  check('and everything still renders', home&&after.rows>0&&after.searchCards>0, JSON.stringify({home,...after}));
 
   await page.evaluate(()=>switchTab('search')); await page.waitForTimeout(900);
   await page.evaluate(async()=>{
@@ -93,6 +100,9 @@ const MEDIA=()=>Array.from({length:12},(_,i)=>media(i));
       { id: 7, __mediaId: 1005 });
   });
   await page.waitForTimeout(700);
-  console.log('after removing from list  — search badge:', JSON.stringify(await badges()));
-  await b.close();
+  g=await badges();
+  check('removed from the list, the badge goes', g.targetHasBadge===false, JSON.stringify(g));
+  check('no private key reached the API', leaked.length===0, leaked[0]||'');
+  console.log(fails?`\n${fails} FAILURE(S)`:'\nALL PASS');
+  await b.close(); process.exit(fails?1:0);
 })();

@@ -65,9 +65,16 @@ Load order in `index.html` is significant — `config` → `state` → `api` →
 ## Tests
 
 ```
-npm install playwright      # once
-bash tests/run.sh           # PORT=8300 bash tests/run.sh to use another port
+npm install playwright && npx playwright install chromium     # once
+bash tests/run.sh                     # every suite, on Classic and on New
+bash tests/run.sh new test-list       # one design, some suites, or both
 ```
+
+GitHub runs them all on every push, one job per design
+(`.github/workflows/tests.yml`). A failed run keeps each suite's full output
+as a download. It warns; it doesn't hold back a push to `main`.
+
+Four suites run at a time (`JOBS`), about ten minutes for everything.
 
 `PORT` lets several checkouts (git worktrees, say) each test their own files
 at once; `run.sh` refuses to reuse a server that is serving a different
@@ -78,6 +85,12 @@ fake AniList in `tests/anilist-fake.js` that answers the way the real one
 does — `MediaListCollection` split into one list per status, server-side
 state that a write actually changes, and failure modes (500, 429, timeout,
 malformed JSON, a lying `navigator.onLine`) on demand.
+
+Every suite but `test-new` runs once per design. `tests/ui.js` sets the design
+and has what a suite needs where the two differ: `NEW`, `openLibrary(page)`
+(New opens on Home, so the list has to be opened first), `homeReady(page)`, and
+`skip(name, why)` for a check that means nothing on one of them. Skips are
+printed with `--`, so what isn't covered stays visible.
 
 Every one of these exists because something shipped broken:
 
@@ -105,7 +118,7 @@ Every one of these exists because something shipped broken:
 | `test-shell` | sign-in keeping preferences, the update flow (the new worker controls the page before the banner), a version's cached shell never mixing builds, offline launch, focus moving into each layer and back, push re-link after a change while closed |
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
 | `test-modern` | preferences saved under the old Classic / Modern switch, contrast for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
-| `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate), Library, the episode strip, hostile text, failures, every size and theme. All the other suites run against Classic (`tests/ui.js`); `ANILOG_UI=new` points one at New |
+| `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate), Library, the episode strip, hostile text, failures, every size and theme. All the other suites run on both designs |
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render

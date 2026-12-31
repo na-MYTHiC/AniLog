@@ -18,7 +18,11 @@
 //  - rows are buttons: Enter opens, arrows do ±1; status chips are aria-pressed
 //  - a write from elsewhere (the detail page) repaints the row on screen
 //  - the bell with a token but no Viewer doesn't ask to sign in again
+//
+// On New the rows are Library's, and the same promises are checked on what New
+// draws itself: Library's posters and the cards on Home.
 const { chromium } = require('playwright');
+const { NEW, openLibrary, homeReady, skip } = require('./ui');
 const { makeState, handler } = require('./anilist-fake');
 
 let fails = 0;
@@ -28,6 +32,17 @@ const check = (n, ok, d) => {
 };
 const BASE = { theme: 'dark', density: 'comfortable', themeId: 'iris', accent: '#7c5cff', accessToken: 'TOK' };
 const URL = (process.env.ANILOG_BASE || 'http://localhost:8099') + '/index.html';
+
+function finish(route, id) {
+  const fix = (o) => {
+    if (!o || typeof o !== 'object') return o;
+    for (const k in o) fix(o[k]);
+    if (o.id === id && o.title) { o.nextAiringEpisode = null; o.status = 'FINISHED'; }
+    return o;
+  };
+  return { request: () => route.request(), continue: () => route.continue(), abort: (...a) => route.abort(...a),
+    fulfill: (o) => route.fulfill({ ...o, body: JSON.stringify(fix(JSON.parse(o.body))) }) };
+}
 
 // The fake, with knobs for writes: ctl.delay(n) → ms for the n-th mutation,
 // ctl.reject (400), ctl.abort (network gone), ctl.viewerFails.
@@ -45,6 +60,8 @@ async function boot(b, prefs = {}, setup) {
   await page.route('**/*', async (route) => {
     const u = route.request().url();
     if (!u.includes('graphql')) return h(route);
+    // S.finished: a show whose every episode is out.
+    if (S.finished) route = finish(route, S.finished);
     const body = JSON.parse(route.request().postData() || '{}');
     const q = body.query || '';
     if (ctl.viewerFails && q.includes('Viewer')) return route.abort('failed');
@@ -64,6 +81,7 @@ async function boot(b, prefs = {}, setup) {
   page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(URL, { waitUntil: 'load' });
   await page.waitForTimeout(2600);
+  await openLibrary(page);
   return { page, S, ctl, errs };
 }
 
@@ -77,6 +95,11 @@ async function swipe(page, id, dx) {
   await page.mouse.up();
 }
 const rowText = (page, id) => page.evaluate((s) => document.querySelector(s)?.innerText.replace(/\s+/g, ' ') || '', rowSel(id));
+// The list's count, where this design shows it: beside Classic's title, on
+// New's tab for that list.
+const shownCount = (page) => page.evaluate((isNew) => (isNew
+  ? document.querySelector('#lib-rail [aria-pressed="true"] .chip-n')
+  : document.getElementById('list-status-count')).textContent, NEW);
 const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.innerText.replace(/\s+/g, ' ')));
 
 (async () => {
@@ -117,6 +140,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     check('a queued swipe keeps its value', /\b8 \/ 12\b/.test(await rowText(page, 1000)), await rowText(page, 1000));
     check('…and tells the user it will sync', (await toasts(page)).some((t) => /will (sync|retry)/.test(t)), JSON.stringify(await toasts(page)));
     check('the pending line shows on Home', /1 change waiting to sync/.test(q.pending || ''), JSON.stringify(q));
+    if (NEW) check('…where you can see it', await page.locator('#home-pending').isVisible());
     ctl.abort = false;
     await page.evaluate(() => flushPendingWrites());
     await page.waitForTimeout(800);
@@ -150,7 +174,33 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
   }
 
   console.log('Editorial accent bar');
-  {
+  if (NEW) {
+    skip('Editorial\'s behind bar', 'the row styles are Classic\'s; New has one row and posters');
+    // What New shows for "behind": words and a + on the row and the poster.
+    const { page, S } = await boot(b, { listStatus: 'CURRENT', listSort: 'UPDATED_TIME_DESC' },
+      (S) => { S.entries.get(1000).progress = 7; });   // 8 aired
+    const row = () => page.evaluate((s) => { const r = document.querySelector(s); return [!!r.querySelector('.behind'), !!r.querySelector('button.row-plus')].join(); }, rowSel(1000));
+    const before = await row();
+    await swipe(page, 1000, -120);
+    await page.waitForTimeout(900);
+    const after = await row();
+    check('caught up → the row stops saying behind, and its + goes', before === 'true,true' && after === 'false,false', `${before} → ${after}`);
+    await swipe(page, 1000, 120);
+    await page.waitForTimeout(900);
+    check('behind again → they come back', await row() === 'true,true', await row());
+
+    await openLibrary(page, { view: 'grid' });
+    const card = '#my-list-grid .list-card[data-media-id="1000"]';
+    const poster = () => page.evaluate((s) => { const c = document.querySelector(s); return [!!c.querySelector('.card-behind'), !!c.querySelector('.poster-plus')].join(); }, card);
+    check('a poster with an episode waiting says so', await poster() === 'true,true', await poster());
+    await page.click(`${card} .poster-plus`);
+    await page.waitForTimeout(900);
+    check('+ logs it, and the poster is caught up', S.entries.get(1000).progress === 8 && await poster() === 'false,false', await poster());
+    await page.evaluate(() => [...document.querySelectorAll('.toast-action')].pop()?.click());
+    await page.waitForTimeout(900);
+    check('Undo brings both back', S.entries.get(1000).progress === 7 && await poster() === 'true,true', await poster());
+    await page.close();
+  } else {
     const { page } = await boot(b, { listStatus: 'CURRENT', listStyle: 'editorial', listSort: 'UPDATED_TIME_DESC' },
       (S) => { S.entries.get(1000).progress = 7; });   // 8 aired
     const cls = () => page.evaluate((s) => document.querySelector(s).className, rowSel(1000));
@@ -254,6 +304,13 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     await page.waitForTimeout(1200);
     const titles = await page.evaluate(() => [...document.querySelectorAll('#my-list-grid .list-row-title')].map((s) => s.textContent.toLowerCase()));
     check('All + Title is one A–Z', titles.length === 14 && titles.every((v, i) => !i || titles[i - 1].localeCompare(v) <= 0), titles.slice(0, 5).join(','));
+    if (NEW) {
+      await openLibrary(page, { view: 'grid' });
+      const p = await page.evaluate(() => [...document.querySelectorAll('#my-list-grid .list-card')].map((c) => ({
+        title: c.querySelector('.card-title').textContent.toLowerCase(), list: c.querySelector('.card-status')?.textContent.trim() || '' })));
+      check('posters in All: the same A–Z', p.map((x) => x.title).join() === titles.join(), p.slice(0, 5).map((x) => x.title).join(','));
+      check('…and each names its list', p.length === 14 && p.every((x) => x.list) && new Set(p.map((x) => x.list)).size === 6, p.slice(0, 6).map((x) => x.list).join(','));
+    }
     await page.close();
   }
 
@@ -270,6 +327,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
       panel: !!document.querySelector('#my-list-grid .state-panel'),
       inline: !!document.querySelector('#my-list-grid [style]'),
     }));
+    if (NEW) c.count = await shownCount(page);
     check('an empty list counts 0, not blank', c.count === '0', JSON.stringify(c));
     check('the empty list is a state panel, no inline style', c.panel && !c.inline, JSON.stringify(c));
 
@@ -284,6 +342,11 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
       title: document.getElementById('list-status-count').textContent,
       row: !!document.querySelector('#my-list-grid .list-row-wrap[data-media-id="1006"]'),
     }));
+    if (NEW) {
+      after.title = await shownCount(page);
+      after.paused = await page.evaluate(() => document.querySelector('#lib-rail [data-status="PAUSED"] .chip-n').textContent);
+      check('…on the other list\'s tab too', after.paused === '1', after.paused);
+    }
     check('counts follow a status change at once', after.counts.CURRENT === before.CURRENT - 1
       && after.counts.PAUSED === (before.PAUSED || 0) + 1 && after.title === String(before.CURRENT - 1), JSON.stringify({ before, after }));
     check('…and the row leaves Watching', !after.row);
@@ -298,6 +361,11 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     await page.waitForTimeout(1200);
     check('Planning rows show no "behind"', await page.evaluate(() =>
       document.querySelectorAll('#my-list-grid .list-row-wrap').length > 0 && !document.querySelector('#my-list-grid .behind')));
+    if (NEW) {
+      await openLibrary(page, { view: 'grid' });
+      check('Planning posters show nothing waiting', await page.evaluate(() =>
+        document.querySelectorAll('#my-list-grid .list-card').length > 0 && !document.querySelector('#my-list-grid .card-behind, #my-list-grid .poster-plus')));
+    }
     await page.close();
   }
 
@@ -320,6 +388,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     check('Enter opens the show', await page.evaluate(() => topPage()?.id === 'detail-overlay' && topPage()?.key === 1000));
     await page.evaluate(() => { closeAllPages(); state.listStyle = 'grid'; loadMyList(); });
     await page.waitForTimeout(1000);
+    await openLibrary(page, { view: 'grid' });
     const card = await page.evaluate(() => {
       const c = document.querySelector('#my-list-grid .list-card');
       return { role: c.getAttribute('role'), tab: c.tabIndex, id: +c.dataset.mediaId };
@@ -329,6 +398,95 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     await page.keyboard.press(' ');
     await page.waitForTimeout(800);
     check('Space opens it', await page.evaluate((id) => topPage()?.key === id, card.id));
+    if (NEW) {
+      // The + is a button inside a button: its Enter must not open the show.
+      await page.evaluate(() => closeAllPages());
+      await page.waitForTimeout(500);
+      const at = S.entries.get(1000).progress;
+      await page.focus('#my-list-grid .list-card[data-media-id="1000"] .poster-plus');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(800);
+      const k = await page.evaluate(() => ({ open: !!document.querySelector('.overlay.visible'),
+        on: document.activeElement?.closest('[data-media-id]')?.dataset.mediaId }));
+      check('Enter on a poster\'s + logs one episode, opens nothing, and keeps its place',
+        S.entries.get(1000).progress === at + 1 && !k.open && k.on === '1000', `${at} → ${S.entries.get(1000).progress} ${JSON.stringify(k)}`);
+    }
+    await page.close();
+  }
+
+  if (NEW) {
+    // Home logs through the same writes as a swipe, so it owes the same.
+    console.log('New: Home');
+    const card = '#today-body .deck-card[data-media-id="1000"]';
+    const { page, S, ctl, errs } = await boot(b, {}, (S) => { S.entries.get(1000).progress = 2; S.entries.get(1006).progress = 2; });
+    await page.evaluate(() => switchTab('today'));
+    await page.waitForTimeout(1200);
+    check('Home is up, with the show waiting', await homeReady(page) && !!(await page.$(`${card} .deck-watched`)));
+    // The episode Home offers next; it is one more than what's logged.
+    const next = () => page.evaluate((s) => +document.querySelector(`${s} .deck-ep strong`)?.textContent, card);
+    const tap = () => page.evaluate((s) => document.querySelector(`${s} .deck-watched`).click(), card);
+
+    ctl.delay = (n) => (n === 1 ? 1500 : 100);
+    await tap(); await tap();
+    check('two quick taps show at once', await next() === 5, await next());
+    await page.waitForTimeout(2600);
+    check('the server ends where the card says', S.entries.get(1000).progress === 4 && await next() === 5, `server ${S.entries.get(1000).progress}, next ${await next()}`);
+    check('two taps, at most two writes, in order', ctl.muts.length > 0 && ctl.muts.length <= 2 && ctl.muts[ctl.muts.length - 1].progress === 4, JSON.stringify(ctl.muts));
+
+    ctl.delay = null; ctl.reject = true;
+    await tap();
+    await page.waitForTimeout(1200);
+    const said = await toasts(page);
+    check('a rejected tap goes back', await next() === 5, await next());
+    check('…and says so', said.some((t) => /Couldn.t save/.test(t)), JSON.stringify(said));
+    // An Undo left up would take back an episode that was saved earlier.
+    check('…and no longer says it was watched, or offers Undo', !said.some((t) => /watched|Undo/.test(t)), JSON.stringify(said));
+
+    ctl.reject = false; ctl.abort = true;
+    await tap();
+    await page.waitForTimeout(2500);
+    check('a queued tap keeps its value', await next() === 6, await next());
+    check('…and tells the user it will sync', (await toasts(page)).some((t) => /will (sync|retry)/.test(t)), JSON.stringify(await toasts(page)));
+    // The toast goes in seconds; the line stays until it has synced.
+    check('the pending line shows on Home, where it was made', await page.evaluate(() =>
+      [...document.querySelectorAll('#tab-today *')].some((x) => !x.children.length && x.checkVisibility() && /waiting to sync/.test(x.textContent))));
+    ctl.abort = false;
+    await page.evaluate(() => flushPendingWrites());
+    await page.waitForTimeout(800);
+    check('it syncs once back', S.entries.get(1000).progress === 5, JSON.stringify(S.entries.get(1000)));
+
+    // The edit sheet from Home: a list change takes the card off, Undo after
+    // Remove brings it back.
+    await page.evaluate(() => document.querySelector('#today-body [data-edit="1006"]').click());
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.getElementById('list-edit-remove-btn').click());
+    await page.waitForTimeout(1200);
+    const six = '#today-body .deck-card[data-media-id="1006"]';
+    check('Remove from Home takes the card off', !S.entries.has(1006) && !(await page.$(six)) && await homeReady(page));
+    await page.evaluate(() => [...document.querySelectorAll('.toast-action')].filter((x) => x.textContent === 'Undo').pop()?.click());
+    await page.waitForTimeout(1500);
+    check('Undo puts it back, on Home too', S.entries.get(1006)?.progress === 2 && !!(await page.$(six)), JSON.stringify(S.entries.get(1006)));
+    check('no page errors', errs.length === 0, errs.join(' | '));
+    await page.close();
+  }
+  if (NEW) {
+    // The last episode: the card asks for a score. A double tap on Watched
+    // must finish the show, not also score it with whatever lands there.
+    const { page, S } = await boot(b, {}, (S) => { S.finished = 1000; S.entries.get(1000).progress = 11; S.entries.get(1000).score = 0; });
+    await page.evaluate(() => switchTab('today'));
+    await page.waitForTimeout(1200);
+    const card = '#today-body .deck-card[data-media-id="1000"]';
+    await page.evaluate((s) => document.querySelector(s).scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'instant' }), card);
+    await page.waitForTimeout(600);
+    const box = await page.locator(`${card} .deck-watched`).boundingBox();
+    const at = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.click(...at);
+    await page.waitForTimeout(200);
+    await page.mouse.click(...at);
+    await page.waitForTimeout(1200);
+    check('finishing on Home completes the show and asks for a score', S.entries.get(1000).status === 'COMPLETED'
+      && await page.locator(`${card} [data-rate]`).count() === 10, JSON.stringify(S.entries.get(1000)));
+    check('…and a double tap doesn\'t give one', !S.entries.get(1000).score, JSON.stringify(S.entries.get(1000)));
     await page.close();
   }
 
@@ -336,6 +494,11 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
   {
     const { page, ctl } = await boot(b, { listStatus: 'CURRENT' });
     ctl.viewerFails = true;
+    if (NEW) {
+      // The bell lives on Home there: tap the one people tap.
+      await page.evaluate(() => switchTab('today'));
+      check('the bell is on Home', await page.locator('#tab-today #notif-bell').isVisible());
+    }
     await page.evaluate(() => { state.user = null; onNotifBellTap(); });
     await page.waitForTimeout(300);
     check('the bell does not ask a signed-in user to sign in', !(await page.evaluate(() =>

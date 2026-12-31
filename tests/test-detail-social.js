@@ -33,6 +33,7 @@
 //  - a profile opened by id only learns its name and labels scores right
 const { chromium } = require('playwright');
 const { makeState, handler, IMG } = require('./anilist-fake');
+const { NEW } = require('./ui');
 
 let fails = 0;
 const check = (n, ok, d) => {
@@ -578,6 +579,19 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
       scores: [...document.querySelectorAll('#user-list-rows .row-score-user')].map((e) => e.textContent),
       heading: document.querySelector('#user-body h3.section-title')?.textContent }));
     check('profile by id: "Profile", then the name', t0 === 'Profile' && u.title === 'haru_x', `${t0} → ${u.title}`);
+    if (NEW) {
+      // New draws their list as posters unless you chose rows. A poster's
+      // score is theirs when it isn't marked as yours.
+      const p = await page.evaluate(() => [...document.querySelectorAll('#user-list-rows .list-card .card-sub-score')]
+        .map((e) => ({ text: e.textContent, you: e.classList.contains('is-you') })));
+      check('their posters\' scores aren\'t marked as yours', p.length > 0 && p.every((s) => !s.you && !/\byou\b/.test(s.text)), JSON.stringify(p.slice(0, 2)));
+      // Then the same page as rows, opened by id again.
+      await page.evaluate(() => { closeOverlay('user-overlay'); state.libView = 'list'; });
+      await wait(page, 400);
+      await page.evaluate(() => openUser(7003));
+      await wait(page, 1800);
+      u.scores = await page.evaluate(() => [...document.querySelectorAll('#user-list-rows .row-score-user')].map((e) => e.textContent));
+    }
     check('their scores are labelled theirs, not "you"', u.scores.length > 0 && u.scores.every((s) => !/ you$/.test(s)), u.scores.slice(0, 2).join());
     check('profile has a Statistics heading', u.heading === 'Statistics', u.heading);
     check('no page errors', !errors.length, errors.join(' | '));

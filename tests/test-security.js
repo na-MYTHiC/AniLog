@@ -12,7 +12,11 @@
 //     URL smuggled out of a url() is ever requested
 //   - no javascript: href or src, and the trailer iframe is only ever the
 //     embed URL for a valid id
+//
+// New's own screens (Home's deck, queue, Coming up and plans, Library's
+// posters, the episode strip, signed-out Home) get the same treatment.
 const { chromium } = require('playwright');
+const { NEW, openLibrary, homeReady } = require('./ui');
 const { makeState, handler, IMG } = require('./anilist-fake');
 
 let fails = 0;
@@ -129,8 +133,10 @@ function hostile(S, requests) {
 }
 
 const BASE = { theme: 'dark', density: 'comfortable', themeId: 'iris', accent: '#7c5cff', accessToken: 'TOK' };
-async function boot(b, prefs = {}) {
+// `tune` changes the list on the fake server before the app loads.
+async function boot(b, prefs = {}, tune) {
   const S = makeState();
+  if (tune) tune(S);
   const requests = [];
   const page = await b.newPage({ viewport: { width: 393, height: 852 } });
   await page.addInitScript((p) => {
@@ -181,16 +187,107 @@ async function audit(page, requests, where) {
 
 const settle = (page, ms = 700) => page.waitForTimeout(ms);
 
+// An audit of a screen with nothing on it proves nothing: the hostile text has
+// to be there, as text.
+async function reached(page, where, selector) {
+  const n = await page.evaluate((s) => [...document.querySelectorAll(s)]
+    .filter((e) => e.textContent.includes('<img src=x')).length, selector);
+  check(`${where}: the hostile text is on screen, as text`, n > 0, `${n} of ${selector}`);
+}
+
 (async () => {
   const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
 
   console.log('My List, every style');
-  for (const style of ['classic', 'cards', 'ring', 'editorial', 'grid']) {
+  // New has no List Style: its Library is rows or posters.
+  for (const style of NEW ? [] : ['classic', 'cards', 'ring', 'editorial', 'grid']) {
     for (const tint of [false, true]) {
       const { page, requests } = await boot(b, { listStatus: 'CURRENT', listStyle: style, listTint: tint });
       const rows = await page.evaluate(() => document.querySelectorAll('#my-list-grid [data-media-id]').length);
       check(`${style}${tint ? '+tint' : ''}: the list rendered`, rows > 0, `${rows} rows`);
       await audit(page, requests, `${style}${tint ? '+tint' : ''}`);
+      await page.close();
+    }
+  }
+  for (const view of NEW ? ['list', 'grid'] : []) {
+    for (const tint of [false, true]) {
+      const name = `${view === 'grid' ? 'posters' : 'rows'}${tint ? '+tint' : ''}`;
+      const { page, requests, errors } = await boot(b, { listStatus: 'CURRENT', listTint: tint, libView: view });
+      await openLibrary(page, { view });
+      const drawn = view === 'grid' ? '.list-card' : '.list-row-wrap';
+      const rows = await page.evaluate((d) => document.querySelectorAll('#my-list-grid ' + d).length, drawn);
+      check(`${name}: the list rendered`, rows > 0, `${rows} of ${drawn}`);
+      await reached(page, name, `#my-list-grid ${drawn}`);
+      await audit(page, requests, name);
+      check(`${name}: no page errors`, errors.length === 0, errors.join(' | '));
+      await page.close();
+    }
+  }
+
+  if (NEW) {
+    console.log('New: Home');
+    {
+      const { page, requests, errors } = await boot(b);
+      await settle(page, 1200);
+      check('Home fills in', await homeReady(page));
+      const n = await page.evaluate(() => ({
+        cards: document.querySelectorAll('#today-body .deck-card[data-media-id]').length,
+        queue: document.querySelectorAll('#today-body .queue-btn').length,
+        coming: document.querySelectorAll('#today-body .coming-row').length,
+        plans: document.querySelectorAll('#today-plan .card').length,
+        labels: [...document.querySelectorAll('#today-body .queue-btn, #today-body .deck-art')]
+          .filter((e) => e.getAttribute('aria-label').includes('<img src=x')).length,
+      }));
+      check('Home: deck, queue, Coming up and plans rendered', n.cards > 1 && n.queue > 1 && n.coming > 0 && n.plans > 0, JSON.stringify(n));
+      check('Home: hostile titles stay inside the labels', n.labels === n.cards + n.queue, JSON.stringify(n));
+      await reached(page, 'Home deck', '#today-body .deck-title');
+      await reached(page, 'Home Coming up', '#today-body .coming-row');
+      await reached(page, 'Home plans', '#today-plan .card');
+      await audit(page, requests, 'Home');
+      // Logging redraws the card and raises a toast.
+      const before = await page.evaluate(() => document.querySelector('#today-body .deck-ep strong').textContent);
+      await page.evaluate(() => document.querySelector('#today-body .deck-watched').click());
+      await settle(page, 900);
+      const after = await page.evaluate(() => document.querySelector('#today-body .deck-ep strong').textContent);
+      check('Home: an episode was logged', +after === +before + 1, `${before} → ${after}`);
+      await audit(page, requests, 'Home after logging');
+      check('Home: no page errors', errors.length === 0, errors.join(' | '));
+      await page.close();
+    }
+    {
+      // Nothing waiting: the card for what airs next.
+      const { page, requests, errors } = await boot(b, {}, (S) => {
+        for (const e of S.entries.values()) if (e.status === 'CURRENT' || e.status === 'REPEATING') e.progress = 8;
+      });
+      const single = await page.evaluate(() => document.querySelectorAll('#today-body .deck.is-single .deck-card').length);
+      check('Home, caught up: the next-episode card rendered', single === 1, `${single}`);
+      await reached(page, 'Home, caught up', '#today-body .deck-title');
+      await audit(page, requests, 'Home, caught up');
+      check('Home, caught up: no page errors', errors.length === 0, errors.join(' | '));
+      await page.close();
+    }
+    {
+      const { page, requests, errors } = await boot(b, { accessToken: null });
+      await settle(page, 800);
+      const w = await page.evaluate(() => ({ state: document.getElementById('today-body').dataset.state,
+        art: document.querySelectorAll('#today-body .welcome-art img').length }));
+      check('signed-out Home: the welcome, with covers', w.state === 'guest' && w.art > 0, JSON.stringify(w));
+      await audit(page, requests, 'signed-out Home');
+      check('signed-out Home: no page errors', errors.length === 0, errors.join(' | '));
+      await page.close();
+    }
+    {
+      // All: posters name their list, and the + logs from the art.
+      const { page, requests, errors } = await boot(b, { listStatus: 'ALL', libView: 'grid' });
+      await openLibrary(page, { view: 'grid' });
+      const n = await page.evaluate(() => ({ cards: document.querySelectorAll('#my-list-grid .list-card').length,
+        plus: document.querySelectorAll('#my-list-grid .poster-plus').length }));
+      check('posters, All: rendered, with a + on what is waiting', n.cards === 14 && n.plus > 0, JSON.stringify(n));
+      await page.evaluate(() => document.querySelector('#my-list-grid .poster-plus').click());
+      await settle(page, 900);
+      await reached(page, 'posters, All', '#my-list-grid .list-card');
+      await audit(page, requests, 'posters, All, after logging');
+      check('posters, All: no page errors', errors.length === 0, errors.join(' | '));
       await page.close();
     }
   }
@@ -200,6 +297,7 @@ const settle = (page, ms = 700) => page.waitForTimeout(ms);
     const { page, requests, errors } = await boot(b, { listStatus: 'CURRENT' });
     await page.evaluate(() => switchTab('search'));
     await settle(page, 1200);
+    await reached(page, 'search carousels', '#search-pre .card');
     await audit(page, requests, 'search carousels');
     await page.evaluate(() => {
       const i = document.getElementById('search-input');
@@ -207,21 +305,27 @@ const settle = (page, ms = 700) => page.waitForTimeout(ms);
       i.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await settle(page, 1500);
+    await reached(page, 'search results', '#search-grid .card');
     await audit(page, requests, 'search results');
     await page.evaluate(() => openCategory('SCORE_DESC', 'ANIME', 'Top 100', { noSort: true }));
     await settle(page, 1000);
+    await reached(page, 'category', '#category-grid .card');
     await audit(page, requests, 'category');
     await page.evaluate(() => { closeAllPages(); switchTab('seasonal'); });
     await settle(page, 1200);
+    await reached(page, 'seasonal grid', '#seasonal-grid .card');
     await audit(page, requests, 'seasonal grid');
     await page.evaluate(() => document.querySelector('[data-sview="schedule"]')?.click());
     await settle(page, 1200);
+    await reached(page, 'schedule', '#schedule-days .list-row-wrap');
     await audit(page, requests, 'schedule');
     await page.evaluate(() => switchTab('profile'));
     await settle(page, 1200);
+    await reached(page, 'profile', '#tab-profile');
     await audit(page, requests, 'profile');
     await page.evaluate(() => openFollowList('following'));
     await settle(page, 600);
+    await reached(page, 'following list', '#follow-list .follow-row');
     await audit(page, requests, 'following list');
     check('no page errors', errors.length === 0, errors.join(' | '));
     await page.close();
@@ -243,6 +347,11 @@ const settle = (page, ms = 700) => page.waitForTimeout(ms);
     check('only the http(s) streaming link survives, noopener', t.links.length === 1
       && t.links[0].href === 'https://www.netflix.com/x' && /noopener/.test(t.links[0].rel), JSON.stringify(t.links));
     check('relations, recommendations and characters rendered', t.sections.every(Boolean), JSON.stringify(t.sections));
+    await reached(page, 'detail', '#detail-body .detail-top');
+    if (NEW) {
+      const eps = await page.evaluate(() => document.querySelectorAll('#detail-body .eps-row .ep').length);
+      check('the episode strip rendered', eps === 12, `${eps} episodes`);
+    }
 
     await page.evaluate(() => openMedia(1001));
     await settle(page, 1500);
@@ -259,6 +368,7 @@ const settle = (page, ms = 700) => page.waitForTimeout(ms);
     await settle(page, 1200);
     const roles = await page.evaluate(() => document.querySelectorAll('#staff-grid .va-role-row').length);
     check('voice actor roles rendered', roles === 2, `${roles} roles`);
+    await reached(page, 'voice actor', '#staff-grid .va-role-row');
     await audit(page, requests, 'voice actor');
     await page.evaluate(() => openStudio(1, 'Madhouse'));
     await settle(page, 1000);
@@ -280,6 +390,7 @@ const settle = (page, ms = 700) => page.waitForTimeout(ms);
     await audit(page, requests, 'detail friends');
     await page.evaluate(() => document.querySelector('#detail-friends .friend-avatar')?.click());
     await settle(page, 1500);
+    await reached(page, 'user profile', '#user-list-rows [data-media-id]');
     await audit(page, requests, 'user profile');
     await page.evaluate(() => { closeAllPages(); switchTab('social'); });
     await settle(page, 1500);
