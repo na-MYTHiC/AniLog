@@ -224,7 +224,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     await page.evaluate(() => document.getElementById('detail-list-btn').click());
     await page.waitForTimeout(300);
     ctl.delay = () => 1200;
-    await page.evaluate(() => { const s = document.getElementById('list-edit-save-btn'); s.click(); s.click(); });
+    await page.evaluate(() => { document.getElementById('progress-plus').click(); const s = document.getElementById('list-edit-save-btn'); s.click(); s.click(); });
     await page.waitForTimeout(150);
     const busy = await page.evaluate(() => {
       const s = document.getElementById('list-edit-save-btn');
@@ -239,7 +239,7 @@ const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.toa
     await page.evaluate(() => document.getElementById('detail-list-btn').click());
     await page.waitForTimeout(300);
     ctl.delay = () => 1500; ctl.muts.length = 0;
-    await page.evaluate(() => document.getElementById('list-edit-save-btn').click());
+    await page.evaluate(() => { document.getElementById('progress-plus').click(); document.getElementById('list-edit-save-btn').click(); });
     await page.waitForTimeout(100);
     await page.evaluate(() => { closeListEditSheet(); closeAllPages(); switchTab('seasonal'); });
     await page.waitForTimeout(2200);

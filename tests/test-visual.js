@@ -295,10 +295,19 @@ async function drawnContrast(page, sels) {
     // ("12:23 PM · Ep 9 · 3 behind").
     const measure = (sel) => page.evaluate((sel) => {
       const metas = [...document.querySelectorAll(sel + ' .list-row-meta')];
-      const clipped = metas.filter(m => m.scrollHeight > m.clientHeight + 1 || m.scrollWidth > m.clientWidth + 1);
+      // The line drops whole pieces that don't fit ("Ep 9 in 4d 1h") onto a
+      // line that isn't shown. What must never happen is half a piece.
+      const clipped = metas.filter(m => {
+        const box = m.getBoundingClientRect();
+        return [...m.children].some((el, i) => {
+          const r = el.getBoundingClientRect();
+          const dropped = i > 0 && r.top >= box.bottom - 2;
+          return !dropped && (r.right > box.right + 1 || r.bottom > box.bottom + 2);
+        });
+      });
       const behind = [...document.querySelectorAll(sel + ' .behind')].filter(el => {
         const r = el.getBoundingClientRect(), row = el.closest('.list-row-body').getBoundingClientRect();
-        return r.right > row.right + 1 || r.width === 0;
+        return r.right > row.right + 1 || r.width === 0 || r.top >= el.closest('.list-row-meta').getBoundingClientRect().bottom - 2;
       });
       return { n: metas.length, clipped: clipped.map(m => m.textContent.trim()), behind: behind.length };
     }, sel);

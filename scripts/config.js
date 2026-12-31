@@ -78,6 +78,8 @@ const MEDIA_FRAGMENT = `
   averageScore
   format
   episodes
+  # airedCount: an upcoming show's announced run isn't out yet.
+  status
   # Episode currently counting down. Aired = this minus one, which is the
   # only way to get a count for an ongoing show that hasn't announced a
   # total — those had no badge at all before.
@@ -257,6 +259,10 @@ const AIRING_STATUS_OPTIONS = [
   { value: 'FINISHED',         label: 'Finished' },
   { value: 'NOT_YET_RELEASED', label: 'Upcoming' },
 ];
+// What a show's page says. The filter above offers only the first three.
+const AIRING_STATUS_LABELS = {
+  RELEASING: 'Airing', FINISHED: 'Finished', NOT_YET_RELEASED: 'Upcoming', CANCELLED: 'Cancelled', HIATUS: 'On hiatus',
+};
 
 // Buckets rather than a slider: averageScore_greater is a coarse filter and a
 // slider on a phone can't hit a specific value anyway.

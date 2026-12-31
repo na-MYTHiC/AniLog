@@ -121,6 +121,7 @@ Every one of these exists because something shipped broken:
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
 | `test-push` | the push sender run for real against a stand-in AniList and push service: nothing lost or repeated after a hiccup, a dead subscription's alerts reaching its replacement; and the phone's side: renewing a dead subscription, automatic repair, a refused key, the switches |
 | `test-modern` | preferences saved under the old Classic / Modern switch, contrast for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
+| `test-edits` | whose data is whose: an edit never picking up a friend's score or losing yours, Remove and Undo whole, the sheet saving only what changed, edits surviving a closed app, an ended session and a second window; episodes coming out and days turning over while the app is open |
 | `test-speed` | what made the app slow: the hidden Airing tab loading a whole season at launch, lists and Home redrawn when nothing had changed, `:has()` on the root or body (the browser searches the whole page after every change), a long list too big to keep between launches |
 | `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate, watch link, Next), + to Planning, the travelling cover, launch shortcuts, Library, the show page, long shows, scores, the week, notifications, switches, user pages, hostile text, failures, every size and theme. All the other suites run on both designs |
 
@@ -231,7 +232,9 @@ seasons loads only the one you stop on.
 **Writes are ordered, safe and honest.** Writes for one show go out one at a
 time in the order they were made, and the offline queue keeps one coalesced
 write per show, tagged with its account, so an older edit can never land on
-top of a newer one or under someone else's token. A queued write patches every
+top of a newer one or under someone else's token. A write is stored before it
+is sent, so closing the app on a bad connection doesn't lose it, and what's
+waiting survives AniList ending the session (not signing out by hand). A queued write patches every
 cached view at once and replays the same way, firing `anilog-list-entry` so
 open pages repaint. Only list saves and deletes are retried blind; a like or a
 reply that may have reached AniList is read back instead of sent again.

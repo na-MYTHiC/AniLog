@@ -35,10 +35,12 @@
 // from later pages. AniList's popularity and trending orders shift between
 // requests, so page 2 can repeat the end of page 1 — and a studio can be
 // credited twice on one title. The DOM is the record of what's shown, so a
-// superseded request can't poison it the way a shared Set could.
+// superseded request can't poison it the way a shared Set could. The feed's
+// posts are treated the same: new ones push old ones onto the next page.
 function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppend, skeletonFn, emptyMessage) {
   const render = renderer || renderCard;
   const dedupeCards = !renderer;
+  const dedupePosts = typeof renderActivity === 'function' && renderer === renderActivity;
   const sentinel = document.createElement('div');
   sentinel.className = 'scroll-sentinel';
 
@@ -83,9 +85,10 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
   }
 
   function freshOnly(items) {
-    if (!dedupeCards) return items;
-    const seen = new Set(Array.from(
-      grid.querySelectorAll(':scope > .card[data-media-id]'), (el) => el.dataset.mediaId));
+    if (!dedupeCards && !dedupePosts) return items;
+    const seen = new Set(dedupePosts
+      ? Array.from(grid.querySelectorAll(':scope > .activity-card[data-activity-id]'), (el) => el.dataset.activityId)
+      : Array.from(grid.querySelectorAll(':scope > .card[data-media-id]'), (el) => el.dataset.mediaId));
     return items.filter((m) => {
       const key = String(safeId(m?.id));
       if (key === '0' || seen.has(key)) return false;
@@ -429,7 +432,8 @@ function secondsUntilAiring(next) {
 }
 function formatNextEpisode(next) {
   const s = secondsUntilAiring(next);
-  if (s <= 0) return `${next.episode} airs soon`;
+  // Past its time with nothing newer fetched yet: airedCount counts it too.
+  if (s <= 0) return next.airingAt ? `${next.episode} is out` : `${next.episode} airs soon`;
   const d = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
@@ -500,12 +504,13 @@ const APP_LOCALE = 'en-US';
 function scheduleWindow() {
   const sep = UI_NEW ? ', ' : ' · ';
   const days = [];
+  const now = new Date();
+  // Each boundary from its own date. Adding days to a midnight that a clock
+  // change had pushed to 01:00 (Cairo, Santiago) moved all the later ones.
+  const midnight = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
   for (let i = 0; i < 7; i++) {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() + i);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const start = midnight(i);
+    const end = midnight(i + 1);
     const weekday = dateFormat(APP_LOCALE, { weekday: 'long' }).format(start);
     days.push({
       offset: i,
@@ -733,13 +738,17 @@ const LIST_STATUS_BADGES = {
 function airedCount(m) {
   if (!m) return 0;
   const total = m.episodes || 0;
-  const next = m.nextAiringEpisode?.episode;
+  const nx = m.nextAiringEpisode;
+  const next = nx?.episode;
+  // A cached copy outlives its countdown: once the time has passed, that
+  // episode is out. (Cards that fetch only the number have no airingAt.)
+  const out = !!nx?.airingAt && secondsUntilAiring(nx) <= 0;
   let aired;
   // A countdown is authoritative — use it even when it works out to zero,
   // rather than falling through to the total. `aired || m.episodes` did fall
   // through, so a show still waiting on episode 1 advertised its full
   // announced run as already out.
-  if (Number.isFinite(next)) aired = Math.max(next - 1, 0);
+  if (Number.isFinite(next)) aired = Math.max(out ? next : next - 1, 0);
   else if (m.status === 'NOT_YET_RELEASED') aired = 0;
   else aired = total;
   return total > 0 ? Math.min(aired, total) : aired;
@@ -1085,6 +1094,8 @@ function truncateMarkup(text, limit, maxLines) {
     if (sp > limit * 0.6) cut = cut.slice(0, sp);
   }
   if (cut.length >= text.length) return { text, truncated: false };
+  // A centred block cut in half has lost its other ~~~.
+  if ((cut.match(/~~~/g) || []).length % 2) cut = cut.replace(/~~~(?![\s\S]*~~~)/, '');
   // Never end inside a spoiler — what's left of it would show in plain view —
   // nor inside an embed, a link or a tag whose closing half was cut off.
   const open = cut.lastIndexOf('~!');
@@ -1098,6 +1109,21 @@ const MD_LINK_ATTRS = 'target="_blank" rel="noopener noreferrer"';
 function mdLink(href, label) {
   const url = safeHref(href);
   return url ? `<a class="md-link" href="${escapeHtml(url)}" ${MD_LINK_ATTRS}>${label}</a>` : label;
+}
+
+// AniList keeps emoji as numeric entities ("&#128557;"), and swaps ones sent
+// as themselves for "??". Decoded only on the way into escapeHtml, so nothing
+// decoded here can turn into markup.
+function decodeEntities(s) {
+  return String(s)
+    .replace(/&#(?:x([0-9a-f]{1,6})|(\d{1,7}));/gi, (all, hex, dec) => {
+      const n = hex ? parseInt(hex, 16) : parseInt(dec, 10);
+      return n > 0 && n <= 0x10FFFF && !(n >= 0xD800 && n <= 0xDFFF) ? String.fromCodePoint(n) : all;
+    })
+    .replace(/&(lt|gt|quot|apos|nbsp|amp);/g, (_, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', amp: '&' }[n]));
+}
+function encodeEmoji(s) {
+  return Array.from(String(s), (c) => (c.codePointAt(0) > 0xFFFF ? `&#${c.codePointAt(0)};` : c)).join('');
 }
 
 function aniMarkdown(text, opts) {
@@ -1116,7 +1142,7 @@ function aniMarkdown(text, opts) {
   s = s.replace(/~!([\s\S]*?)!~/g, (_, inner) => put(
     `<span class="md-spoiler"><button type="button" class="md-spoiler-btn" aria-expanded="false">Spoiler — tap to show</button>`
     + `<span class="md-spoiler-body" hidden>${aniMarkdown(inner.trim(), opts)}</span></span>`));
-  s = s.replace(/`([^`\n]+)`/g, (_, code) => put(`<code>${escapeHtml(code)}</code>`));
+  s = s.replace(/`([^`\n]+)`/g, (_, code) => put(`<code>${escapeHtml(decodeEntities(code))}</code>`));
   s = s.replace(/img\d*%?\(\s*([^)\s]+)\s*\)/gi, (_, u) => {
     const src = safeImageUrl(u);
     if (!src) return '';
@@ -1129,7 +1155,7 @@ function aniMarkdown(text, opts) {
     return safeHref(href) ? put(mdLink(href, '[YouTube video]')) : '';
   });
   s = s.replace(/webm\(\s*([^)\s]+)\s*\)/gi, (_, u) => (safeHref(u) ? put(mdLink(u, '[video]')) : ''));
-  s = s.replace(/\[([^\]\n]+)\]\(\s*([^)\s]+)\s*\)/g, (_, label, href) => put(mdLink(href, escapeHtml(label))));
+  s = s.replace(/\[([^\]\n]+)\]\(\s*([^)\s]+)\s*\)/g, (_, label, href) => put(mdLink(href, escapeHtml(decodeEntities(label)))));
   s = s.replace(/https?:\/\/[^\s<>"'\u0000]+/gi, (url) => {
     const trail = /[.,!?;:)\]]+$/.exec(url)?.[0] || '';
     const bare = trail ? url.slice(0, -trail.length) : url;
@@ -1137,7 +1163,7 @@ function aniMarkdown(text, opts) {
     return put(mdLink(bare, escapeHtml(label))) + trail;
   });
 
-  s = escapeHtml(s)
+  s = escapeHtml(decodeEntities(s))
     .replace(/~~~([\s\S]*?)~~~/g, '$1')
     .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>')
     .replace(/(__|\*\*)(?=\S)([\s\S]*?\S)\1/g, '<strong>$2</strong>')
@@ -1173,7 +1199,8 @@ function entryProgress(entry) {
   const behind = watching ? Math.max(0, aired - progress) : 0;
   const denom = total > 0 ? total : Math.max(aired, progress, 12);
   const pct = (n) => Math.max(0, Math.min(100, (n / denom) * 100));
-  const nx = m.nextAiringEpisode;
+  // Counted now: AniList's timeUntilAiring is as old as the cached copy.
+  const nx = m.nextAiringEpisode && { ...m.nextAiringEpisode, timeUntilAiring: secondsUntilAiring(m.nextAiringEpisode) };
   return {
     progress, total, aired, behind,
     progressPct: pct(progress),
