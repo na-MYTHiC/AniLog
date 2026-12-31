@@ -31,7 +31,10 @@ AniLog/
 │                           # icon-any-*.png — the glyph on full-bleed black, no
 │                           # plate, which Android draws on the launch screen —
 │                           # plus badge.svg / badge-96.png — the status-bar glyph
+├── CLAUDE.md               # Rules for Claude sessions working here
+├── HANDOFF.md              # Where the work stands and what's next
 ├── tools/
+│   ├── shots/              # Screenshots of every screen, on stand-in data
 │   ├── gen-icons.ps1       # Regenerates every icon-*.png natively at each size
 │   ├── gen-vapid.sh        # Prints a fresh VAPID keypair for push setup
 │   ├── build-new.sh        # Expands new.src.css into new.css
@@ -57,7 +60,7 @@ Not untidiness — each is pinned there:
 
 Scripts share a single global scope (classic `<script>` tags, no modules).
 Load order in `index.html` is significant — `config` → `state` → `api` →
-`render` → `app`.
+`render` → `new` → `app`.
 
 ## Tests
 
