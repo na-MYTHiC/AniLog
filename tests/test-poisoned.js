@@ -2,6 +2,7 @@
 // entry was marked stale (exp: 0), plus whatever shapes those versions wrote.
 // Does the app recover, and how hard does it hit the API doing it?
 const { chromium } = require('playwright');
+const { NEW, openLibrary, homeReady } = require('./ui');
 const { makeState, handler } = require('./anilist-fake');
 let fails=0;
 const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n}${d!==undefined?'  '+d:''}`); };
@@ -32,6 +33,8 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
     const t0=Date.now();
     await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(4000);
+    if (NEW) check('Home fills in', await homeReady(page));
+    await openLibrary(page);
     const rows=await page.evaluate(()=>document.querySelectorAll('#my-list-grid .list-row-wrap').length);
     console.log(`[${variant}]`);
     check('My List renders', rows>0, `rows=${rows}, ${reqs} requests, peak ${peak}, ${Date.now()-t0}ms`);

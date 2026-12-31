@@ -33,6 +33,7 @@
 //  - a profile opened by id only learns its name and labels scores right
 const { chromium } = require('playwright');
 const { makeState, handler, IMG } = require('./anilist-fake');
+const { NEW } = require('./ui');
 
 let fails = 0;
 const check = (n, ok, d) => {
@@ -225,7 +226,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     await wait(page, 300);
     const clearShown = await page.evaluate(() => !document.getElementById('rate-clear-btn').hidden);
     check('Clear score offered when there is a score', clearShown);
-    for (const s of [9, 9, 5]) await page.evaluate((n) => document.querySelector(`.rate-btn[data-score="${n}"]`).click(), s);
+    for (const s of [9, 9, 5]) await page.evaluate((n) => document.querySelector(`#rate-grid .rate-btn[data-score="${n}"]`).click(), s);
     await wait(page, 1800);
     check('three taps, one write', writes(ctl, 'SaveMediaListEntry').length === 1, writes(ctl, 'SaveMediaListEntry').length);
     const pill = await page.evaluate(() => document.querySelector('#detail-score-pill strong').textContent);
@@ -236,10 +237,10 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     ctl.custom = (q) => (q.includes('SaveMediaListEntry') ? { __status: 400 } : undefined);
     await page.evaluate(() => document.getElementById('detail-score-pill').click());
     await wait(page, 300);
-    await page.evaluate(() => document.querySelector('.rate-btn[data-score="3"]').click());
+    await page.evaluate(() => document.querySelector('#rate-grid .rate-btn[data-score="3"]').click());
     await wait(page, 1500);
     const fr = await page.evaluate(() => ({ open: document.getElementById('rate-modal').classList.contains('visible'),
-      enabled: !document.querySelector('.rate-btn').disabled }));
+      enabled: !document.querySelector('#rate-grid .rate-btn').disabled }));
     const t = await toasts(page);
     check('failed rating: toast, modal still open and usable', fr.open && fr.enabled && t.some((x) => /Couldn't save your score/.test(x)), JSON.stringify({ ...fr, t }));
     await page.evaluate(() => closeRateModal());
@@ -247,7 +248,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
 
     // Decimal score lights the nearest button.
     await page.evaluate(() => openRateModal({ id: 1001, title: { userPreferred: 'x' }, mediaListEntry: { status: 'CURRENT', score: 8.5 } }));
-    const cur = await page.evaluate(() => document.querySelector('.rate-btn.current')?.dataset.score);
+    const cur = await page.evaluate(() => document.querySelector('#rate-grid .rate-btn.current')?.dataset.score);
     check('8.5 lights a button', cur === '9', cur);
     await page.evaluate(() => closeRateModal());
 
@@ -259,7 +260,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     const nl = await page.evaluate(() => ({ hint: document.getElementById('rate-modal-hint').textContent,
       clear: document.getElementById('rate-clear-btn').hidden }));
     check('not on list: hint says Planning, no Clear', /Planning/.test(nl.hint) && nl.clear, JSON.stringify(nl));
-    await page.evaluate(() => document.querySelector('.rate-btn[data-score="7"]').click());
+    await page.evaluate(() => document.querySelector('#rate-grid .rate-btn[data-score="7"]').click());
     await wait(page, 1200);
     const added = S.entries.get(1500);
     const label = await page.evaluate(() => document.getElementById('detail-list-label')?.textContent);
@@ -269,6 +270,13 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     // +1 to the last episode: Watching completes, a rewatch stays a rewatch.
     S.entries.get(1000).progress = 11; S.entries.get(1000).status = 'CURRENT';
     S.entries.get(1005).progress = 11; S.entries.get(1005).status = 'REPEATING';
+    if (NEW) {
+      // New only offers +1 for an episode that is out, and 12 isn't yet.
+      await page.evaluate(() => openMedia(1000));
+      await page.waitForFunction(() => document.querySelector('#detail-body .eps') && !document.querySelector('#detail-body .skeleton'), null, { timeout: 70000 });
+      check('no +1 for an episode that isn\'t out', !(await page.$('#detail-plus-btn')));
+      ctl.mediaPatch = () => ({ status: 'FINISHED', nextAiringEpisode: null });
+    }
     for (const id of [1000, 1005]) {
       await page.evaluate((i) => { Object.keys(cache).filter((k) => k.includes('externalLinks')).forEach((k) => { delete cache[k]; }); openMedia(i); }, id);
       // Wait for the button, not a fixed time: by this point the session has
@@ -277,6 +285,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
       await page.evaluate(() => document.getElementById('detail-plus-btn').click());
       await wait(page, 900);
     }
+    if (NEW) ctl.mediaPatch = undefined;
     check('+1 to the end: Watching completes, Rewatching stays',
       S.entries.get(1000).status === 'COMPLETED' && S.entries.get(1005).status === 'REPEATING' && S.entries.get(1005).progress === 12,
       JSON.stringify([S.entries.get(1000), S.entries.get(1005)]));
@@ -578,6 +587,19 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
       scores: [...document.querySelectorAll('#user-list-rows .row-score-user')].map((e) => e.textContent),
       heading: document.querySelector('#user-body h3.section-title')?.textContent }));
     check('profile by id: "Profile", then the name', t0 === 'Profile' && u.title === 'haru_x', `${t0} → ${u.title}`);
+    if (NEW) {
+      // New draws their list as posters unless you chose rows. A poster's
+      // score is theirs when it isn't marked as yours.
+      const p = await page.evaluate(() => [...document.querySelectorAll('#user-list-rows .list-card .card-sub-score')]
+        .map((e) => ({ text: e.textContent, you: e.classList.contains('is-you') })));
+      check('their posters\' scores aren\'t marked as yours', p.length > 0 && p.every((s) => !s.you && !/\byou\b/.test(s.text)), JSON.stringify(p.slice(0, 2)));
+      // Then the same page as rows, opened by id again.
+      await page.evaluate(() => { closeOverlay('user-overlay'); state.libView = 'list'; });
+      await wait(page, 400);
+      await page.evaluate(() => openUser(7003));
+      await wait(page, 1800);
+      u.scores = await page.evaluate(() => [...document.querySelectorAll('#user-list-rows .row-score-user')].map((e) => e.textContent));
+    }
     check('their scores are labelled theirs, not "you"', u.scores.length > 0 && u.scores.every((s) => !/ you$/.test(s)), u.scores.slice(0, 2).join());
     check('profile has a Statistics heading', u.heading === 'Statistics', u.heading);
     check('no page errors', !errors.length, errors.join(' | '));

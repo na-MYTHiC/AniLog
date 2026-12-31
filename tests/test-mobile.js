@@ -9,15 +9,27 @@
 //  - the `hidden` attribute actually hides, for every element that uses it
 //  - index.html carries no inline style attributes
 const { chromium } = require('playwright');
+const { NEW } = require('./ui');
 const fs = require('fs');
 const path = require('path');
-const { makeState, handler } = require('./anilist-fake');
+const { makeState, handler: base, IMG } = require('./anilist-fake');
 
 let fails = 0;
 const check = (n, ok, d) => {
   if (!ok) fails++;
   console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${n}${d !== undefined ? '  ' + d : ''}`);
 };
+
+// The fake has no activity feed, so Friends would be an empty page here.
+const handler = (S) => { const h = base(S); return async (r) => {
+  const u = r.request().url();
+  if (u.startsWith('data:') || u.includes('//localhost:') || !/activities\s*\(/.test(r.request().postData() || '')) return h(r);
+  return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { Page: { pageInfo: { hasNextPage: false },
+    activities: Array.from({ length: 6 }, (_, i) => ({ __typename: 'ListActivity', id: 9000 + i, type: 'ANIME_LIST', status: 'watched episode', progress: String(i + 1),
+      createdAt: Math.floor(Date.now() / 1000) - i * 5400 - 300, likeCount: i, replyCount: i % 3, isLiked: i === 2,
+      user: { id: 7000 + i, name: 'friend_with_a_long_name_' + i, avatar: { medium: IMG, large: IMG } },
+      media: { id: 1000 + i, title: { userPreferred: 'A show whose title is long enough to wrap ' + i }, coverImage: { large: IMG }, type: 'ANIME' } })) } } }) });
+}; };
 
 // 44px is the floor for a standalone control. --tap-sm (36px) is the
 // documented exception for chips and pills that sit several to a row, where
@@ -36,7 +48,12 @@ const TAPPABLE = [
 const SIZES = [[360, 800, 'android 360'], [393, 852, 'iPhone 16'], [412, 915, 'pixel'], [430, 932, 'iPhone Pro Max']];
 
 const VIEWS = [
-  ['home',     () => switchTab('home')],
+  // New opens on Home; Library is the list, drawn as posters or rows.
+  ...(NEW ? [
+    ['home', () => switchTab('today')],
+    ['library, posters', () => { state.libView = 'grid'; syncLibraryView(); switchTab('home'); loadMyList(); }],
+    ['library, rows', () => { state.libView = 'list'; syncLibraryView(); switchTab('home'); loadMyList(); }],
+  ] : [['home', () => switchTab('home')]]),
   ['search',   () => switchTab('search')],
   ['seasonal', () => switchTab('seasonal')],
   ['schedule', () => { state.seasonalView = 'schedule'; switchTab('seasonal'); }],
@@ -142,11 +159,12 @@ const VIEWS = [
 
     const overflow = [];
     const small = [];
+    const bare = [];     // a view with nothing on it would pass anything
     for (const [vname, fn] of VIEWS) {
       await page.evaluate(fn);
       await page.waitForTimeout(1500);
       const r = await page.evaluate(({ TAP_MIN, TAPPABLE }) => {
-        const out = { over: [], small: [] };
+        const out = { over: [], small: [], seen: 0 };
         const frame = document.querySelector('.app').getBoundingClientRect();
         const visible = (el, cs) =>
           cs.display !== 'none' && cs.visibility !== 'hidden' &&
@@ -174,17 +192,24 @@ const VIEWS = [
           if (!visible(el, cs) || cs.pointerEvents === 'none') return;
           const r = el.getBoundingClientRect();
           if (!r.width || !r.height) return;
+          if (!el.closest('.bottombar')) out.seen++;
+          // A poster's name is a text link beside their avatar, which opens the
+          // same person: the avatar is the target, and is measured itself.
+          if (el.matches('.activity-user') && el.closest('.activity-card')?.querySelector('button.activity-avatar')) return;
           if (r.height < TAP_MIN - 0.5 || r.width < TAP_MIN - 0.5) {
             out.small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 2).join('.')} ${Math.round(r.width)}x${Math.round(r.height)}`);
           }
         });
         return out;
       }, { TAP_MIN, TAPPABLE });
+      if (r.seen < 3 || (vname.startsWith('library') && !await page.evaluate((s) => !!document.querySelector(s),
+        vname.endsWith('rows') ? '#my-list-grid .list-row' : '#my-list-grid .list-card'))) bare.push(vname);
       r.over.forEach(x => overflow.push(`${vname}: ${x}`));
       r.small.forEach(x => small.push(`${vname}: ${x}`));
       await page.evaluate(() => { closeTopLayer(); closeTopLayer(); });
       await page.waitForTimeout(200);
     }
+    check('every view had something on it', bare.length === 0, bare.join(', '));
     check('nothing paints outside the app frame', overflow.length === 0,
       [...new Set(overflow)].slice(0, 4).join(' | '));
     check(`every target is at least ${TAP_MIN}px`, small.length === 0,

@@ -1,6 +1,7 @@
 // Add to list, then have AniList rate-limit the refetch — exactly what happens
 // on a real device after a burst of activity.
 const { chromium } = require('playwright');
+const { NEW, openLibrary, homeReady } = require('./ui');
 const { makeState, handler } = require('./anilist-fake');
 let fails=0;
 const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n}${d!==undefined?'  '+d:''}`); };
@@ -24,6 +25,8 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
   await page.waitForTimeout(2500);
   const rows=()=>page.evaluate(()=>document.querySelectorAll('#my-list-grid .list-row-wrap').length);
   const txt=()=>page.evaluate(()=>(document.getElementById('my-list-grid')||{}).textContent||'');
+  if (NEW) check('Home fills in', await homeReady(page));
+  await openLibrary(page);
   console.log('[healthy]'); check('My List has rows', await rows()>0, `rows=${await rows()}`);
 
   // Write, then rate-limit the refetch.
@@ -39,6 +42,11 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
   console.log('[after a write, with the list refetch rate-limited]');
   check('My List still shows the user\'s shows', n>0, `rows=${n}`);
   check('does NOT claim the list is empty', !/is empty/.test(t), /is empty/.test(t)?('shows: '+t.trim().slice(0,60)):'');
+  if (NEW) {
+    // Home asks for the same kind of list, and is refused the same way.
+    await page.evaluate(()=>switchTab('today')); await page.waitForTimeout(2500);
+    check('Home still shows what it had', await homeReady(page));
+  }
   console.log(fails?`\n${fails} FAILURE(S)`:'\nALL PASS');
   await b.close(); process.exit(fails?1:0);
 })();

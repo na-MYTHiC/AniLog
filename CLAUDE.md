@@ -31,14 +31,17 @@ before relying on it.
 ## Checking a change
 
 ```
-bash tests/run.sh                                # every suite; several minutes
+bash tests/run.sh                                # every suite, both designs; about 10 minutes
+bash tests/run.sh new test-list                  # one design and/or some suites
 ROOT=$PWD PORT=8099 node tests/static.js &       # a server, for the two below
 cd tests && ANILOG_BASE=http://localhost:8099 node test-new.js     # New
-cd tests && ANILOG_BASE=http://localhost:8099 node --require ./ui.js test-api.js   # any other suite
+cd tests && ANILOG_BASE=http://localhost:8099 ANILOG_UI=new node --require ./ui.js test-api.js   # any other suite; classic or new
 node tools/shots/shots.js <outdir> [dark|light|amoled] [width] [height]
 ```
 
 For anything visible, take screenshots and look at them. In Claude's cloud
 sessions Playwright is already installed: set
 `NODE_PATH=/opt/node-tools/node_modules`, and never run `playwright install`.
-The suites can run side by side, about four at a time.
+The suites can run side by side, about four at a time. GitHub runs all of them
+on every push. A check has to pass on both designs, or say with `skip()` in
+`tests/ui.js` why it means nothing on one.

@@ -4,6 +4,7 @@
 // twice. Every block is a bug that shipped.
 const { chromium } = require('playwright');
 const { makeState, handler } = require('./anilist-fake');
+const { NEW, openLibrary, homeReady } = require('./ui');
 const path = require('path');
 
 let fails = 0;
@@ -406,7 +407,16 @@ const fail500 = (r) => r.fulfill({ status: 500, contentType: 'application/json',
   console.log('Warm start with a stale list: My List repaints with the refresh');
   {
     const c = await boot(b, { prefs: { ...PREFS, listStatus: 'ALL', listSort: 'UPDATED_TIME_DESC' } });
+    const deckIds = () => c.page.evaluate(() => [...document.querySelectorAll('#today-body .deck-card[data-media-id]')].map(e => e.dataset.mediaId));
+    if (NEW) {
+      const deck = await deckIds();
+      check('Home starts with the two shows about to change', await homeReady(c.page) && deck.includes('1000') && deck.includes('1012'), deck.join());
+    }
+    await openLibrary(c.page);
     await c.page.waitForTimeout(1200);   // the persist write
+    const saved = await c.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('anilog-cache-v1')))
+      .filter(k => k.includes('UPDATED_TIME_DESC')).length);
+    check('the list was saved, to be stale next time', saved > 0, `${saved} saved`);
     // Last opened over 15 minutes ago...
     await c.page.evaluate(() => {
       const p = JSON.parse(localStorage.getItem('anilog-cache-v1'));
@@ -418,6 +428,12 @@ const fail500 = (r) => r.fulfill({ status: 500, contentType: 'application/json',
     c.S.entries.delete(1012);
     await c.page.reload({ waitUntil: 'load' });
     await c.page.waitForTimeout(4000);
+    if (NEW) {
+      // New reopens on Home, whose own list was just as stale.
+      const deck = await deckIds();
+      check('Home repaints with the refresh', deck.length > 0 && !deck.includes('1000') && !deck.includes('1012'), deck.join());
+    }
+    await openLibrary(c.page, { settle: 2500 });
     const dom = await c.page.evaluate(() => {
       const rows = [...document.querySelectorAll('#my-list-grid .list-row-wrap')];
       return { has1012: rows.some(r => r.dataset.mediaId === '1012'),

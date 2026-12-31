@@ -28,6 +28,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { makeState, handler } = require('./anilist-fake');
+const { NEW, openLibrary, homeReady } = require('./ui');
 
 const ROOT = path.join(__dirname, '..');
 const BASE_URL = (process.env.ANILOG_BASE || 'http://localhost:8099') + '/index.html';
@@ -221,17 +222,48 @@ async function boot(b, prefs = PREFS, ctl = {}) {
     check('"English" shows English, falling back to romaji', t.eng === 'Eng' && t.fallback === 'Rom', JSON.stringify(t));
 
     // Nav and segmented controls expose their selected state.
+    const current = () => page.evaluate(() => [...document.querySelectorAll('.nav-btn')].map((n) => n.getAttribute('aria-current')));
+    if (NEW) {
+      const atLaunch = await current();
+      check('Home is the current tab at launch', await homeReady(page) && atLaunch.join() === 'page,,,,', JSON.stringify(atLaunch));
+    }
     await page.evaluate(() => switchTab('search'));
-    const nav = await page.evaluate(() => [...document.querySelectorAll('.nav-btn')].map((n) => n.getAttribute('aria-current')));
+    const nav = await current();
+    // Second in Classic's bar; New has Home and Library before it.
     check('the selected tab carries aria-current="page" (and only it)',
-      nav.filter((x) => x === 'page').length === 1 && nav[1] === 'page', JSON.stringify(nav));
+      nav.filter((x) => x === 'page').length === 1 && nav[NEW ? 2 : 1] === 'page', JSON.stringify(nav));
+    if (NEW) {
+      // Friends lives under You: that tab stays current, and the switch at the
+      // top says which side you're on.
+      await page.evaluate(() => switchTab('profile'));
+      await page.click('#tab-profile [data-you="social"]');
+      await wait(page, 500);
+      const friends = await current();
+      const sides = await page.evaluate(() => ({ tab: state.activeTab,
+        pressed: [...document.querySelectorAll('#tab-social [data-you]')].map((b) => `${b.dataset.you}:${b.getAttribute('aria-pressed')}`).join() }));
+      check('Friends keeps You current, and the switch says Friends is picked',
+        friends.join() === ',,,,page' && sides.tab === 'social' && sides.pressed === 'profile:false,social:true',
+        JSON.stringify({ friends, ...sides }));
+      await openLibrary(page);
+      const chips = await page.evaluate(() => [...document.querySelectorAll('#lib-rail [data-status]')]
+        .filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.status));
+      check('the list picked in Library is pressed (and only it)', chips.join() === 'CURRENT', JSON.stringify(chips));
+      await page.evaluate(() => switchTab('today'));
+      await wait(page, 500);
+      const queue = await page.evaluate(() => [...document.querySelectorAll('#today-body .queue-btn')].map((b) => b.getAttribute('aria-current')));
+      check('Home\'s queue marks the show in front', queue.length > 1 && queue[0] === 'true' && queue.slice(1).every((x) => !x), JSON.stringify(queue));
+    }
     await page.evaluate(() => switchTab('profile'));
     await page.click('#settings-btn');
     await wait(page, 500);
     await page.click('#density-seg [data-density="compact"]');
     const pressed = await page.evaluate(() => [...document.querySelectorAll('#density-seg .seg-btn')].map((x) => x.getAttribute('aria-pressed')));
     check('segmented buttons carry aria-pressed', JSON.stringify(pressed) === '["true","false","false"]', JSON.stringify(pressed));
-    await page.click('.seg[data-notif="like"] [data-on="false"]');
+    // New puts a switch over the two buttons, which stay in charge.
+    const sw = '.seg[data-notif="like"] + [role="switch"]';
+    const swOn = NEW && await page.getAttribute(sw, 'aria-checked');
+    await page.click(NEW ? sw : '.seg[data-notif="like"] [data-on="false"]');
+    if (NEW) check('a notification switch says on, then off', swOn === 'true' && await page.getAttribute(sw, 'aria-checked') === 'false', swOn);
     const notif = await page.evaluate(() => [...document.querySelectorAll('.seg[data-notif="like"] .seg-btn')].map((x) => x.getAttribute('aria-pressed')));
     check('…the notification toggles too', JSON.stringify(notif) === '["false","true"]', JSON.stringify(notif));
 

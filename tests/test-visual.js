@@ -17,7 +17,11 @@
 //  - toasts don't cover the update banner or an open sheet's buttons
 //  - histogram labels sit under their bars
 //  - index.html: every icon-only button and every dialog has a name
+//
+// New draws screens of its own, so there the same rules are also measured on
+// Home's cards, the lit show page, Library's posters and the floating bar.
 const { chromium } = require('playwright');
+const { NEW, openLibrary, homeReady } = require('./ui');
 const fs = require('fs');
 const path = require('path');
 const { makeState, handler } = require('./anilist-fake');
@@ -57,6 +61,50 @@ const CONTRAST_FN = `
   window.__tok = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 `;
 
+// Contrast as drawn, for words on artwork: hides the words, photographs what
+// is behind each one, and compares its worst pixel with the words' colour.
+// Large text (24px, or 18.7px bold) needs 3:1, the rest 4.5:1.
+async function drawnContrast(page, sels) {
+  const items = await page.evaluate((sels) => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    const out = [];
+    for (const sel of sels) for (const el of document.querySelectorAll(sel)) {
+      const range = document.createRange(); range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      if (!el.checkVisibility() || !r.width || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) continue;
+      const cs = getComputedStyle(el), size = parseFloat(cs.fontSize);
+      cx.clearRect(0, 0, 1, 1); cx.fillStyle = cs.color; cx.fillRect(0, 0, 1, 1);
+      const d = [...cx.getImageData(0, 0, 1, 1).data];
+      out.push({ sel, rgba: d, box: [r.left, r.top, r.width, r.height], need: size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700) ? 3 : 4.5 });
+    }
+    return out;
+  }, sels);
+  const hide = await page.addStyleTag({ content: '* { color: transparent !important; transition: none !important; animation: none !important; } svg { visibility: hidden !important; }' });
+  await page.waitForTimeout(150);
+  const shot = (await page.screenshot()).toString('base64');
+  await hide.evaluate((e) => e.remove());
+  const got = await page.evaluate(async ({ items, shot }) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + shot; await img.decode();
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
+    const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    return items.map((it) => {
+      const [x, y, w, h] = it.box.map(Math.round);
+      const d = cx.getImageData(x, y, Math.max(1, w), Math.max(1, h)).data, a = it.rgba[3] / 255;
+      let min = 99;
+      for (let i = 0; i < d.length; i += 4) {
+        const bg = [d[i], d[i + 1], d[i + 2]];
+        const p = lum(bg), q = lum(bg.map((v, k) => v * (1 - a) + it.rgba[k] * a));
+        min = Math.min(min, (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05));
+      }
+      return { sel: it.sel, need: it.need, cr: +min.toFixed(2) };
+    });
+  }, { items, shot });
+  return { seen: new Set(got.map((g) => g.sel)).size, of: sels.length, missing: sels.filter((s) => !got.some((g) => g.sel === s)),
+    low: got.filter((g) => g.cr < g.need).map((g) => `${g.sel}=${g.cr} (needs ${g.need})`) };
+}
+
 (async () => {
   const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
 
@@ -79,6 +127,9 @@ const CONTRAST_FN = `
             accentText: min(__tok('--accent-text')), accentOn: __cr(__tok('--accent'), __tok('--accent-on')),
             danger: min(__tok('--danger')), warn: min(__tok('--warn')), success: min(__tok('--success')),
             badge: __cr(__tok('--badge'), '#ffffff'), fill: min(__tok('--accent')),
+            // New's own two surfaces: the floating bar, and a raised button.
+            bar: UI_NEW ? Math.min(__cr(__tok('--text'), __tok('--bar')), __cr(__tok('--text-dim'), __tok('--bar'))) : 99,
+            raised: UI_NEW ? __cr(__tok('--text'), __tok('--raised')) : 99,
             accent: __tok('--accent-text'), planning: __tok('--st-planning'), body: __tok('--text') };
           out.push(row);
         }
@@ -99,6 +150,10 @@ const CONTRAST_FN = `
     check('the notification badge reads at 4.5:1', bad.length === 0, bad.join(' | '));
     bad = short('fill', 3);
     check('every accent fill (bars, rings) stands out at 3:1 from every surface', bad.length === 0, bad.slice(0, 6).join(' | '));
+    if (NEW) {
+      bad = [...short('bar', 4.5), ...short('raised', 4.5)];
+      check('the nav bar and raised buttons read at 4.5:1', bad.length === 0, bad.slice(0, 6).join(' | '));
+    }
     const pal = await page.evaluate(() => {
       const lab = (h) => {
         const [r, g, b] = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -127,6 +182,40 @@ const CONTRAST_FN = `
       JSON.stringify(snow.map(r => [r.theme, r.accent])));
     check('no page errors while switching themes', errors.length === 0, errors.join(' | '));
     await page.close();
+  }
+
+  if (NEW) {
+    // Words on artwork, over the covers that make it hardest: a white one, and
+    // a black one, whatever the theme.
+    console.log('Words on artwork');
+    for (const theme of ['dark', 'light', 'amoled']) for (const cover of ['#ffffff', '#000000']) {
+      const { page } = await boot(b, { theme });
+      const paint = () => page.evaluate(async (c) => {
+        const src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360"><rect width="240" height="360" fill="${c}"/></svg>`);
+        for (const i of document.querySelectorAll('.deck-art img')) { i.src = src; await i.decode(); }
+        document.querySelectorAll('#detail-body .detail-banner').forEach((x) => { x.style.backgroundImage = `url("${src}")`; });
+        document.querySelectorAll('#detail-body .detail-top').forEach((x) => x.style.setProperty('--ambient', ambientColor(c)));
+        document.documentElement.style.setProperty('--room', ambientColor(c));
+      }, cover);
+      await paint(); await page.waitForTimeout(700);
+      const home = await drawnContrast(page, ['#tab-today .list-bar-title', '.deck-title', '.deck-ep span', '.deck-ep strong', '.deck-ep em', '.deck-watched']);
+      // Caught up: the other words a card can carry.
+      const id = await page.evaluate(() => { const c = document.querySelector('.deck-card .deck-watched').closest('.deck-card'); return c.dataset.mediaId; });
+      for (let i = 0; i < 12 && await page.$(`.deck-card[data-media-id="${id}"] .deck-watched`); i++) { await page.evaluate((i) => document.querySelector(`.deck-card[data-media-id="${i}"] .deck-watched`).click(), id); await page.waitForTimeout(80); }
+      await page.waitForTimeout(500);
+      await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+      const done = await drawnContrast(page, ['.deck-title', '.deck-word', '.deck-line']);
+      check(`${theme}, ${cover === '#ffffff' ? 'white' : 'black'} cover: Home's cards read`,
+        !home.missing.length && !done.missing.length && !home.low.length && !done.low.length, JSON.stringify([home, done]));
+      await page.evaluate(() => openMedia(1001));
+      await page.waitForTimeout(1500);
+      await paint(); await page.waitForTimeout(300);
+      const show = await drawnContrast(page, ['#detail-body .detail-title', '#detail-body .detail-sub span', '#detail-body #detail-list-btn', '#detail-body .eps-head h3', '#detail-body .eps-head span', '#detail-body .ep.is-seen', '#detail-body .ep:not(.is-seen):not(.is-later)']);
+      await page.evaluate(() => { const e = document.querySelector('#detail-body .eps-row'); e.scrollLeft = e.scrollWidth; });
+      const later = await drawnContrast(page, ['#detail-body .ep.is-later']);
+      check(`${theme}, ${cover === '#ffffff' ? 'white' : 'black'} cover: the top of the show page reads`, [show, later].every((x) => !x.missing.length && !x.low.length), JSON.stringify([show, later]));
+      await page.close();
+    }
   }
 
   // ---- theme / density buttons stay in the current theme --------------------
@@ -178,6 +267,21 @@ const CONTRAST_FN = `
       });
       check('overlay headers clear the status bar (back button below the 59px inset)',
         Object.values(r).every(x => x.backTop >= 59), JSON.stringify(r));
+      if (NEW) {
+        const n = await page.evaluate(async () => {
+          const out = {};
+          for (const t of ['today', 'home', 'search', 'seasonal', 'profile', 'social']) {
+            switchTab(t);
+            document.getElementById('content').scrollTop = 0;
+            await new Promise(r => setTimeout(r, 300));
+            const h = [...document.querySelectorAll(`#tab-${t} .list-bar-title`)].find(x => x.checkVisibility());
+            out[t] = h ? Math.round(h.getBoundingClientRect().top) : -1;
+          }
+          return { tops: out, bar: innerHeight - document.querySelector('.bottombar').getBoundingClientRect().bottom };
+        });
+        check('every tab\'s title clears the status bar', Object.values(n.tops).every(y => y >= 59), JSON.stringify(n));
+        check('the floating bar clears the home indicator', n.bar >= 34, JSON.stringify(n));
+      }
     }
     await page.close();
   }
@@ -186,6 +290,7 @@ const CONTRAST_FN = `
   console.log('Layout');
   {
     const { page } = await boot(b, { density: 'spacious', listStyle: 'classic' }, [360, 740]);
+    await openLibrary(page);
     // My List, then the schedule, whose rows carry the longest meta line
     // ("12:23 PM · Ep 9 · 3 behind").
     const measure = (sel) => page.evaluate((sel) => {
@@ -201,9 +306,38 @@ const CONTRAST_FN = `
     await page.evaluate(() => { state.seasonalView = 'schedule'; state.scheduleScope = 'mine'; switchTab('seasonal'); });
     await page.waitForTimeout(1500);
     const sched = await measure('#schedule-days');
+    if (NEW) check('both lists had rows to measure', list.n > 0 && sched.n > 0, `${list.n} and ${sched.n}`);
     const r = { n: list.n + sched.n, clipped: list.clipped.concat(sched.clipped), behind: list.behind + sched.behind };
     check('Spacious 360: no list-row meta is cut off', r.n > 0 && r.clipped.length === 0 && r.behind === 0, JSON.stringify(r));
     await page.close();
+  }
+  if (NEW) {
+    // The lines that say where you are, on what New draws itself.
+    for (const density of ['spacious', 'comfortable', 'compact']) {
+      const { page } = await boot(b, { density }, [360, 740]);
+      const cut = (sels) => page.evaluate((sels) => {
+        const n = {}, bad = [];
+        for (const sel of sels) {
+          const els = [...document.querySelectorAll(sel)].filter(x => x.checkVisibility());
+          n[sel] = els.length;
+          els.forEach((el) => {
+            const box = el.closest('.deck-foot, .coming-row, .list-card').getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(el);
+            const r = range.getBoundingClientRect();
+            if (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + 1 || el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline')
+              bad.push(`${sel} "${el.textContent.trim()}"`);
+          });
+        }
+        return { n, bad };
+      }, sels);
+      const home = await homeReady(page) && await cut(['.deck-ep', '.deck-actions', '.coming-when', '.coming-text span']);
+      await openLibrary(page, { view: 'grid' });
+      await page.evaluate(() => { state.listStatus = 'ALL'; return loadMyList(); });
+      await page.waitForTimeout(800);
+      const lib = await cut(['.list-card .card-sub', '.list-card .card-status']);
+      check(`360px ${density}: nothing cut off on Home's cards or Library's posters`, home && [home, lib].every(x => Object.values(x.n).every(Boolean) && !x.bad.length), JSON.stringify([home, lib]));
+      await page.close();
+    }
   }
   {
     // The reply form, at the narrowest phone and the largest.
@@ -282,6 +416,26 @@ const CONTRAST_FN = `
       return { overBanner, coversSave, saveHit: hit && hit.id };
     });
     check('a toast stacks above the update banner instead of covering it', !t.overBanner, JSON.stringify(t));
+    if (NEW) {
+      // Where New logs: the toast must leave the bar it floats above, and the
+      // banner, alone there too.
+      const h = await page.evaluate(async () => {
+        document.querySelectorAll('.toast').forEach((x) => x.remove());
+        switchTab('today');
+        await new Promise(r => setTimeout(r, 500));
+        const box = (e) => e.getBoundingClientRect();
+        showToast('Something happened');
+        await new Promise(r => setTimeout(r, 400));
+        const nav = box(document.querySelector('.bottombar'));
+        const plain = box([...document.querySelectorAll('.toast.in')].pop());
+        window.anilogShowUpdateBanner();
+        await new Promise(r => setTimeout(r, 400));
+        const banner = box(document.getElementById('update-banner')), above = box([...document.querySelectorAll('.toast.in')].pop());
+        document.getElementById('update-banner').hidden = true;
+        return { nav: nav.top, toast: plain.bottom, banner: [banner.top, banner.bottom], above: above.bottom };
+      });
+      check('on Home, a toast clears the floating bar and the update banner', h.toast <= h.nav && h.banner[1] <= h.nav && h.above <= h.banner[0] + 1, JSON.stringify(h));
+    }
     check('with a sheet open, toasts stay off its buttons and Save takes the tap',
       !t.coversSave && t.saveHit === 'list-edit-save-btn', JSON.stringify(t));
 
@@ -297,6 +451,28 @@ const CONTRAST_FN = `
       return { id: a.id, style: cs.outlineStyle, w: cs.outlineWidth };
     });
     check('keyboard focus draws a ring', ring.style !== 'none' && parseFloat(ring.w) >= 2, JSON.stringify(ring));
+    await page.close();
+  }
+
+  if (NEW) {
+    // The names of what New builds at launch, which the file below doesn't hold.
+    console.log('New\'s own markup');
+    const { page } = await boot(b, {});
+    const bad = [], n = {};
+    for (const [where, go] of [['today', async () => {}], ['library rows', () => openLibrary(page)], ['library posters', () => openLibrary(page, { view: 'grid' })],
+      ...['search', 'seasonal', 'social', 'profile'].map((t) => [t, () => page.evaluate((x) => switchTab(x), t)]), ['show page', () => page.evaluate(() => openMedia(1001))]]) {
+      await go(); await page.waitForTimeout(1200);
+      const r = await page.evaluate(() => {
+        const root = document.querySelector('.overlay.visible') || document.querySelector('#content .tab.active');
+        const btns = [...root.querySelectorAll('button, [role="button"], input')].filter(x => x.checkVisibility());
+        return { n: btns.length,
+          bad: btns.filter(x => !(x.getAttribute('aria-label') || x.textContent || '').trim() || (x.tagName === 'BUTTON' && !x.hasAttribute('type')))
+            .map(x => x.id || x.className || x.tagName) };
+      });
+      n[where] = r.n;
+      if (r.bad.length) bad.push(`${where}: ${[...new Set(r.bad)].slice(0, 4).join(', ')}`);
+    }
+    check('every button on every screen has a name and a type', Object.values(n).every(x => x > 2) && bad.length === 0, bad.join(' | ') || JSON.stringify(n));
     await page.close();
   }
 

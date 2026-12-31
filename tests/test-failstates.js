@@ -1,6 +1,7 @@
 // Every browsing view: when the request FAILS, does it say so, or does it
 // pretend there's nothing there?
 const { chromium } = require('playwright');
+const { NEW } = require('./ui');
 const { makeState, handler } = require('./anilist-fake');
 let fails=0;
 const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n}${d!==undefined?'  '+d:''}`); };
@@ -14,6 +15,8 @@ const FAIL_WORDS=/Couldn't load|Couldn.t load|Retry/i;
     ['genre',     ()=>`openGenre('Action')`,                   '#genre-grid'],
     ['see all',   ()=>`openCategory('Top 100','SCORE_DESC')`,  '#category-grid'],
     ['social',    ()=>`switchTab('social')`,                   '#tab-social'],
+    // Library is a tab New loads on opening; Classic boots on it (test-mylist-fresh).
+    ...(NEW ? [['library', ()=>`switchTab('home')`,            '#my-list-grid']] : []),
   ];
   for (const [name, action, sel] of views) {
     const S=makeState();

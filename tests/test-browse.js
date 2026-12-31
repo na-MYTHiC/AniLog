@@ -17,6 +17,7 @@
 //  - empty seasons, failed first pages, and the arrows' range
 //  - the schedule: day rail, signed-in-but-loading, aired episodes, midnight
 const { chromium } = require(require.resolve('playwright', { paths: [__dirname, '/home/user/AniLog/tests'] }));
+const { NEW } = require('./ui');
 
 const BASE = process.env.ANILOG_BASE || 'http://localhost:8099';
 let fails = 0;
@@ -478,8 +479,10 @@ const searches = (S, pred = () => true) => S.log.filter((l) => /pageInfo \{ hasN
     const airing = [mk(0, t0 + 300), mk(1, t0 + 3 * 3600 + 600), mk(2, t0 + 26 * 3600)];
     const { page, ctx } = await boot(b, { airing, guest: true, clock: start, timezoneId: 'UTC', locale: 'de-DE',
       prefs: { landing: 'seasonal', seasonalView: 'schedule' } });
+    // Classic writes "Today · Wednesday", New "Today, Wednesday".
+    const sep = NEW ? ', ' : ' · ';
     const t1 = await page.evaluate(() => document.querySelector('#schedule-days .section-title')?.textContent);
-    check('day names are English whatever the device locale', t1 === 'Today · Wednesday', t1);
+    check('day names are English whatever the device locale', t1 === `Today${sep}Wednesday`, t1);
     await page.clock.fastForward('03:00:00');
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.waitForTimeout(800);
@@ -488,7 +491,7 @@ const searches = (S, pred = () => true) => S.log.filter((l) => /pageInfo \{ hasN
       ids: [...document.querySelectorAll('#schedule-days .list-row-wrap')].map((e) => +e.dataset.mediaId),
     }));
     check('after midnight, Today is the new day and last night\'s episode is gone',
-      t2.title === 'Today · Thursday' && !t2.ids.includes(5100), JSON.stringify(t2));
+      t2.title === `Today${sep}Thursday` && !t2.ids.includes(5100), JSON.stringify(t2));
     await ctx.close();
   }
 

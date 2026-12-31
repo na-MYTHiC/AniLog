@@ -2,6 +2,8 @@
 // background refresh per key, saturates the 4-slot gate and trips AniList's
 // rate limiter — the app appears to stop loading. Measure the blast radius.
 const { chromium } = require('playwright');
+let fails=0;
+const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n}${d!==undefined?'  '+d:''}`); };
 const mk=(c)=>'data:image/svg+xml;utf8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180"><rect width="120" height="180" fill="${c}"/></svg>`);
 const IMG=mk('#3a3550');
 const media=(i)=>({id:1000+i,title:{userPreferred:'Anime '+i},coverImage:{large:IMG,extraLarge:IMG,color:'#7c5cff'},
@@ -32,18 +34,7 @@ const MEDIA=Array.from({length:12},(_,i)=>media(i));
   await page.evaluate(()=>{const o=document.getElementById('detail-overlay'); o.classList.remove('visible');});
   await page.waitForTimeout(1500);
 
-  const due = () => page.evaluate(()=>{
-    const now=Date.now(); let total=0, stale=0;
-    for (const k of Object.keys(cache)) { total++; }
-    // cacheExpires isn't global; infer staleness by asking the module.
-    return { total };
-  });
   const before = await page.evaluate(()=>Object.keys(cache).length);
-  // Count how many keys a write leaves due for a background refresh, by
-  // calling anilist() for each cached key and seeing how many hit the network.
-  let netCalls = 0;
-  await page.route('**/graphql.anilist.co*', async (r)=>{ netCalls++; await r.continue(); });
-
   await page.evaluate(async()=>{
     await mutateList(`mutation ($mediaId: Int, $status: MediaListStatus) {
       SaveMediaListEntry(mediaId: $mediaId, status: $status) { id status progress score }
@@ -52,28 +43,14 @@ const MEDIA=Array.from({length:12},(_,i)=>media(i));
   await page.waitForTimeout(800);
   const after = await page.evaluate(()=>Object.keys(cache).length);
 
-  // Now re-read every cached query and count how many actually go to network.
-  const hits = await page.evaluate(async()=>{
-    let net=0;
-    const origFetch = window.fetch;
-    window.fetch = (...a)=>{ if(String(a[0]).includes('anilist')) net++; return origFetch(...a); };
-    // Touch each cached key the way a tab revisit would.
-    const keys = Object.keys(cache);
-    for (const k of keys) {
-      const q = k.replace(/^(auth|pub):/,'').replace(/\{.*$/s,'');
-    }
-    await new Promise(r=>setTimeout(r,100));
-    window.fetch = origFetch;
-    return net;
-  });
-
-  console.log(`cached keys before write: ${before}`);
-  console.log(`cached keys after write : ${after}   (MediaListCollection deliberately dropped)`);
-  const staleCount = await page.evaluate(()=>{
-    // Re-derive staleness the same way anilist() does, via a probe read.
-    return typeof cacheExpires !== 'undefined'
-      ? [...cacheExpires.values()].filter(v=>v<=Date.now()).length : 'n/a';
-  });
-  console.log(`keys left DUE for a background refresh: ${staleCount}`);
-  await b.close();
+  // Only the user's own lists may be due after a write: they are what changed.
+  const due = await page.evaluate(()=>[...cacheExpires].filter(([k,v])=>v<=Date.now()).map(([k])=>k));
+  const lists = due.filter(k=>k.includes('MediaListCollection'));
+  check('browsing filled the cache', before>=20, `${before} keys`);
+  check('a write drops nothing that was cached', after>=before, `${before} -> ${after}`);
+  check('the lists are due for a refresh', lists.length>0, `${lists.length}`);
+  check('nothing else is', due.length===lists.length,
+    due.filter(k=>!lists.includes(k)).map(k=>k.replace(/\s+/g,' ').slice(0,60)).join(' | '));
+  console.log(fails?`\n${fails} FAILURE(S)`:'\nALL PASS');
+  await b.close(); process.exit(fails?1:0);
 })();
