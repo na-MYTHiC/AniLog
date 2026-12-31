@@ -4214,6 +4214,13 @@ const LAYER_CLOSERS = {
   'filter-modal':    () => closeFilterModal(),
   'season-modal':    () => closeSeasonModal(),
 };
+// Every sheet and the lightbox. They're painted above the pages, so whatever a
+// tapped notification opens would come up hidden behind them.
+function closeSheets() {
+  Object.keys(LAYER_CLOSERS).forEach((id) => {
+    if (document.getElementById(id)?.classList.contains('visible')) LAYER_CLOSERS[id]();
+  });
+}
 const LAYER_SELECTOR = '.modal-backdrop, .overlay, .lightbox';
 
 function closeTopLayer() {
@@ -6215,6 +6222,8 @@ document.getElementById('update-check-btn')?.addEventListener('click', checkForU
 // activity, and anything else opens the person who caused it. The name may be
 // missing; the profile fetches it (see openUser).
 function openFromNotification({ mediaId, activityId, userId, userName }) {
+  if (!mediaId && !activityId && !userId) return;
+  closeSheets();
   if (mediaId) return openMedia(mediaId);
   if (activityId) return openActivity(activityId);
   if (userId) return openUser(userId, userName || '');
@@ -6230,7 +6239,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   else if (d.type === 'anilog-push-resubscribed') {
     markPushNeedsRelink();
     // Sent with `open` when the re-link notification itself was tapped.
-    if (d.open) openSettings();
+    if (d.open) { closeSheets(); openSettings(); }
   }
 });
 

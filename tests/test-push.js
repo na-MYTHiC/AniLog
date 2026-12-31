@@ -14,6 +14,7 @@
 //    silence the rest
 //  - one phone never ends up on the sender's list twice; the test alert comes
 //    even to a phone that was already on it
+//  - tapping an alert while a sheet is open shows what was tapped
 //  - the switches in Settings reach the sender, and GitHub refusing the key
 //    says so
 const { chromium } = require('playwright');
@@ -252,6 +253,23 @@ const PREFS = { theme: 'dark', themeId: 'iris', accent: '#7c5cff', accessToken: 
     s = await seen(page);
     check('a refused key says so and asks for a new one', s.level === 'bad' && /key/.test(s.text) && /new one/.test(s.auto), JSON.stringify(s));
     check('no page errors', !ctl.errors.length, ctl.errors.join());
+    await ctx.close();
+  }
+
+  console.log('Tapping an alert');
+  {
+    const { ctx, page } = await phone({});
+    const r = await page.evaluate(async () => {
+      openSignInModal();
+      openFromNotification({});
+      const kept = document.getElementById('signin-modal').classList.contains('visible');
+      openFromNotification({ mediaId: 1000 });
+      await new Promise((d) => setTimeout(d, 600));
+      const top = document.elementFromPoint(196, 60);
+      return { kept, sheet: document.getElementById('signin-modal').classList.contains('visible'), onTop: !!top?.closest('#detail-overlay') };
+    });
+    check('with a sheet open, the show comes up in front of it', !r.sheet && r.onTop, JSON.stringify(r));
+    check('…but an alert with nowhere to go closes nothing', r.kept);
     await ctx.close();
   }
 
