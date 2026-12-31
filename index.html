@@ -555,10 +555,33 @@
           <div class="settings-sub settings-notice" id="push-relink-notice" hidden>
             <strong>Push needs re-linking.</strong> Your phone was given a new
             subscription, so the code stored on GitHub is out of date and
-            notifications won't arrive. Open the setup codes below and copy the
-            subscription into <strong>PUSH_SUBSCRIPTION</strong> again.
+            notifications won't arrive. Set up automatic repair below, or copy the
+            subscription from the setup codes into <strong>PUSH_SUBSCRIPTION</strong>.
           </div>
           <button class="btn-primary" type="button" id="push-enable-btn">Enable push notifications</button>
+          <!-- scripts/push-link.js: the phone keeps its own code on GitHub up
+               to date, with a key that can do nothing else. -->
+          <div id="push-auto" hidden>
+            <div class="settings-label">Automatic repair</div>
+            <div class="settings-sub" id="push-auto-sub"></div>
+            <button class="btn-primary stacked-btn" type="button" id="push-auto-toggle">Set up automatic repair</button>
+            <div id="push-auto-setup" class="setup-block" hidden>
+              <div class="settings-sub settings-hint">
+                <strong>1.</strong> Make a key on GitHub. Most of the page is filled in for you.
+                Under <strong>Repository access</strong> choose <strong>Only select
+                repositories</strong> and pick <strong>AniLog</strong>, then tap
+                <strong>Generate token</strong> and copy it.
+              </div>
+              <button class="btn-secondary stacked-btn" type="button" id="push-auto-make">Make the key on GitHub</button>
+              <div class="settings-sub settings-hint settings-hint-after">
+                <strong>2.</strong> Paste it here. It stays on this phone, and can only
+                change AniLog's notification settings on GitHub.
+              </div>
+              <input id="push-auto-key" class="signin-token-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub key">
+              <button class="btn-primary stacked-btn" type="button" id="push-auto-save">Save key</button>
+            </div>
+            <button class="btn-secondary stacked-btn" type="button" id="push-auto-off" hidden>Turn off automatic repair</button>
+          </div>
           <!-- Both GitHub secrets live behind one disclosure, collapsed on
                every load. They're long opaque blobs that matter exactly once
                during setup, and two textareas sitting open made the whole
@@ -1041,6 +1064,7 @@ if ('serviceWorker' in navigator && navigator.serviceWorker) {
 }
 </script>
 <script src="scripts/config.js"></script>
+<script src="scripts/push-link.js"></script>
 <script src="scripts/state.js"></script>
 <script src="scripts/api.js"></script>
 <script src="scripts/render.js"></script>
