@@ -4,6 +4,7 @@
 //    before the first paint; Classic has none of New's page
 //  - Home: what's waiting, one tap to log it, Undo, finishing and rating
 //  - Library: lists, posters and rows, the filter, + on a poster
+//  - watch links, + to Planning, Next, the travelling cover, launch shortcuts
 //  - the show page's episodes; Friends under You; Back; guest; phones, themes
 const fs = require('fs');
 const path = require('path');
@@ -367,6 +368,61 @@ function world() {
     at.compact[k] <= at.comfortable[k] * 0.93 && at.comfortable[k] <= at.spacious[k] * 0.93)
     && at.compact.cols === 4 && at.comfortable.cols === 3 && at.spacious.cols === 2, JSON.stringify(at));
   check('Compact is tighter than Cozy, and Spacious roomier', [0, 1, 2].every((i) => sizes.compact[i] <= sizes.comfortable[i] && sizes.comfortable[i] < sizes.spacious[i]) && sizes.compact[1] < sizes.comfortable[1], JSON.stringify(sizes));
+
+  // Watch from Home, add from a poster, the next show, the cover's trip, launch links
+  {
+    const { p, c, S, errs } = await open({}, { width: 390, height: 844 });
+    await p.waitForSelector('.deck-card[data-media-id]');
+    const pill = await E(p, () => {
+      const L = (url, site) => ({ url, site, type: 'STREAMING' });
+      const at = (m) => { const d = document.createElement('div'); d.innerHTML = watchPillHtml({ id: 1, title: { userPreferred: 'A"<b>' }, ...m }); return d.firstElementChild; };
+      const two = { externalLinks: [L('https://a.example/x', 'Crunchyroll'), L('https://b.example/y', 'Netflix')] };
+      localStorage.removeItem('anilog-watch-site');
+      const first = at(two); localStorage.setItem('anilog-watch-site', 'Netflix');
+      const later = at(two); localStorage.removeItem('anilog-watch-site');
+      return { none: at({ externalLinks: [] }), gone: at({}), bad: at({ externalLinks: [L('javascript:alert(1)', 'Netflix')] }),
+        first: first.href, rel: first.rel, label: first.getAttribute('aria-label'), later: later.href };
+    });
+    check('watch button: only where there is a safe link, and to the service last used', pill.none === null && pill.gone === null && pill.bad === null
+      && pill.first === 'https://a.example/x' && pill.later === 'https://b.example/y' && /noopener/.test(pill.rel) && pill.label === 'Watch A"<b> on Crunchyroll', JSON.stringify(pill));
+
+    await E(p, () => switchTab('search'));
+    await p.waitForSelector('.card-save[data-save="1006"]', { state: 'attached' });
+    const plus = () => p.locator('#tab-search .card-save[data-save="1006"]').first();
+    check('+ is only on shows that are not on the list', await p.locator('.card-save[data-save="1000"]').count() === 0);
+    await plus().scrollIntoViewIfNeeded(); await plus().click();
+    await p.waitForSelector('.toast.is-log');
+    check('+ on a poster adds it to Planning without opening it', S.entries.get(1006)?.status === 'PLANNING'
+      && await p.locator('.overlay.visible').count() === 0 && !await plus().isVisible());
+    await p.locator('.toast.is-log button').click(); await p.waitForTimeout(600);
+    check('and Undo takes it off and brings the + back', !S.entries.has(1006) && await plus().isVisible());
+    await E(p, () => { window.__save = saveListEntry; saveListEntry = async () => ({ errors: [{ message: 'no' }] }); });
+    await plus().click(); await p.waitForTimeout(300);
+    check('if it could not be added, it says so and the + is back', await plus().isVisible() && /Couldn.t add/.test(await p.locator('#toast-stack').innerText()));
+
+    await p.locator('#tab-search .card:not(.spotlight)[data-media-id="1006"] .card-image').first().click({ position: { x: 20, y: 60 } });
+    const flew = await p.waitForSelector('.fly-cover', { state: 'attached', timeout: 1000 }).then(() => true, () => false);
+    await p.waitForTimeout(700);
+    check('the cover travels to the show page and leaves nothing behind', flew && await p.locator('.fly-cover, .is-flying').count() === 0 && await p.locator('#detail-body .detail-cover').isVisible());
+    check('no script errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+  {
+    const { p, c } = await open();
+    await p.waitForSelector('.deck-card[data-media-id]');
+    await p.locator('.deck-watched').first().click();
+    await p.waitForSelector('.deck-next', { timeout: 4000 }).catch(() => {});
+    const to = await p.locator('.deck-next').first().getAttribute('data-queue').catch(() => null);
+    await p.waitForTimeout(900);   // the guard against a second tap
+    await p.locator('.deck-next').first().click(); await p.waitForTimeout(900);
+    const mid = await E(p, (id) => { const r = document.querySelector(`.deck-card[data-media-id="${id}"]`).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }, to);
+    check('caught up: Next goes to a show that has something out', !!to && mid, String(to));
+    await p.goto(BASE + '/index.html?tab=seasonal'); await p.waitForSelector('#tab-seasonal.is-active', { timeout: 4000 }).catch(() => {});
+    check('a home-screen shortcut opens its page and cleans the address', await p.locator('#tab-seasonal').isVisible() && !p.url().includes('tab='), p.url());
+    await p.goto(BASE + '/index.html?tab=nonsense'); await p.waitForSelector('.deck-card[data-media-id]');
+    check('an unknown one just opens the app', await p.locator('#tab-today').isVisible());
+    await c.close();
+  }
 
   await b.close();
   console.log(fail ? `\n${fail} FAILED` : '\nall passed');

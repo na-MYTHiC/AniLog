@@ -379,7 +379,8 @@ const US_STREAMING_SITES = new Set([
   'apple tv+',
   'peacock',
 ]);
-function renderStreamingSection(links) {
+// The services worth a link, one each.
+function watchLinks(links) {
   // http(s) only: a javascript: or data: link is perfectly well-escaped
   // HTML, and escaping is all the href would otherwise get.
   const streaming = (links || []).filter((l) => {
@@ -387,14 +388,17 @@ function renderStreamingSection(links) {
     const key = (l.site || '').toLowerCase().trim();
     return US_STREAMING_SITES.has(key);
   });
-  if (streaming.length === 0) return '';
   const seen = new Set();
-  const unique = streaming.filter((l) => {
+  return streaming.filter((l) => {
     const key = (l.site || l.url).toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+}
+function renderStreamingSection(links) {
+  const unique = watchLinks(links);
+  if (!unique.length) return '';
   const buttons = unique.map((l) => {
     const site = escapeHtml(l.site || 'Watch');
     const color = safeColor(l.color, '');
@@ -2146,7 +2150,7 @@ listSortBtn?.addEventListener('click', () => {
     savePrefs();
     syncListSortLabel();
     if (state.user) loadMyList();
-  }, 'Sort My List', LIST_SORT_OPTIONS);
+  }, UI_NEW ? 'Sort by' : 'Sort My List', LIST_SORT_OPTIONS);
 });
 
 renderListTitle();
@@ -2858,6 +2862,7 @@ const WATCHING_MEDIA = `
   episodes
   status
   nextAiringEpisode { airingAt episode timeUntilAiring }
+  ${UI_NEW ? 'externalLinks { url site type }' : ''}
 `;
 const WATCHING_QUERY = `query ($userId: Int) {
   MediaListCollection(userId: $userId, type: ANIME, status_in: [CURRENT, REPEATING], sort: UPDATED_TIME_DESC) {
@@ -5256,6 +5261,7 @@ async function openMedia(id, opts = {}) {
     titleEl.textContent = (seed && pickTitle(seed.title)) || 'Loading…';
     body.innerHTML = (seed ? detailHeadHtml(seed, true) : detailHeadSkeletonHtml()) + detailSkeletonHtml();
     body.scrollTop = 0;
+    if (UI_NEW) flyCover(body);
   }
 
   const fresh = !!opts.fresh;
@@ -6257,7 +6263,9 @@ async function checkPushHealth() {
   const activityId = parseInt(params.get('activity') || '', 10) || null;
   const userId = parseInt(params.get('user') || '', 10) || null;
   const relink = params.get('relink') === '1';
-  if (!mediaId && !activityId && !userId && !relink && !params.has('repaired')) return;
+  // The home-screen icon's own shortcuts (manifest.json).
+  const tab = ['home', 'search', 'seasonal'].find((t) => t === params.get('tab'));
+  if (!mediaId && !activityId && !userId && !relink && !tab && !params.has('repaired')) return;
 
   // Drop the params before opening, so a refresh doesn't reopen the overlay
   // and the URL doesn't stay dirty.
@@ -6267,7 +6275,8 @@ async function checkPushHealth() {
   // Deferred: the overlay handlers below this line aren't wired yet.
   setTimeout(() => {
     try {
-      if (relink) openSettings();
+      if (tab) switchTab(tab);
+      else if (relink) openSettings();
       else openFromNotification({ mediaId, activityId, userId, userName: params.get('name') || '' });
     } catch (e) { /* boot continues regardless */ }
   }, 0);

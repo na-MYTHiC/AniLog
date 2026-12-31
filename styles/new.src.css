@@ -676,6 +676,57 @@ $N #theme-seg [data-theme="light"] { --tb: #f4f5f6; --tl: #b4bac1; }
 $N #theme-seg [data-theme="dark"] { --tb: #1f2226; --tl: #5b626b; }
 $N #theme-seg [data-theme="amoled"] { --tb: #000; --tl: #4a5058; }
 
+/* ============ ONE TAP FROM A POSTER; WHERE TO WATCH; OPENING A SHOW ============ */
+$N .card-image { position: relative; }
+$N .card-save {
+  position: absolute; right: 0; bottom: 0; z-index: 2;
+  width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center;
+  border: 0; background: none; color: #fff; cursor: pointer;
+}
+$N .card-save::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: rgba(12, 14, 17, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); transition: transform 0.1s ease; }
+$N .card-save svg { position: relative; }
+$N .card-save:active::before { transform: scale(0.88); }
+$N[data-density="compact"] .card-save { width: 38px; height: 38px; }
+$N[data-density="compact"] .card-save svg { width: 15px; height: 15px; }
+$N .card:has(.card-badge-on) .card-save { display: none; }
+
+$N .deck-play {
+  position: absolute; top: calc(var(--kc) * 12px); right: calc(var(--kc) * 12px);
+  display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 24px);
+  min-height: calc(var(--kc) * 44px);
+  padding: 0 calc(var(--kc) * 16px) 0 calc(var(--kc) * 12px);
+  border-radius: 22px;
+  background: rgba(12, 14, 17, 0.74);
+  color: #fff;
+  font-size: calc(var(--kt) * 14.5px); font-weight: 650;
+  text-decoration: none;
+}
+$N .deck-play svg { flex: none; }
+$N .deck-play:active { transform: scale(0.97); }
+$N .deck-play:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radius: 22px; }
+$N .deck-card.is-done .deck-play { display: none; }
+$N .deck-next {
+  width: 100%; min-height: calc(var(--kc) * 50px);
+  padding: 0 18px;
+  border: 0; border-radius: 28px;
+  background: rgba(255, 255, 255, 0.18); color: #fff;
+  font: 650 calc(var(--kt) * 15.5px)/1.2 var(--font);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  cursor: pointer;
+}
+
+$N .fly-cover { position: fixed; z-index: 400; object-fit: cover; pointer-events: none; will-change: left, top, width, height; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+$N .overlay.is-flying { transform: none; transition: opacity 0.16s ease, visibility 0s; }
+$N .overlay.is-flying .detail-cover { opacity: 0; }
+
+/* Statistics read as part of the page, not as a stack of boxes. */
+$N .stat-block { background: none; padding: 0; margin: 0 0 calc(var(--k) * 32px); }
+$N .stat-block .field-label { font-size: var(--h2); }
+/* Nobody's liked or answered it yet: the icon says enough. */
+$N .activity-action-btn[data-count="0"] :is(.like-count, .reply-count) { display: none; }
+
 /* ============ DENSITY ============
    At Spacious every scale is 1, so these change nothing there. */
 @media (max-width: 1023.98px) {
@@ -752,8 +803,7 @@ $N .stat-tile:last-child .stat-tile-value { font-size: calc(var(--kc) * clamp(46
 $N .stat-tile-label,
 $N .stat-legend-row { font-size: calc(var(--kt) * 14.5px); }
 $N .stat-legend-row { min-height: calc(var(--kc) * 44px); }
-$N .stat-block { padding: calc(var(--k) * 16px); margin-bottom: calc(var(--k) * 10px); }
-$N .stat-block .field-label { font-size: calc(var(--kt) * 16px); margin-bottom: calc(var(--k) * 14px); }
+$N .stat-block .field-label { margin-bottom: calc(var(--k) * 14px); }
 
 /* Show page */
 $N .detail-head:not(:has(.detail-titleblock)) { margin-top: calc(var(--k) * -72px); }

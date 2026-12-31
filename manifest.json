@@ -35,6 +35,11 @@
       "purpose": "any"
     }
   ],
+  "shortcuts": [
+    { "name": "Library", "url": "./?tab=home", "icons": [{ "src": "./assets/icons/icon-any-192.png", "sizes": "192x192" }] },
+    { "name": "Search", "url": "./?tab=search", "icons": [{ "src": "./assets/icons/icon-any-192.png", "sizes": "192x192" }] },
+    { "name": "Airing this week", "url": "./?tab=seasonal", "icons": [{ "src": "./assets/icons/icon-any-192.png", "sizes": "192x192" }] }
+  ],
   "categories": [
     "entertainment",
     "lifestyle"
