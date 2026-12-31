@@ -1,8 +1,9 @@
 # Handoff
 
-Written 31 December 2026, at v6.0 (commit `3e3dad5`). That commit is live on
-`main`, and `claude/view-user-apps-stqa9b` is level with it. Nothing is half
-done. Update or delete this file as the work moves on.
+Written 31 December 2026, at v6.0 (commit `3e3dad5`), and checked against the
+code the same day. v6.0 is what's live on `main`; nothing but notes and tools
+has changed since. Nothing is half done. Update or delete this file as the work
+moves on.
 
 ## What the owner wants
 
@@ -51,8 +52,10 @@ roles are listed at the top of `styles/new.src.css`.
 
 Reasons worth keeping: the most common complaint about trackers is how many
 steps logging takes, then a "next" that's wrong or lists episodes that aren't
-out. So logging is one tap with Undo everywhere, Home never offers an unaired
-episode, and scoring is separate from logging. That came from search summaries
+out. So logging is one tap, Home never offers an unaired episode, and scoring is
+separate from logging. Undo follows a log from Home, a Library poster or the
+episode strip; the +1 on the show page and on Library's rows still has none,
+unless it finishes the show from a Library row. That came from search summaries
 of reviews and forum posts, not from user testing.
 
 ## What was checked, and what wasn't
@@ -65,34 +68,46 @@ of reviews and forum posts, not from user testing.
   screenshot uses stand-in data and generated art.
 - **Not checked on a real phone**, installed or in a browser: the floating bar
   against the iPhone home indicator, the strip under the status bar, swiping.
-- With `ANILOG_UI=new`, six older suites fail: poisoned, ratelimit, security,
-  core, detail-social and browse. The failures were read, and each comes from
-  the suite looking for Classic's list rows on the first screen, Classic's
-  score label, or its "Today · Friday" headings. They're gaps in coverage for
-  New, not known bugs.
+- With `ANILOG_UI=new`, 16 of the 22 older suites fail and 6 pass (addtolist,
+  api, failstates, mobile, nav, stampede). Nearly all of it is the suite
+  expecting Classic: its list rows on the first screen, its headings, labels
+  and look. Those are gaps in coverage for New, not known bugs.
+- `visual` did turn up two real, small ones: in dark, three accents (Crimson,
+  Midnight, Iris) sit just under 3:1 against New's lighter surfaces, and in
+  light the green "success" text lands a hair under 4.5:1.
+- **Light theme, show page:** the title is dark text over the lower half of the
+  banner, so a dark banner makes it hard to read. Seen in screenshots.
 
 ## What to do next
 
-The first item needs the owner. The order after it is a suggestion.
+The owner is asked to approve this order before any of it starts. One screen at
+a time, one pull request each, and only one thread in New's files at once.
 
-1. **Hear how New looks on their phone with real covers.** Most useful: is the
-   text on the Home cards readable over bright covers, and does the bottom bar
-   sit right? Fix what they report first.
-2. **Finish the rebuild**: profile and stats, Discover, the lower half of the
-   show page, notifications, settings, then the people and studio pages.
-3. **Cover New with the older suites**: make the six above work on both
-   designs, so rate limits, bad caches and hostile text are tested as
-   thoroughly there.
-4. **Run the tests on GitHub** for every push. The only workflow today is the
-   notification sender, so nothing stops a broken push to `main`.
-5. **Smaller things in New**
-   - The episode strip shows 40 either side of where you are. Beyond that you
-     need the edit sheet, which matters for shows like One Piece.
-   - The show page has three ways to change progress (the list button, +1 and
-     the strip). One could go.
-   - The main font file is 98 KB, against Classic's 20 KB. It could be cut down.
-6. **Decide Classic's future** once New has settled. Keeping both means every
-   shared change has to be checked twice.
+0. **What they report from their phone**, before anything else: is the text on
+   the Home cards readable over real covers, and does the bottom bar sit right?
+1. **Show page.** Readable title in light; where to watch and the trailer moved
+   up from the very bottom; Details stops repeating the facts under the title;
+   the strip reaches every episode of a long show (it shows 40 either side of
+   where you are); Undo on +1. There are three ways to change progress (the
+   list button, +1 and the strip): ask before removing one.
+2. **Discover**: search, results, filters, the rows.
+3. **Airing**: the week and the season grid.
+4. **You**: profile, stats, favourites, friends' activity.
+5. **Notifications**: grouped by day, and what's new marked.
+6. **Settings and the sheets** (edit, rate, filters, sort), with the accent and
+   success colours above.
+7. **Genre, studio, character, staff and user pages.** The screenshot tool has
+   no stand-in data for staff yet, so that page shows its error state.
+8. **Finish**: Undo on Library's rows, and trim the main font file (98 KB,
+   against Classic's 20 KB).
+
+Alongside, in a second thread that stays out of New's files: make the older
+suites work on both designs, starting with ratelimit, poisoned and security,
+then run the tests on GitHub for every push. The only workflow today is the
+notification sender, so nothing stops a broken push to `main`.
+
+Later: **decide Classic's future** once New has settled. Keeping both means
+every shared change has to be checked twice.
 
 ## Already considered
 
