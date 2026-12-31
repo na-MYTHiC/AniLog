@@ -71,21 +71,20 @@ forum posts, not from user testing.
   screenshot uses stand-in data and generated art.
 - **Not checked on a real phone**, installed or in a browser: the floating bar
   against the iPhone home indicator, the strip under the status bar, swiping.
-- With `ANILOG_UI=new`, 16 of the 22 older suites failed at v6.0 and 6 passed
-  (addtolist, api, failstates, mobile, nav, stampede). Nearly all of it is the
-  suite expecting Classic's screens: gaps in coverage for New, not known bugs.
+- Since v6.1 every older suite runs on both designs, and GitHub runs them all
+  on every push (`.github/workflows/tests.yml`). It warns; it doesn't hold back
+  a push to `main`. Checks that mean nothing on one design are printed with
+  `--` and a reason: on New, Classic's list styles and the Grid with cover
+  colours.
 
 ## What to do next
 
 1. **What the owner reports from their phone**, before anything else: is the
    text on the Home cards readable over real covers, and does the bottom bar
    sit right?
-2. **The older suites on both designs**, then the tests on GitHub for every
-   push. A second thread has this. The only workflow today is the notification
-   sender, so nothing stops a broken push to `main`.
-3. **Ask before removing anything.** The show page has three ways to change
+2. **Ask before removing anything.** The show page has three ways to change
    progress (the list button, +1 and the strip); all three are still there.
-4. Later: **decide Classic's future** once New has settled. Keeping both means
+3. Later: **decide Classic's future** once New has settled. Keeping both means
    every shared change has to be checked twice.
 
 ## Already considered
@@ -106,6 +105,6 @@ forum posts, not from user testing.
 - `scripts/new.js`: New's shell, Home, Library, episode strip. Its header lists
   the screens.
 - `grep -n UI_NEW scripts/*.js`: everywhere the shared code differs.
-- `tests/ui.js`: makes the older suites run on Classic.
+- `tests/ui.js`: runs a suite on Classic or on New, with helpers for both.
 - `tools/shots/`: screenshots with believable stand-in data.
 - `README.md`: the AniList client, push notifications, the mobile rules.

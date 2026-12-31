@@ -270,6 +270,13 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     // +1 to the last episode: Watching completes, a rewatch stays a rewatch.
     S.entries.get(1000).progress = 11; S.entries.get(1000).status = 'CURRENT';
     S.entries.get(1005).progress = 11; S.entries.get(1005).status = 'REPEATING';
+    if (NEW) {
+      // New only offers +1 for an episode that is out, and 12 isn't yet.
+      await page.evaluate(() => openMedia(1000));
+      await page.waitForFunction(() => document.querySelector('#detail-body .eps') && !document.querySelector('#detail-body .skeleton'), null, { timeout: 70000 });
+      check('no +1 for an episode that isn\'t out', !(await page.$('#detail-plus-btn')));
+      ctl.mediaPatch = () => ({ status: 'FINISHED', nextAiringEpisode: null });
+    }
     for (const id of [1000, 1005]) {
       await page.evaluate((i) => { Object.keys(cache).filter((k) => k.includes('externalLinks')).forEach((k) => { delete cache[k]; }); openMedia(i); }, id);
       // Wait for the button, not a fixed time: by this point the session has
@@ -278,6 +285,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
       await page.evaluate(() => document.getElementById('detail-plus-btn').click());
       await wait(page, 900);
     }
+    if (NEW) ctl.mediaPatch = undefined;
     check('+1 to the end: Watching completes, Rewatching stays',
       S.entries.get(1000).status === 'COMPLETED' && S.entries.get(1005).status === 'REPEATING' && S.entries.get(1005).progress === 12,
       JSON.stringify([S.entries.get(1000), S.entries.get(1005)]));

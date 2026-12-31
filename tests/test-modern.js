@@ -457,7 +457,7 @@ async function coverLight(page) {
     await page.evaluate(() => { document.getElementById('detail-body').scrollTop = 0; });
     await page.waitForTimeout(200);
     check('and clears again at the top', await page.evaluate(() => document.getElementById('detail-overlay').classList.contains('header-over')));
-    await page.click('#detail-overlay .detail-prop .sub-studio');
+    await page.click(NEW ? '#detail-overlay .sub-studio' : '#detail-overlay .detail-prop .sub-studio');
     await page.waitForTimeout(900);
     check('the Studio property opens the studio', await page.evaluate(() => document.getElementById('studio-overlay').classList.contains('visible')));
     await page.keyboard.press('Escape');
