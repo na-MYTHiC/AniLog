@@ -178,6 +178,13 @@ function world() {
     await E(p, () => { closeListEditSheet(); closeAllPages(); });
     // Library rows
     await E(p, () => { state.libView = 'list'; switchTab('home'); }); await p.waitForSelector('#my-list-grid .row-plus');
+    check('Classic’s list settings don’t follow you here', await E(p, () => {
+      const was = [state.listTint, state.listStyle];
+      state.listTint = true; state.listStyle = 'cards';
+      const cls = myListClass(false);
+      [state.listTint, state.listStyle] = was;
+      return !/tint|cards/.test(cls);
+    }));
     const was = S.entries.get(1001).progress;
     await p.click('#my-list-grid .list-row-wrap[data-media-id="1001"] .row-plus'); await p.waitForTimeout(500);
     const went = S.entries.get(1001).progress === was + 1;

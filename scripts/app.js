@@ -3181,7 +3181,7 @@ function sortListEntries(entries, sort) {
 function myListClass(asGrid) {
   return [asGrid ? 'grid list-grid' : 'list-rows',
     `lst-${currentListStyle()}`,
-    state.listTint ? 'lst-tint' : ''].filter(Boolean).join(' ');
+    state.listTint && !UI_NEW ? 'lst-tint' : ''].filter(Boolean).join(' ');
 }
 
 // opts.fresh: from a Retry tap — skip the cache, go to the network.
