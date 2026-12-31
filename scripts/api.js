@@ -227,7 +227,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // deleted. A deleted row is left in place rather than spliced out: membership
 // changes are what invalidateAfterWrite's refresh is for. Returns whether
 // anything changed.
-function _patchTree(root, patches) {
+function _patchTree(root, patches, rows = true) {
   let changed = false;
   const seen = new Set();
   const visit = (node) => {
@@ -244,12 +244,19 @@ function _patchTree(root, patches) {
     }
     // A MediaList row: it owns `media` and tracks progress itself. Guarded on
     // `progress` so a media node that merely nests another media can't match.
-    if (node.media && patches.get(node.media.id)
+    if (rows && node.media && patches.get(node.media.id)
         && Object.prototype.hasOwnProperty.call(node, 'progress')) {
       const entry = patches.get(node.media.id);
       if (entry.progress !== undefined) node.progress = entry.progress;
       if (entry.status !== undefined) node.status = entry.status;
       if (entry.score !== undefined) node.score = entry.score;
+      changed = true;
+    }
+    // Removed: a row without a status belongs to no list (every reader skips
+    // it). Left as it was, the show was back after an offline relaunch.
+    if (rows && node.media && patches.get(node.media.id) === null
+        && Object.prototype.hasOwnProperty.call(node, 'progress')) {
+      node.status = null;
       changed = true;
     }
     Object.keys(node).forEach((k) => visit(node[k]));
@@ -263,6 +270,17 @@ function _patchTree(root, patches) {
 // journal over it before it is cached is what stops the list snapping back to
 // the old progress (and staying there for the whole TTL).
 let _writeEpoch = 0;
+
+// Whether the list rows in a response are the viewer's own. A friend's list
+// and the activity feed have rows of the same shape: patched like yours, a +1
+// put your progress on their row, and their score came back as yours.
+// (mediaListEntry is always the viewer's, whoever's page it came with.)
+function _ownRows(key) {
+  if (!key) return true;
+  if (/activities\(|Activity\(id/.test(key)) return false;
+  const uid = /"userId":(\d+)/.exec(key)?.[1];
+  return !uid || !state.user?.id || Number(uid) === state.user.id;
+}
 const _journal = [];   // { epoch, at, mediaId, entry }
 const JOURNAL_MS = 2 * 60 * 1000;
 
@@ -280,26 +298,35 @@ function patchCachedListEntry(mediaId, entry, opts = {}) {
     while (_journal.length && (now - _journal[0].at > JOURNAL_MS || _journal.length > 100)) _journal.shift();
   }
   const patches = new Map([[mediaId, entry]]);
-  const touched = Object.keys(cache).filter((k) => _patchTree(cache[k], patches));
+  const touched = Object.keys(cache).filter((k) => _patchTree(cache[k], patches, _ownRows(k)));
   if (touched.length) schedulePersist(touched);
 }
 
-// The viewer's current entry for a show as the cache knows it, or null.
+// The viewer's current entry for a show as the cache knows it, or null. Put
+// together from every copy, the newest last: a browse card holds only the
+// status, and taken alone it read as "no progress, no score".
 function _cachedEntry(mediaId) {
   const seen = new Set();
-  const stack = Object.values(cache);
-  while (stack.length) {
-    const node = stack.pop();
-    if (!node || typeof node !== 'object' || seen.has(node)) continue;
-    seen.add(node);
-    if (Array.isArray(node)) { for (const v of node) stack.push(v); continue; }
-    if (node.id === mediaId && node.mediaListEntry) return { ...node.mediaListEntry };
-    if (node.media && node.media.id === mediaId && node.status) {
-      return { id: node.id, status: node.status, progress: node.progress, score: node.score };
+  let found = null;
+  const add = (e) => {
+    found = found || {};
+    ['id', 'status', 'progress', 'score'].forEach((k) => { if (e[k] !== undefined && e[k] !== null) found[k] = e[k]; });
+  };
+  const keys = Object.keys(cache).sort((a, b) => (cacheExpires.get(a) || 0) - (cacheExpires.get(b) || 0));
+  for (const key of keys) {
+    const rows = _ownRows(key);
+    const stack = [cache[key]];
+    while (stack.length) {
+      const node = stack.pop();
+      if (!node || typeof node !== 'object' || seen.has(node)) continue;
+      seen.add(node);
+      if (Array.isArray(node)) { for (const v of node) stack.push(v); continue; }
+      if (node.id === mediaId && node.mediaListEntry) add(node.mediaListEntry);
+      if (rows && node.media && node.media.id === mediaId && node.status) add(node);
+      for (const k in node) { const v = node[k]; if (v && typeof v === 'object') stack.push(v); }
     }
-    for (const k in node) { const v = node[k]; if (v && typeof v === 'object') stack.push(v); }
   }
-  return null;
+  return found;
 }
 
 // The entry a SaveMediaListEntry's variables describe. scoreRaw is 0–100 on
@@ -331,7 +358,7 @@ function _applyListEntry(mediaId, entry, source) {
 // Replays local knowledge over a response that has just landed: confirmed
 // writes made since the read started, and every write still waiting in the
 // queue (the server doesn't have those yet, so its answer is behind).
-function _overlayLocal(data, sinceEpoch) {
+function _overlayLocal(data, sinceEpoch, key) {
   const patches = new Map();
   for (const j of _journal) if (j.epoch > sinceEpoch) patches.set(j.mediaId, j.entry);
   for (const w of pendingWrites) {
@@ -339,7 +366,7 @@ function _overlayLocal(data, sinceEpoch) {
     if (w.kind === 'delete') patches.set(w.mediaId, null);
     else patches.set(w.mediaId, { ...(patches.get(w.mediaId) || {}), ..._entryFromVars(w.variables) });
   }
-  if (patches.size) _patchTree(data, patches);
+  if (patches.size) _patchTree(data, patches, _ownRows(key));
 }
 
 // ============ OFFLINE WRITE QUEUE ============
@@ -368,6 +395,19 @@ const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const FLUSH_BACKOFF_STEPS = [1, 2.5, 5.6, 11, 22, 37];
 
 let pendingWrites = [];
+// Writes on their way to AniList, stored with the queue until they're answered.
+// On a bad connection that can take half a minute, and closing the app in it
+// used to lose an episode it had just said was watched. Sending one again on
+// the next launch is harmless: they're all SETs.
+const _sending = new Set();
+// The newest value a run of quick taps is waiting to send, by show.
+const _held = new Map();
+let _replay = null;   // the queued write being sent now, to call it off
+function holdWrite(mediaId, vars) {
+  if (vars) _held.set(mediaId, { kind: 'save', mediaId, query: _saveMutation(vars), variables: vars, ts: Date.now(), acct: _acct() });
+  else if (!_held.delete(mediaId)) return;
+  savePendingWrites();
+}
 
 function _acct() {
   return { t: _tokenTag(state.accessToken), u: state.user?.id ?? null };
@@ -384,7 +424,7 @@ function _belongsHere(w) {
   return null;
 }
 
-(function loadPendingWrites() {
+function loadPendingWrites() {
   try {
     const raw = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
     const cutoff = Date.now() - PENDING_TTL_MS;
@@ -398,11 +438,23 @@ function _belongsHere(w) {
         kind: w.kind || (/DeleteMediaListEntry/.test(w.query) ? 'delete' : 'save'),
       }));
   } catch (e) { pendingWrites = []; }
-})();
+}
+loadPendingWrites();
+// A second window (a browser tab beside the installed app) shares the stored
+// queue: an old copy held here was replayed over newer progress, or saved over
+// the other window's edits.
+window.addEventListener('storage', (e) => {
+  if (e.key !== PENDING_KEY) return;
+  loadPendingWrites();
+  // What's being replayed here may be what the other window just replaced.
+  if (_replay) _replay.abort();
+  updatePendingUI();
+});
 
 function savePendingWrites() {
   try {
-    if (pendingWrites.length) localStorage.setItem(PENDING_KEY, JSON.stringify(pendingWrites));
+    const all = [...pendingWrites, ..._sending, ..._held.values()];
+    if (all.length) localStorage.setItem(PENDING_KEY, JSON.stringify(all));
     else localStorage.removeItem(PENDING_KEY);
   } catch (e) { /* quota — the in-memory queue still works this session */ }
 }
@@ -443,7 +495,6 @@ function _enqueue(op) {
       pendingWrites = pendingWrites.filter((w) => !tail.includes(w));
       item.variables = vars;
       item.query = _saveMutation(vars);
-      item.ts = tail[0].ts;
     }
   }
   pendingWrites.push(item);
@@ -457,6 +508,12 @@ function _enqueue(op) {
   savePendingWrites();
   updatePendingUI();
   return item;
+}
+
+// Undoing a removal that hasn't been sent.
+function dropQueuedDelete(mediaId) {
+  pendingWrites = pendingWrites.filter((w) => !(w.mediaId === mediaId && w.kind === 'delete'));
+  savePendingWrites();
 }
 
 function _removeQueued(item) {
@@ -480,10 +537,15 @@ function _withMediaLock(mediaId, fn) {
   return run;
 }
 
-async function _sendListOp(op) {
+async function _sendListOp(op, signal) {
   const meta = {};
-  const data = await anilist(op.query, op.variables, { meta, idempotent: true });
+  const data = await anilist(op.query, op.variables, { meta, idempotent: true, signal });
   const kind = meta.kind;
+  // Nothing there to delete: an earlier try landed and only its reply was
+  // lost. It's gone, which is what was asked.
+  if (op.kind === 'delete' && (kind === 'notfound' || data?.DeleteMediaListEntry?.deleted === false)) {
+    return { data: { DeleteMediaListEntry: { deleted: true } }, kind: 'ok', rejected: false };
+  }
   // A write AniList REJECTED (a validation error, a show that no longer
   // exists) will be rejected on every replay too. `auth` isn't one of those:
   // the session is ending, and signOut() clears the queue itself.
@@ -503,7 +565,9 @@ async function _drainMedia(mediaId) {
     const mine = _belongsHere(item);
     if (mine === false) { _removeQueued(item); continue; }
     if (mine === null) { stopped = 'held'; break; }
-    const r = await _sendListOp(item);
+    const ctrl = _replay = new AbortController();
+    const r = await _sendListOp(item, ctrl.signal);
+    if (_replay === ctrl) _replay = null;
     results.set(item, r);
     if (r.data) {
       _removeQueued(item);
@@ -596,7 +660,16 @@ async function mutateList(query, variables) {
     query,
     variables: wire,
   };
-  const res = mediaId === null ? await _mutateNow(op) : await _withMediaLock(mediaId, () => _mutateNow(op));
+  const stored = { ...op, ts: Date.now(), acct: _acct() };
+  _sending.add(stored);
+  savePendingWrites();
+  let res;
+  try {
+    res = mediaId === null ? await _mutateNow(op) : await _withMediaLock(mediaId, () => _mutateNow(op));
+  } finally {
+    _sending.delete(stored);
+    savePendingWrites();
+  }
   // Piggyback: a successful write proves we're online, so drain anything
   // that piled up earlier (for other shows — this one's went out above).
   if (res.data && pendingWrites.length) flushPendingWrites();
@@ -623,7 +696,7 @@ function flushPendingWrites() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) { _scheduleFlush(); return Promise.resolve(); }
   if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
   _flushPromise = (async () => {
-    let synced = 0, rejected = 0, failed = false;
+    let synced = 0, rejected = 0, failed = false, refused = 0;
     try {
       const mids = [...new Set(pendingWrites.map((w) => w.mediaId))];
       for (const mid of mids) {
@@ -632,7 +705,13 @@ function flushPendingWrites() {
         synced += r.synced;
         rejected += r.rejected;
         // A held write (account not confirmed yet) only blocks its own show.
-        if (r.stopped && r.stopped !== 'held') { failed = true; break; }
+        // So does one AniList keeps answering with an error; a few of those
+        // is AniList being down, and the rest can wait.
+        if (r.stopped && r.stopped !== 'held') {
+          failed = true;
+          refused += 1;
+          if (r.stopped !== 'transient' || refused >= 3) break;
+        }
       }
     } catch (e) {
       failed = true;
@@ -640,7 +719,9 @@ function flushPendingWrites() {
     } finally {
       _flushPromise = null;
       updatePendingUI();
-      if (failed) _scheduleFlush(); else _flushStep = 0;
+      if (!failed) _flushStep = 0;
+      // Not only after a failure: an edit queued while this ran needs one too.
+      if (pendingWrites.length) _scheduleFlush();
       if (synced > 0 && typeof showToast === 'function') {
         showToast(`Synced ${synced} offline ${synced === 1 ? 'change' : 'changes'}`);
         if (typeof loadMyList === 'function' && state.user) loadMyList();
@@ -658,7 +739,8 @@ function flushPendingWrites() {
 // Profile's line and My List's (above the list the edits were made on), and
 // Home's in New.
 function updatePendingUI() {
-  const n = pendingWrites.length;
+  // Signed out by AniList, the queue is kept for this account's return.
+  const n = state.accessToken ? pendingWrites.length : 0;
   ['pending-writes', 'home-pending', 'today-pending'].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -1087,6 +1169,7 @@ function _runQuietNow() {
 // The one way to talk to AniList. Never throws; always resolves (data or null).
 //
 // opts:
+//   priority: 'high' as for a write: a read the user's own edit is waiting on
 //   priority: 'low'  speculative work (prefetch, preload, polls) — runs only
 //                    while the request budget is comfortably clear, and is
 //                    dropped rather than queued when it can't run soon. If a
@@ -1144,7 +1227,7 @@ function _runQuietNow() {
 //                             for a removal. Repaint a detail page from it.
 async function anilist(query, variables = {}, opts = {}) {
   const isMutation = query.trim().startsWith('mutation');
-  const callerPrio = isMutation ? PRIO_WRITE : (opts.priority === 'low' ? PRIO_LOW : PRIO_READ);
+  const callerPrio = isMutation ? PRIO_WRITE : (opts.priority === 'low' ? PRIO_LOW : opts.priority === 'high' ? PRIO_WRITE : PRIO_READ);
   const meta = opts.meta || {};
   const useCache = !isMutation && opts.cache !== false;
   const onFresh = typeof opts.onFresh === 'function' ? opts.onFresh : null;
@@ -1239,7 +1322,7 @@ function _land(flight, query, variables, data, o) {
   if (o.isMutation) return data;
   const good = data && (m.kind === 'ok' || m.kind === 'partial');
   if (good) {
-    _overlayLocal(data, flight.epoch);
+    _overlayLocal(data, flight.epoch, flight.key);
     // Partial data: one alias failed and the rest are fine. The Search tab
     // carries nine carousels in one request — the eight that loaded should
     // still render. But the null is an error, not an answer, so the
@@ -1391,13 +1474,15 @@ async function _runAttempts(flight, query, variables, headers, o) {
       || (viewerQuery && (errStatus.includes(401) || errText.some((t) => /unauthori[sz]ed/i.test(t))));
     if (authError && sentToken) {
       meta.kind = 'auth';
-      signOut();
+      signOut({ expired: true });
       return null;
     }
 
     const data = json && json.data;
     if (status >= 200 && status < 300 && isUsableData(data)) {
-      const partial = errors.length > 0 && Object.values(data).some((v) => v === null);
+      // Any error, not only a null at the top: a null further down was kept as
+      // the answer for fifteen minutes.
+      const partial = errors.length > 0;
       if (isMutation) invalidateAfterWrite();
       meta.kind = partial ? 'partial' : 'ok';
       meta.stale = false;
@@ -1518,12 +1603,19 @@ function signIn() {
 const ACCOUNT_STORAGE_KEYS = [
   PERSIST_KEY, PERSIST_ACCT_KEY, PENDING_KEY, 'anilog-shown-notif-ids', 'anilog-push-relink', 'anilog-push-copied-at',
 ];
-function signOut() {
+// opts.expired: AniList ended the session (tokens last a year), not the user.
+// Edits it never got are kept: each carries its account, and is only ever sent
+// for that one (_belongsHere).
+function signOut(opts = {}) {
+  const keep = opts.expired === true;
+  if (keep) pendingWrites = [...pendingWrites, ..._sending, ..._held.values()];
   state.accessToken = null;
   state.user = null;
   state.recentSearches = [];
   try { savePrefs(); } catch (_) {}
-  pendingWrites = [];
+  _sending.clear();
+  _held.clear();
+  if (!keep) pendingWrites = [];
   if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
   _quiet.forEach((q) => clearTimeout(q.timer));
   _quiet.clear();
@@ -1534,6 +1626,10 @@ function signOut() {
   _persistJson.clear();
   _journal.length = 0;
   ACCOUNT_STORAGE_KEYS.forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+  if (keep) {
+    savePendingWrites();
+    try { sessionStorage.setItem('anilog-expired', String(pendingWrites.length)); } catch (_) {}
+  }
   updatePendingUI();
   window.location.reload();
 }
