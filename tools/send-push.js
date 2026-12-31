@@ -9,7 +9,13 @@
 // Env (all three are repo secrets — nothing else to configure):
 //   ANILIST_TOKEN      AniList access token — reads YOUR notifications
 //   VAPID_PRIVATE_KEY  private half of the VAPID keypair
-//   PUSH_SUBSCRIPTION  one subscription JSON, or a JSON array of them
+//   PUSH_SUBSCRIPTION  one subscription JSON, or a JSON array of them.
+//                      Not needed once a phone links itself (LINKED_VARS)
+// and one that isn't a secret:
+//   LINKED_VARS        the repository's variables as JSON. A phone with
+//                      automatic repair on keeps its own subscription in one
+//                      named PUSH_DEVICE_…, encrypted to the VAPID key
+//                      (scripts/push-link.js)
 //
 // The public half is not an input: it's read out of scripts/config.js, which
 // already has to carry it for the client. Keeping one copy means the pair can
@@ -38,7 +44,6 @@ const HEARTBEAT_SECONDS = 20 * 60;
 // day, ignores the already-sent marker, and — crucially — does NOT advance
 // that marker, so a test can't make the next real run skip anything.
 const RESEND_TODAY = process.env.RESEND_TODAY === 'true';
-const TEST_AGE_SECONDS = 24 * 60 * 60;
 // A quiet day shouldn't leave the test ambiguous, so a resend with nothing to
 // resend sends this instead. Proves the whole chain end to end.
 const TEST_MAX_SEND = 20;
@@ -81,6 +86,10 @@ function readPublicKey() {
 // 404/410 mean the subscription is dead (app deleted, push reset). Nothing to
 // do automatically — it lives in a secret this can't edit — so say so clearly
 // enough to act on.
+// While a phone can repair itself, a dead subscription isn't worth an email:
+// opening the app fixes it. Only after this long does the run fail.
+const LINKED_GRACE_SECONDS = 24 * 60 * 60;
+
 const isExpired = (err) => err.statusCode === 404 || err.statusCode === 410;
 
 function reportSendError(err) {
@@ -92,8 +101,85 @@ function reportSendError(err) {
 }
 
 function parseSubscriptions(raw) {
+  if (!raw) return [];
   const parsed = JSON.parse(raw);
   return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+// ---- Phones that link themselves ----
+// The other half of sealForSender in scripts/push-link.js: ECDH between the
+// phone's one-off key and the VAPID key, HKDF, AES-GCM.
+const LINK_INFO = 'anilog-push-link-v1';
+const fromB64 = (s) => Buffer.from(String(s), 'base64url');
+function openLink(text, publicKey, privateKey) {
+  const { v, k, i, d } = JSON.parse(text);
+  if (v !== 1) throw new Error('unknown link version');
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.setPrivateKey(fromB64(privateKey));
+  const shared = ecdh.computeSecret(fromB64(k));
+  const key = crypto.hkdfSync('sha256', shared, fromB64(publicKey), LINK_INFO, 32);
+  const data = fromB64(d);
+  const box = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key), fromB64(i));
+  box.setAuthTag(data.subarray(-16));
+  return JSON.parse(Buffer.concat([box.update(data.subarray(0, -16)), box.final()]).toString('utf8'));
+}
+
+// Each is { sub, prefs, hello, linked }. A link that can't be read is skipped
+// with a note: one bad variable must not silence every other phone.
+function linkedDevices(raw, publicKey, privateKey) {
+  const out = [];
+  let vars = {};
+  try { vars = JSON.parse(raw || '{}') || {}; } catch (e) { console.error('LINKED_VARS is not JSON — ignoring it.'); }
+  for (const [name, value] of Object.entries(vars)) {
+    if (!/^PUSH_DEVICE_/i.test(name)) continue;
+    try {
+      const { sub, prefs, hello } = openLink(value, publicKey, privateKey);
+      if (!/^https:\/\//.test(sub?.endpoint || '') || !sub.keys) throw new Error('no subscription in it');
+      out.push({ sub, prefs: prefs || {}, hello: !!hello, linked: true });
+    } catch (e) {
+      console.error(`Could not read ${name}: ${e.message}`);
+    }
+  }
+  return out;
+}
+
+// The three switches in Settings → Notifications, as sent by a linked phone.
+const PREF_OF = {
+  AiringNotification: 'episode',
+  ActivityReplyNotification: 'reply',
+  ActivityReplySubscribedNotification: 'reply',
+  ActivityLikeNotification: 'like',
+  ActivityReplyLikeNotification: 'like',
+};
+const wants = (device, n) => (device.prefs || {})[PREF_OF[n.__typename]] !== false;
+
+// Without these a push goes out at normal urgency, which Android may hold back
+// until the phone is next picked up. TTL: past a day it's no longer news.
+const SEND_OPTIONS = { urgency: 'high', TTL: MAX_AGE_SECONDS, timeout: 20000 };
+
+// Sends `items` (oldest first) to one device and says how far it got. `mark`
+// is the id up to which this device is done, so whatever a hiccup at the push
+// service holds back goes out on the next pass, and nothing goes out twice.
+async function deliver(send, device, items, mark) {
+  let sent = 0;
+  for (const n of items) {
+    const payload = toPayload(n);
+    if (payload && wants(device, n)) {
+      payload.url = targetUrl(payload);
+      try {
+        await send(device.sub, JSON.stringify(payload));
+        sent += 1;
+      } catch (err) {
+        reportSendError(err);
+        if (isExpired(err)) return { mark, sent, dead: true };
+        // 400 and 413 are about this one message; sending it again can only
+        // fail again, and would hold up everything behind it.
+        if (err.statusCode !== 400 && err.statusCode !== 413) return { mark, sent, failed: true };
+      }
+    }
+    mark = n.id;
+  }
+  return { mark, sent };
 }
 
 // Thrown when AniList is the problem rather than this setup. Distinguished so
@@ -164,7 +250,9 @@ async function fetchNotifications(token, perPage) {
 
       // 401/403 mean the token is dead: retrying can only produce the same
       // answer, so fail immediately and loudly.
-      if (res.status === 401 || res.status === 403) {
+      // AniList also says it as a 400, "Invalid token", which used to be
+      // reported as a fault of unknown cause.
+      if (res.status === 401 || res.status === 403 || /invalid token/i.test(detail)) {
         throw new SetupError('anilist-token', `${where}. The ANILIST_TOKEN secret has expired or been revoked — copy a new one from the app.`);
       }
 
@@ -273,7 +361,9 @@ async function main() {
   const { ANILIST_TOKEN, VAPID_PRIVATE_KEY, PUSH_SUBSCRIPTION } = process.env;
   const VAPID_PUBLIC_KEY = readPublicKey();
 
-  const missing = Object.entries({ ANILIST_TOKEN, VAPID_PRIVATE_KEY, PUSH_SUBSCRIPTION })
+  const devices = VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY
+    ? linkedDevices(process.env.LINKED_VARS, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY) : [];
+  const missing = Object.entries({ ANILIST_TOKEN, VAPID_PRIVATE_KEY, PUSH_SUBSCRIPTION: PUSH_SUBSCRIPTION || devices.length })
     .filter(([, v]) => !v)
     .map(([k]) => k);
 
@@ -296,22 +386,29 @@ async function main() {
   webpush.setVapidDetails('https://na-mythic.github.io/AniLog/', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
   const state = readState();
-  const subs = parseSubscriptions(PUSH_SUBSCRIPTION);
+  // A phone's own link comes first: it's newer than what was pasted by hand,
+  // and carries the switches.
+  for (const sub of parseSubscriptions(PUSH_SUBSCRIPTION)) {
+    if (!devices.some((d) => d.sub.endpoint === sub?.endpoint)) devices.push({ sub });
+  }
+  const subs = devices.map((d) => d.sub);
+  const send = (sub, body) => webpush.sendNotification(sub, body, SEND_OPTIONS);
 
   if (RESEND_TODAY) console.log('TEST MODE: resending the last 24h, ignoring the sent marker.');
 
   const notifications = await fetchNotifications(ANILIST_TOKEN, PAGE_SIZE);
   if (!notifications.length) console.log('AniList returned no notifications at all.');
 
-  const cutoff = Math.floor(Date.now() / 1000) - (RESEND_TODAY ? TEST_AGE_SECONDS : MAX_AGE_SECONDS);
-  let fresh = notifications
-    .filter((n) => n && (RESEND_TODAY || n.id > state.lastId) && (n.createdAt || 0) >= cutoff)
-    .sort((a, b) => a.id - b.id);   // oldest first, so lastId ends up correct
+  const now = Math.floor(Date.now() / 1000);
+  const recent = notifications
+    .filter((n) => n && n.id && (n.createdAt || 0) >= now - MAX_AGE_SECONDS)
+    .sort((a, b) => a.id - b.id);   // oldest first, so the marks end up correct
 
   // Advance the marker to the newest id we SAW, not just the ones we sent —
   // otherwise anything skipped by the age cutoff gets re-examined forever.
   const newestSeen = Math.max(...notifications.map((n) => n.id || 0), state.lastId);
 
+  let fresh = recent;
   if (RESEND_TODAY && fresh.length > TEST_MAX_SEND) {
     console.log(`${fresh.length} in the last 24h — sending the newest ${TEST_MAX_SEND} so the phone isn't buried.`);
     fresh = fresh.slice(-TEST_MAX_SEND);
@@ -331,7 +428,7 @@ async function main() {
     let ok = 0;
     for (const sub of subs) {
       try {
-        await webpush.sendNotification(sub, JSON.stringify(payload));
+        await send(sub, JSON.stringify(payload));
         ok += 1;
       } catch (err) {
         reportSendError(err);
@@ -341,86 +438,86 @@ async function main() {
     return;   // never touches the marker
   }
 
-  const now = Math.floor(Date.now() / 1000);
-  // What the app's push-health line reads. `subs` are fingerprints of the
-  // subscriptions in the secret; `dead` the ones the push service has refused.
-  const health = (extra) => ({
-    lastId: state.lastId,
-    checkedAt: now,
-    sentAt: state.sentAt || null,
-    subs: subs.map(endpointId),
-    dead: state.dead || [],
-    error: null,
-    ...extra,
-  });
-
-  if (!fresh.length) {
-    const moved = newestSeen !== state.lastId;
-    const due = now - (state.checkedAt || 0) >= HEARTBEAT_SECONDS;
-    // Coming back from an AniList-side error is worth recording at once.
-    const recovered = state.error && state.error !== 'subscription-expired';
-    if (moved || due || recovered) {
-      writeState(health({ lastId: newestSeen, error: state.error === 'subscription-expired' ? state.error : null }));
-    }
-    return;
-  }
-
-  // Per subscription, so one dead phone doesn't hide behind a live one.
-  const delivered = new Map(subs.map((sub) => [endpointId(sub), 0]));
-  const dead = new Set();
-  let sent = 0;
-
-  for (const n of fresh) {
-    const payload = toPayload(n);
-    if (!payload) continue;
-    payload.url = targetUrl(payload);
-    // Android collapses same-tag notifications. On a resend the tags match
-    // ones already delivered, so without this the test would look like
-    // nothing arrived.
-    if (RESEND_TODAY) payload.tag = `${payload.tag}-retest-${Date.now()}`;
-    for (const sub of subs) {
-      const id = endpointId(sub);
-      if (dead.has(id)) continue;
-      try {
-        await webpush.sendNotification(sub, JSON.stringify(payload));
-        sent += 1;
-        delivered.set(id, delivered.get(id) + 1);
-      } catch (err) {
-        reportSendError(err);
-        if (isExpired(err)) dead.add(id);
+  // Android collapses same-tag notifications. On a resend the tags match ones
+  // already delivered, so without a new one the test would look like nothing
+  // arrived. It never touches the marks either, or it would suppress the real
+  // send of anything it just replayed.
+  if (RESEND_TODAY) {
+    let count = 0;
+    for (const n of fresh) {
+      const payload = toPayload(n);
+      if (!payload) continue;
+      payload.url = targetUrl(payload);
+      payload.tag = `${payload.tag}-retest-${Date.now()}`;
+      for (const sub of subs) {
+        try { await send(sub, JSON.stringify(payload)); count += 1; } catch (err) { reportSendError(err); }
       }
     }
-  }
-
-  console.log(`Sent ${sent} notification(s) across ${subs.length} subscription(s).`);
-  // A test must not move the marker, or it would suppress the real send of
-  // anything it just replayed.
-  if (RESEND_TODAY) {
-    console.log('Test mode — leaving the sent marker untouched.');
+    console.log(`Sent ${count} notification(s) across ${subs.length} subscription(s). Test mode — nothing recorded.`);
     return;
   }
 
-  // Nothing reached anyone. The marker used to advance regardless, so every
-  // notification that arrived while the subscription was dead was thrown
-  // away for good. Now it stays put: re-pair the phone and the last day's
-  // worth is delivered.
-  if (sent === 0) {
-    const expired = dead.size === subs.length;
-    const code = expired ? 'subscription-expired' : 'send-failed';
-    const first = state.error !== code;
-    // On the first sighting the catch below records the code and fails the
-    // run; writing it here too would make that look like a repeat.
-    writeState(health({ dead: [...dead], error: expired && first ? (state.error || null) : code }));
-    if (expired && first) {
-      throw new SetupError(code, 'Every push subscription has expired. Open AniLog → Settings → Push notifications, copy the new code and update the PUSH_SUBSCRIPTION secret. Notifications from the last 24 hours will be delivered once it is.');
+  // One mark per device, so a phone that misses something gets it later
+  // without the others hearing it twice. A device not seen before starts where
+  // the last delivery left off: that is what a re-linked phone missed.
+  const marks = {};
+  const dead = [];
+  let sent = 0;
+  let pending = false;   // something is still waiting to be delivered
+  for (const device of devices) {
+    const id = endpointId(device.sub);
+    const from = state.marks?.[id] ?? state.lastId;
+    if (device.hello && !(state.subs || []).includes(id)) {
+      // The answer to "did that work?" just after setting it up.
+      try {
+        await send(device.sub, JSON.stringify({ title: 'AniLog', body: 'Alerts are working on this phone.', tag: 'push-linked', url: './' }));
+      } catch (err) { reportSendError(err); }
     }
-    return;
+    const items = recent.filter((n) => n.id > from);
+    const res = await deliver(send, device, items, from);
+    sent += res.sent;
+    const wasDead = !items.length && (state.dead || []).includes(id);
+    if (res.dead || wasDead) dead.push(id);
+    if (res.dead || res.failed) pending = true;
+    marks[id] = res.dead || res.failed ? res.mark : newestSeen;
+  }
+  if (sent) console.log(`Sent ${sent} notification(s) across ${subs.length} subscription(s).`);
+
+  // With no phone reachable the shared mark stays put, so re-linking delivers
+  // the last day's worth. It used to advance regardless, and everything that
+  // arrived while the subscription was dead was thrown away.
+  const ids = subs.map(endpointId);
+  const live = ids.filter((id) => !dead.includes(id));
+  const expired = !live.length;
+  const lastId = live.length ? Math.max(...live.map((id) => marks[id])) : (pending ? state.lastId : newestSeen);
+  const error = expired ? 'subscription-expired' : (pending && !sent && live.every((id) => marks[id] !== newestSeen) ? 'send-failed' : null);
+  const errorSince = error ? (state.error === error && state.errorSince) || now : null;
+
+  // What the app's push-health line reads. `subs` are fingerprints of the
+  // subscriptions held here; `dead` the ones the push service has refused.
+  const next = {
+    lastId, marks, checkedAt: now, sentAt: sent ? now : (state.sentAt || null),
+    subs: ids, dead, error, errorSince,
+    reported: !!error && state.error === error && state.reported !== false,
+  };
+
+  let report = false;
+  if (expired && !next.reported) {
+    const grace = devices.some((d) => d.linked) ? LINKED_GRACE_SECONDS : 0;
+    report = now - errorSince >= grace;
+    next.reported = report;
   }
 
-  writeState(health({ lastId: newestSeen, sentAt: now, dead: [...dead] }));
+  // Unchanged but for the time: only worth a write as a heartbeat.
+  const same = (o) => JSON.stringify({ ...o, checkedAt: 0 });
+  if (same(next) !== same(state) || now - (state.checkedAt || 0) >= HEARTBEAT_SECONDS) writeState(next);
+  if (report) {
+    console.error('Every push subscription has expired. Open AniLog: with automatic repair on, it fixes this by itself. Otherwise copy the new code from Settings → Push notifications into the PUSH_SUBSCRIPTION secret. Notifications from the last 24 hours will be delivered once it is.');
+    process.exit(1);
+  }
 }
 
-module.exports = { toPayload, decodeEntities, targetUrl };
+module.exports = { toPayload, decodeEntities, targetUrl, openLink, linkedDevices, deliver };
 if (require.main !== module) return;
 
 main().catch((err) => {
