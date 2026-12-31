@@ -462,7 +462,7 @@ async function coverLight(page) {
     check('the Studio property opens the studio', await page.evaluate(() => document.getElementById('studio-overlay').classList.contains('visible')));
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
-    await page.click('#detail-overlay .detail-prop .genre-pill');
+    await page.click(NEW ? '#detail-overlay .detail-info .genre-pill' : '#detail-overlay .detail-prop .genre-pill');
     await page.waitForTimeout(900);
     check('a Genre property opens the genre', await page.evaluate(() => document.getElementById('genre-overlay').classList.contains('visible')));
     await page.keyboard.press('Escape');
