@@ -483,7 +483,7 @@ function stopTrailers(root) {
 // Light it's the deeper lightColor — Snow's pale blue swatch used to sit next
 // to every control turning slate.
 function themeSwatchColor(t) {
-  return (state.theme === 'light' && t?.lightColor) || t?.color || state.accent;
+  return t ? accentFace(t) : state.accent;
 }
 
 function openThemeModal() {
@@ -504,9 +504,10 @@ function closeThemeModal() {
 
 function buildThemeList() {
   const list = document.getElementById('theme-list');
+  const current = findAccent(state.themeId, !UI_NEW)?.id;
   const check = '<svg class="theme-option-check" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
   const option = (t) => {
-    const on = state.themeId === t.id;
+    const on = t.id === current;
     return `
     <button class="theme-option${on ? ' active' : ''}" type="button" data-theme-id="${escapeHtml(t.id)}" aria-pressed="${on}">
       <span class="theme-option-swatch" style="--swatch:${escapeHtml(safeColor(themeSwatchColor(t)))}">${on ? check : ''}</span>
@@ -515,8 +516,9 @@ function buildThemeList() {
   };
   const group = (label, themes) => `
     <div class="theme-group" role="group" aria-label="${label}">${themes.map(option).join('')}</div>`;
-  list.innerHTML = group('Bright', THEMES.filter(t => !t.soft))
-    + '<div class="theme-group-label" aria-hidden="true">Soft</div>' + group('Soft', THEMES.filter(t => t.soft));
+  const all = accentList(!UI_NEW);
+  list.innerHTML = UI_NEW ? group('Accents', all) : group('Bright', all.filter(t => !t.soft))
+    + '<div class="theme-group-label" aria-hidden="true">Soft</div>' + group('Soft', all.filter(t => t.soft));
 }
 // Delegated: the list is rebuilt on every open.
 document.getElementById('theme-list')?.addEventListener('click', (e) => {
@@ -539,7 +541,7 @@ function selectTheme(id) {
 // a theme change, since Light swaps every swatch to its lightColor.
 function updateThemeStripUI() {
   const triggerSwatch = document.getElementById('theme-trigger-swatch');
-  const active = THEMES.find(t => t.id === state.themeId);
+  const active = findAccent(state.themeId, !UI_NEW);
   if (triggerSwatch) triggerSwatch.style.setProperty('--swatch', safeColor(themeSwatchColor(active)));
   document.getElementById('theme-name').textContent = active?.name || 'Iris';
 }
@@ -548,11 +550,11 @@ updateThemeStripUI();
 document.getElementById('theme-picker-row').addEventListener('click', openThemeModal);
 
 // Sync other segmented controls to saved state
-syncSegState('theme-seg', 'theme', state.theme);
+syncSegState('theme-seg', 'theme', !UI_NEW && isLightTheme() ? 'light' : state.theme);
 syncSegState('density-seg', 'density', state.density);
 syncSegState('list-style-seg', 'style', LIST_STYLES.includes(state.listStyle) ? state.listStyle : 'classic');
 syncSegState('list-tint-seg', 'tint', state.listTint ? 'on' : 'off');
-syncSegState('landing-seg', 'landing', state.landing);
+syncLanding();
 syncSegState('lang-seg', 'lang', state.preferEnglish ? 'english' : 'romaji');
 syncSegState('relations-seg', 'relations', state.strictRelations ? 'strict' : 'all');
 syncSegState('rotation-seg', 'rotation', state.allowRotation ? 'auto' : 'locked');
@@ -572,7 +574,7 @@ let tabsBooted = false;
 function switchTab(tab) {
   const content = document.getElementById('content');
   // A landing tab saved by an older build that no longer exists.
-  if (!document.getElementById('tab-' + tab)) tab = 'home';
+  if (!document.getElementById('tab-' + tab) || (tab === 'today' && state.hideHome)) tab = 'home';
   if (tabsBooted && tab === state.activeTab) {
     content.scrollTo({ top: 0, behavior: scrollBehavior() });
     return;
@@ -5753,8 +5755,8 @@ document.querySelectorAll('#list-tint-seg .seg-btn').forEach(b => {
 
 document.querySelectorAll('#landing-seg .seg-btn').forEach(b => {
   b.addEventListener('click', () => {
-    syncSegState('landing-seg', 'landing', b.dataset.landing);
     state.landing = b.dataset.landing;
+    syncLanding();
     savePrefs();
   });
 });

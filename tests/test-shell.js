@@ -330,8 +330,9 @@ async function boot(b, prefs = PREFS, ctl = {}) {
       const list = document.getElementById('theme-list'), o = [...list.querySelectorAll('.theme-option')].map(e => e.getBoundingClientRect());
       return { n: o.length, scrolls: list.scrollHeight - list.clientHeight, small: Math.min(...o.map(r => Math.min(r.width, r.height))) };
     });
-    check('every accent is in view at once, each a full tap target', fit.n === 24 && fit.scrolls <= 1 && fit.small >= 44, JSON.stringify(fit));
-    check('Light shows the swatch the theme actually applies (Snow\'s lightColor)', picker.swatch === 'rgb(59, 85, 119)', picker.swatch);
+    check('every accent is in view at once, each a full tap target', fit.n === (NEW ? 44 : 24) && fit.scrolls <= 1 && fit.small >= 44, JSON.stringify(fit));
+    check('Light shows the swatch the theme actually applies (Snow\'s lightColor; on New, a pale accent stays itself)',
+      picker.swatch === (NEW ? 'rgb(168, 199, 250)' : 'rgb(59, 85, 119)'), picker.swatch);
     await page.focus('#theme-list .theme-option[data-theme-id="forest"]');
     await page.keyboard.press('Enter');
     await wait(page, 400);

@@ -41,7 +41,23 @@ window.addEventListener('load', () => {
 // The tab a launch opens on and Back returns to. "Home" is My List on Classic.
 function landingTab() {
   const t = state.landing || 'home';
-  return UI_NEW && t === 'home' ? 'today' : t;
+  // Classic has three; anything New added opens its List.
+  if (!UI_NEW) return ['search', 'seasonal'].includes(t) ? t : 'home';
+  if (t === 'home') return state.hideHome ? 'home' : 'today';
+  return t === 'library' ? 'home' : t;
+}
+function syncLanding() {
+  const tab = landingTab();
+  syncSegState('landing-seg', 'landing', UI_NEW && tab === 'home' ? 'library' : tab === 'today' ? 'home' : tab);
+}
+// With Home off, Library is the first tab and carries the bell.
+function applyHomePage() {
+  const off = !!state.hideHome;
+  document.querySelector('.nav-btn[data-tab="today"]').hidden = off;
+  document.querySelector('#landing-seg [data-landing="home"]').hidden = off;
+  const bell = document.getElementById('notif-bell');
+  if (off) document.getElementById('list-actions').after(bell);
+  else document.querySelector('#tab-today .list-bar').appendChild(bell);
 }
 // The nav button that stands for a tab: Friends lives under You.
 function navTabFor(tab) { return UI_NEW && tab === 'social' ? 'profile' : tab; }
@@ -82,7 +98,6 @@ function buildNewShell() {
       <div class="pending-writes" id="today-pending" role="status" hidden></div>
       <div id="today-body"></div>
     </section>`);
-  document.querySelector('#tab-today .list-bar').appendChild($('notif-bell'));
 
   // Library: the title is the title, and the lists are a row of tabs.
   const libBar = document.querySelector('#tab-home .list-bar');
@@ -158,9 +173,35 @@ function buildNewShell() {
 
   // Settings: names that match, and nothing that only Classic uses.
   const land = $('landing-seg');
-  land.querySelector('[data-landing="home"]').textContent = 'Home';
-  land.querySelector('[data-landing="search"]').textContent = 'Discover';
-  land.querySelector('[data-landing="seasonal"]').textContent = 'Airing';
+  land.innerHTML = [['home', 'Home'], ['library', 'Library'], ['search', 'Discover'], ['seasonal', 'Airing'], ['profile', 'You'], ['social', 'Friends']]
+    .map(([v, l]) => `<button class="seg-btn" type="button" data-landing="${v}">${l}</button>`).join('');
+  land.setAttribute('aria-label', 'Startup page');
+  const landRow = land.closest('.settings-row');
+  landRow.querySelector('.settings-label').textContent = 'Startup page';
+  landRow.querySelector('.settings-sub').textContent = 'What opens first, and where Back returns to';
+  html(landRow, 'beforebegin', `
+    <div class="settings-row">
+      <div>
+        <div class="settings-label">Home page</div>
+        <div class="settings-sub">Up next, Coming up and your plans</div>
+      </div>
+      <button class="switch" id="home-switch" type="button" role="switch" aria-label="Home page" aria-checked="${!state.hideHome}"></button>
+    </div>`);
+  $('home-switch').addEventListener('click', () => {
+    state.hideHome = !state.hideHome;
+    savePrefs();
+    $('home-switch').setAttribute('aria-checked', String(!state.hideHome));
+    applyHomePage();
+    syncLanding();
+    if (state.hideHome && state.activeTab === 'today') switchTab(landingTab());
+  });
+  applyHomePage();
+
+  // Off-white, beside Light.
+  const light = document.querySelector('#theme-seg [data-theme="light"]');
+  html(light, 'afterend', '<button class="seg-btn" type="button" data-theme="paper">Paper</button>');
+  light.closest('.settings-row').querySelector('.settings-sub').textContent = 'Light, off-white, dark, or true black for OLED screens';
+
   const styleGroup = $('list-style-seg').closest('.settings-group');
   styleGroup.hidden = true;
   if (styleGroup.previousElementSibling?.matches('.section-header')) styleGroup.previousElementSibling.hidden = true;
@@ -450,7 +491,7 @@ function ambientColor(hex) {
   if (!m) return 'var(--bg)';
   const c = [0, 2, 4].map((i) => parseInt(m[1].substr(i, 2), 16));
   const lum = (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) || 1;
-  const light = state.theme === 'light';
+  const light = isLightTheme();
   const out = light ? c.map((v) => 255 - (255 - v) * 0.34) : c.map((v) => v * Math.min(1, 78 / lum));
   return `rgb(${out.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(', ')})`;
 }

@@ -8,7 +8,7 @@
 <!-- The build this HTML belongs to. Must equal VERSION in sw.js: the worker
      refuses to install a shell whose HTML names another build, so one
      version's page never runs on another's scripts. Bump both together. -->
-<meta name="anilog-build" content="anilog-v141">
+<meta name="anilog-build" content="anilog-v142">
 <!-- The saved theme, applied before the first frame. app.js does this too,
      but only once every script has loaded — until then the page painted in
      the default Dark and then switched, so an AMOLED launch went black
@@ -17,12 +17,16 @@
   try {
     var p = JSON.parse(localStorage.getItem('anilog-prefs') || '{}');
     var t = p.theme;
+    // Paper, the off-white, is Light with other surfaces, and New's only.
+    var paper = t === 'paper';
+    if (paper) t = 'light';
     if (t) document.documentElement.setAttribute('data-theme', t);
     // New or Classic (Settings, Appearance). New is anything but 'classic'.
     var classic = p.ui === 'classic';
     document.documentElement.setAttribute('data-ui', classic ? 'classic' : 'new');
     var bg = (classic ? { light: '#ffffff', amoled: '#000000' }[t] || '#131316'
-      : { light: '#f4f5f6', amoled: '#000000' }[t] || '#15171a');
+      : { light: paper ? '#f6f1e8' : '#f4f5f6', amoled: '#000000' }[t] || '#15171a');
+    document.documentElement.toggleAttribute('data-paper', paper && !classic);
     document.querySelector('meta[name="theme-color"]').setAttribute('content', bg);
   } catch (e) {}
 </script>
@@ -652,7 +656,7 @@
             <div class="settings-label">App version</div>
             <!-- The check's result has its own line, so it never replaces the
                  version number. -->
-            <div class="settings-sub">v6.7</div>
+            <div class="settings-sub">v6.8</div>
             <div class="settings-sub" id="update-status" role="status"></div>
           </div>
           <button class="btn-secondary" type="button" id="update-check-btn">Check for updates</button>
@@ -682,7 +686,7 @@
       </div>
 
       <div class="app-footer">
-        AniLog · v6.7 · Powered by AniList
+        AniLog · v6.8 · Powered by AniList
       </div>
     </div>
   </div>

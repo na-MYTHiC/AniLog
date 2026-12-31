@@ -565,8 +565,8 @@ const LANDING = NEW ? 'today' : 'home';
     const t = await page.evaluate(() => ({
       nav: [...document.querySelectorAll('.nav-btn')].map(n => n.textContent.trim()),
       landing: [...document.querySelectorAll('[data-landing]')].map(l => {
-        const tab = l.dataset.landing === 'home' ? 'today' : l.dataset.landing;
-        return [l.textContent.trim(), document.querySelector(`.nav-btn[data-tab="${tab}"]`)?.textContent.trim()];
+        const tab = { home: 'today', library: 'home' }[l.dataset.landing] || l.dataset.landing;
+        return [l.textContent.trim(), document.querySelector(tab === 'social' ? '[data-you="social"]' : `.nav-btn[data-tab="${tab}"]`)?.textContent.trim()];
       }),
     }));
     check('every tab has its own name', t.nav.length === 5 && t.nav.every(Boolean) && new Set(t.nav).size === 5, t.nav.join());

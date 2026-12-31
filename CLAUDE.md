@@ -37,7 +37,7 @@ bash tests/run.sh new test-list                  # one design and/or some suites
 ROOT=$PWD PORT=8099 node tests/static.js &       # a server, for the two below
 cd tests && ANILOG_BASE=http://localhost:8099 node test-new.js     # New
 cd tests && ANILOG_BASE=http://localhost:8099 ANILOG_UI=new node --require ./ui.js test-api.js   # any other suite; classic or new
-node tools/shots/shots.js <outdir> [dark|light|amoled] [width] [height]
+node tools/shots/shots.js <outdir> [dark|light|paper|amoled] [width] [height]
 ```
 
 For anything visible, take screenshots and look at them. In Claude's cloud
