@@ -22,7 +22,7 @@
 // The push subscription's upkeep, shared with the page.
 importScripts('./scripts/config.js', './scripts/push-link.js');
 
-const VERSION = 'anilog-v138';
+const VERSION = 'anilog-v139';
 const SHELL = [
   './',
   './index.html',

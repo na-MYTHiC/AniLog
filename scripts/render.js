@@ -172,8 +172,11 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
   // The sentinel is within the observer's margin of the visible area.
   function nearEnd() {
     if (!sentinel.isConnected || !scrollContainer) return false;
+    // In a hidden tab or overlay the sentinel measures 0,0, which read as "in
+    // view": every launch, the idle Seasonal preload fetched the whole season
+    // into a tab nobody had opened, page after page out of the request budget.
+    if (!sentinel.getClientRects().length) return false;
     const box = scrollContainer.getBoundingClientRect();
-    if (!box.height) return false;   // a hidden tab or overlay
     return sentinel.getBoundingClientRect().top < box.bottom + 400;
   }
 
@@ -232,6 +235,26 @@ function setupInfiniteScroll(grid, scrollContainer, fetchPage, renderer, onAppen
       sentinel.remove();
     },
   };
+}
+
+// Sets an element's HTML, unless it already holds exactly that. Lists are drawn
+// from the saved copy and again when AniList answers, usually with the same
+// thing, and a redraw costs a stall and a flicker of the covers. Anything that
+// has changed the contents since (a swipe, a cover that failed) means a redraw.
+// Returns whether it drew.
+const _drawn = new WeakMap();   // element → { html, watch }
+function drawHtml(el, html) {
+  let d = _drawn.get(el);
+  if (d && d.html === html && !d.watch.takeRecords().length) return false;
+  if (!d) {
+    d = { html: null, watch: new MutationObserver(() => { d.html = null; }) };
+    d.watch.observe(el, { childList: true, subtree: true });
+    _drawn.set(el, d);
+  }
+  el.innerHTML = html;
+  d.watch.takeRecords();
+  d.html = html;
+  return true;
 }
 
 // The "AniList is limiting requests" line. Rendered hidden inside anything
@@ -433,8 +456,23 @@ function formatHM(seconds) {
 // own 12/24-hour convention. A broadcast schedule is only useful in local time.
 function formatClock(unixSeconds) {
   if (!unixSeconds) return '';
-  return new Date(unixSeconds * 1000)
-    .toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return dateFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(unixSeconds * 1000));
+}
+
+// A date formatter, made once per use. toLocaleTimeString and its siblings
+// build a new one on every call, which is far slower than the formatting: a
+// screen of airing times spent more on that than on anything else. Made again
+// when the clock's offset changes, since a formatter keeps the time zone it
+// was made in and an installed app stays open across a flight.
+const _dateFormats = new Map();
+let _dateFormatsOffset = null;
+function dateFormat(locale, options) {
+  const offset = new Date().getTimezoneOffset();
+  if (offset !== _dateFormatsOffset) { _dateFormats.clear(); _dateFormatsOffset = offset; }
+  const key = locale + JSON.stringify(options);
+  let f = _dateFormats.get(key);
+  if (!f) _dateFormats.set(key, f = new Intl.DateTimeFormat(locale, options));
+  return f;
 }
 
 // "18d 4h", not "437 hours". Days are the unit people actually quote at each
@@ -468,7 +506,7 @@ function scheduleWindow() {
     start.setDate(start.getDate() + i);
     const end = new Date(start);
     end.setDate(end.getDate() + 1);
-    const weekday = start.toLocaleDateString(APP_LOCALE, { weekday: 'long' });
+    const weekday = dateFormat(APP_LOCALE, { weekday: 'long' }).format(start);
     days.push({
       offset: i,
       from: Math.floor(start.getTime() / 1000),
@@ -477,10 +515,10 @@ function scheduleWindow() {
       // weekday alone is ambiguous once you're several days out, so the date
       // comes along in the section heading (not in the chip, which has to
       // stay one short word for seven of them to fit the rail).
-      chip: i === 0 ? 'Today' : start.toLocaleDateString(APP_LOCALE, { weekday: 'short' }),
+      chip: i === 0 ? 'Today' : dateFormat(APP_LOCALE, { weekday: 'short' }).format(start),
       title: i === 0 ? `Today${sep}${weekday}`
         : i === 1 ? `Tomorrow${sep}${weekday}`
-        : `${weekday}${sep}${start.toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' })}`,
+        : `${weekday}${sep}${dateFormat(APP_LOCALE, { month: 'short', day: 'numeric' }).format(start)}`,
     });
   }
   return days;

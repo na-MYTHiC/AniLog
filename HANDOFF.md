@@ -1,9 +1,9 @@
 # Handoff
 
-Written 31 December 2026, at v6.4. v6.1 finished the New UI's screens, v6.2
-made the three densities clearly different, v6.3 takes steps out of everyday
-use, and v6.4 makes push repair itself. Update or delete this file as the work
-moves on.
+Written 31 December 2026, at v6.5. v6.1 finished the New UI's screens, v6.2
+made the three densities clearly different, v6.3 took steps out of everyday
+use, v6.4 makes push repair itself, and v6.5 makes the app faster. Update or
+delete this file as the work moves on.
 
 ## What the owner wants
 
@@ -101,6 +101,15 @@ forum posts, not from user testing.
   a push to `main`. Checks that mean nothing on one design are printed with
   `--` and a reason: on New, Classic's list styles and the Grid with cover
   colours.
+
+## Speed (v6.5)
+
+Measured with `tools/perf/perf.js`, on stand-in data only. What was slow, and
+is held by `test-speed`: every launch loaded a whole season into the hidden
+Airing tab; four `:has()` rules on the page's root were checked after every
+change; Home and Library were redrawn when AniList sent back the same thing.
+`drawHtml()` in `scripts/render.js` is how a list skips a needless redraw. What's
+left is mostly drawing covers while scrolling.
 
 ## What to do next
 

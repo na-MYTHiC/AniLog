@@ -220,13 +220,14 @@ function paintLibraryRail() {
   if (!rail) return;
   const focused = rail.contains(document.activeElement);
   const left = rail.scrollLeft;
-  rail.innerHTML = LIST_STATUS_OPTIONS.map((o) => {
+  const drew = drawHtml(rail, LIST_STATUS_OPTIONS.map((o) => {
     const on = o.value === state.listStatus;
     const n = listCounts ? (listCounts[o.value] || 0) : null;
     return `<button type="button" class="chip${on ? ' active' : ''}" data-status="${o.value}" aria-pressed="${on}">${escapeHtml(o.label)}${
       n === null ? '' : `<span class="chip-n">${formatNum(n)}</span>`}</button>`;
-  }).join('');
-  rail.scrollLeft = left;
+  }).join(''));
+  if (state.activeTab !== 'home') return;   // nothing to measure while it's hidden
+  if (drew) rail.scrollLeft = left;
   const on = rail.querySelector('.active');
   if (on && (on.offsetLeft < rail.scrollLeft || on.offsetLeft + on.offsetWidth > rail.scrollLeft + rail.clientWidth)) {
     rail.scrollLeft = on.offsetLeft - 20;
@@ -424,6 +425,7 @@ let todayMode = '';
 let deck = [];         // entries in the deck, in the order they're shown
 let watching = [];     // everything you're watching
 let deckAt = 0;
+let todayHtml = '';    // what paintToday last drew
 
 const PLANNING_QUERY = `query ($userId: Int, $status: MediaListStatus) {
   MediaListCollection(userId: $userId, type: ANIME, status: $status, sort: ADDED_TIME_DESC) {
@@ -443,10 +445,15 @@ function ambientColor(hex) {
   return `rgb(${out.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(', ')})`;
 }
 function setTodayAmbient(entry) {
-  // On the root: the strip under the status bar takes it too.
-  const root = document.documentElement.style;
-  if (entry) root.setProperty('--room', ambientColor(entry.media.coverImage?.color));
-  else root.removeProperty('--room');
+  lightTab('today', '--room', entry ? ambientColor(entry.media.coverImage?.color) : '');
+}
+// The strip under the status bar takes the colour too. Set on the two things
+// that use it, not on the root: there, every element on the page has to be
+// restyled for each card you swipe to.
+function lightTab(tab, name, color) {
+  document.querySelectorAll(`#tab-${tab} > .ambient, .status-scrim`).forEach((el) => {
+    if (el.style.getPropertyValue(name) !== color) el.style.setProperty(name, color);
+  });
 }
 
 // "Today", "Tomorrow", "Friday" for anything in the next week.
@@ -455,8 +462,8 @@ function dayName(at) {
   if (day === 0) return 'Today';
   if (day === 1) return 'Tomorrow';
   const d = new Date(at * 1000);
-  return day > 1 ? d.toLocaleDateString(APP_LOCALE, { weekday: 'long' })
-    : d.toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' });
+  return day > 1 ? dateFormat(APP_LOCALE, { weekday: 'long' }).format(d)
+    : dateFormat(APP_LOCALE, { month: 'short', day: 'numeric' }).format(d);
 }
 
 async function loadToday(opts = {}) {
@@ -515,13 +522,25 @@ function paintToday(result) {
   const ids = new Set(inDeck.map((e) => e.media.id));
   deck = [...inDeck, ...ready.filter((e) => !ids.has(e.media.id))];
 
-  body.dataset.state = 'ready';
-  const scroll = body.querySelector('.deck')?.scrollLeft || 0;
-  const plan = document.getElementById('today-plan');
-  body.innerHTML = `
+  // Drawn from the saved copy, then again when AniList answers: usually the same
+  // cards, so they stay as they are. A cover that failed to load is worth another go.
+  const html = `
     ${deck.length ? deckHtml() : caughtUpHtml()}
     <div id="today-coming">${comingHtml()}</div>
     <div class="section" id="today-plan" hidden></div>`;
+  const same = body.dataset.state === 'ready' && html === todayHtml && !body.querySelector('.deck-art:not(:has(img))');
+  todayHtml = html;
+  if (same) {   // the light still follows the theme
+    deckAt = -1;
+    syncDeck();
+    if (!deck.length) setTodayAmbient(nextUp()[0] || null);
+    return;
+  }
+
+  body.dataset.state = 'ready';
+  const scroll = body.querySelector('.deck')?.scrollLeft || 0;
+  const plan = document.getElementById('today-plan');
+  body.innerHTML = html;
   if (plan) document.getElementById('today-plan').replaceWith(plan);
   const el = body.querySelector('.deck');
   if (el) { el.scrollLeft = scroll; el.addEventListener('scroll', onDeckScroll, { passive: true }); }
@@ -612,6 +631,7 @@ function repaintDeckCard(entry) {
   const card = document.querySelector(`.deck-card[data-media-id="${id}"]`);
   const held = deck.find((e) => e.media.id === entry.media.id);
   if (!card || !held) return;
+  todayHtml = '';   // no longer what was drawn
   held.logged = true;
   if (held !== entry) Object.assign(held, { progress: entry.progress, status: entry.status, score: entry.score });
   const w = watching.find((e) => e.media.id === entry.media.id);
@@ -968,7 +988,7 @@ function soonLabel(at) {
 
 // ============ YOU, AND OTHER PEOPLE ============
 function lightYou(m) {
-  document.documentElement.style.setProperty('--you-room', ambientColor(m?.coverImage?.color));
+  lightTab('profile', '--you-room', ambientColor(m?.coverImage?.color));
 }
 // A status in the statistics opens that list: yours in Library, theirs here.
 function legendButton(r) {

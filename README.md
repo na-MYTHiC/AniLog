@@ -36,6 +36,7 @@ AniLog/
 ├── HANDOFF.md              # Where the work stands and what's next
 ├── tools/
 │   ├── shots/              # Screenshots of every screen, on stand-in data
+│   ├── perf/               # Times the app on a slowed-down phone, on stand-in data
 │   ├── gen-icons.ps1       # Regenerates every icon-*.png natively at each size
 │   ├── gen-vapid.sh        # Prints a fresh VAPID keypair for push setup
 │   ├── build-new.sh        # Expands new.src.css into new.css
@@ -120,7 +121,12 @@ Every one of these exists because something shipped broken:
 | `test-detail-social` | the show page painting without moving, live countdowns, the rate modal, AniList markdown in posts, optimistic likes and replies, every notification type, failures that say so |
 | `test-push` | the push sender run for real against a stand-in AniList and push service: nothing lost or repeated after a hiccup, a dead subscription's alerts reaching its replacement; and the phone's side: renewing a dead subscription, automatic repair, a refused key, the switches |
 | `test-modern` | preferences saved under the old Classic / Modern switch, contrast for every theme and accent and the genre tags, the +1 on list rows, the trending banners, the bundled font, no sideways scroll at 360 / 393 / 1440px, the desktop sidebar, the show page's order, clear header and details list, the `/` and Ctrl+K search keys |
+| `test-speed` | what made the app slow: the hidden Airing tab loading a whole season at launch, lists and Home redrawn when nothing had changed, `:has()` on the root or body (the browser searches the whole page after every change), a long list too big to keep between launches |
 | `test-new` | the New UI: the Classic / New switch, Home's deck (log, Undo, finish, rate, watch link, Next), + to Planning, the travelling cover, launch shortcuts, Library, the show page, long shows, scores, the week, notifications, switches, user pages, hostile text, failures, every size and theme. All the other suites run on both designs |
+
+`tools/perf/perf.js` times every screen with the CPU slowed down and AniList
+400ms away. Use it to compare two checkouts on one machine; the numbers mean
+nothing on their own.
 
 The recurring bug in this app has been treating a failed request as empty
 data. If you add a loader, make it return `null` on failure and render
