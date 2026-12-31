@@ -1,8 +1,9 @@
 # Handoff
 
-Written 31 December 2026, at v6.3. v6.1 finished the New UI's screens, v6.2
-made the three densities clearly different, and v6.3 takes steps out of everyday
-use. Update or delete this file as the work moves on.
+Written 31 December 2026, at v6.4. v6.1 finished the New UI's screens, v6.2
+made the three densities clearly different, v6.3 takes steps out of everyday
+use, and v6.4 makes push repair itself. Update or delete this file as the work
+moves on.
 
 ## What the owner wants
 
@@ -56,6 +57,17 @@ A cover you tap travels to its place on the show page (`flyCover`), unless the
 phone asks for reduced motion. Holding the app's icon offers Library, Search and
 Airing this week on Android (`shortcuts` in `manifest.json`; `?tab=`).
 
+### Push notifications
+
+They kept stopping because the phone's push subscription died every few days
+and the new one had to be copied into a GitHub secret by hand. The app even
+offered the dead code to copy again. Since v6.4 the app replaces a dead
+subscription itself, and with **automatic repair** set up (Settings → Push
+notifications, once, by the owner) hands it to the sender too. README, "Push
+notifications", has how. Why the phone loses them so often isn't known; the
+sender only sees "gone". Tested with a stand-in push service and GitHub, not
+on a phone.
+
 ### The design in short
 
 The show in front of you lights the room: Home and the show page take their
@@ -95,9 +107,11 @@ forum posts, not from user testing.
 1. **What the owner reports from their phone**, before anything else: is the
    text on the Home cards readable over real covers, and does the bottom bar
    sit right?
-2. **Ask before removing anything.** The show page has three ways to change
+2. **Has the owner set up automatic repair**, and did the test alert arrive?
+   Then watch `push-state.json` on the `push-state` branch for a week.
+3. **Ask before removing anything.** The show page has three ways to change
    progress (the list button, +1 and the strip); all three are still there.
-3. Later: **decide Classic's future** once New has settled. Keeping both means
+4. Later: **decide Classic's future** once New has settled. Keeping both means
    every shared change has to be checked twice.
 
 ## Already considered
@@ -120,4 +134,5 @@ forum posts, not from user testing.
 - `grep -n UI_NEW scripts/*.js`: everywhere the shared code differs.
 - `tests/ui.js`: runs a suite on Classic or on New, with helpers for both.
 - `tools/shots/`: screenshots with believable stand-in data.
+- `scripts/push-link.js`, `tools/send-push.js`: the two ends of push.
 - `README.md`: the AniList client, push notifications, the mobile rules.

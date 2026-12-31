@@ -71,6 +71,8 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           ANILIST_TOKEN: ${{ secrets.ANILIST_TOKEN }}
           PUSH_SUBSCRIPTION: ${{ secrets.PUSH_SUBSCRIPTION }}
+          # Subscriptions that phones keep up to date themselves, encrypted.
+          LINKED_VARS: ${{ toJSON(vars) }}
           RESEND_TODAY: ${{ inputs.resend_today }}
         run: |
           if [ "$RESEND_TODAY" = "true" ]; then
@@ -85,4 +87,11 @@ jobs:
       # secret has been fixed.
       - name: Hand over to the next run
         if: ${{ !cancelled() && steps.guard.outputs.skip != 'true' && inputs.resend_today != true }}
-        run: gh workflow run anilog-push.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+        run: |
+          # GitHub sometimes answers 504 here, and one such answer used to stop
+          # all polling until the schedule got round to it, hours later.
+          for wait in 10 30 60 120 0; do
+            gh workflow run anilog-push.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" && exit 0
+            sleep "$wait"
+          done
+          exit 1

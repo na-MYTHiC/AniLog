@@ -18,8 +18,9 @@ before relying on it.
   `SHELL.slice(0, n)`.
 - **`styles/new.css` and `styles/modern.css` are generated.** Edit the
   `.src.css` file, then run `bash tools/build-new.sh` or `build-modern.sh`.
-- **Scripts share one global scope and load in order:** config, state, api,
-  render, new, app. `app.js` starts the app at its end.
+- **Scripts share one global scope and load in order:** config, push-link, state, api,
+  render, new, app. `app.js` starts the app at its end. `sw.js` loads the
+  first two as well, so they can't touch the page.
 - **Everything from AniList is untrusted.** Use `escapeHtml`, `safeId`,
   `safeColor`, `safeTint`, `coverImg` and `cssUrl` when building HTML.
 - **Requests go through `anilist()`, list writes through `mutateList()`.** They

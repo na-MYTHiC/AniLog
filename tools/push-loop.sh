@@ -27,7 +27,8 @@ POLL_SECONDS=120
 BUDGET_SECONDS=$(( 60 * 60 ))
 # While the setup is broken, end the job after one pass and this pause, so the
 # next one starts with whatever the secrets hold by then — a re-paired phone
-# is picked up within minutes.
+# (a new secret, or the variable a linked phone writes) is picked up within
+# minutes.
 BROKEN_PAUSE_SECONDS=300
 
 git config user.name  "github-actions[bot]"
