@@ -79,6 +79,7 @@ function buildNewShell() {
     <section class="tab active" id="tab-today">
       <div class="ambient" id="today-ambient" aria-hidden="true"></div>
       <div class="list-bar"><h1 class="list-bar-title">Up next</h1></div>
+      <div class="pending-writes" id="today-pending" role="status" hidden></div>
       <div id="today-body"></div>
     </section>`);
   document.querySelector('#tab-today .list-bar').appendChild($('notif-bell'));
@@ -294,6 +295,24 @@ async function logEpisode(entry, wrap, opts) {
   }
   await saving;
   paintLogged(entry);
+}
+
+// A button that logs can be gone by the next tap: the score buttons, the
+// artwork or the list button is under the finger instead. One tap too many in
+// the same place does nothing until you've had time to see that.
+if (UI_NEW) {
+  const LOGS = '[data-log], .poster-plus, #detail-plus-btn';
+  let last = null;
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
+    const here = { x: e.clientX, y: e.clientY, t: Date.now() };
+    const extra = last && here.t - last.t < 700 && Math.hypot(here.x - last.x, here.y - last.y) < 48;
+    if (e.target.closest(LOGS)) { last = here; return; }
+    if (!extra) { last = null; return; }
+    last = here;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
 }
 
 // One of these at a time: a run of taps shouldn't stack them up.

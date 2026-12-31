@@ -651,10 +651,11 @@ function flushPendingWrites() {
   return _flushPromise;
 }
 
-// Profile's line and Home's (above the list the edits were made on).
+// Profile's line and My List's (above the list the edits were made on), and
+// Home's in New.
 function updatePendingUI() {
   const n = pendingWrites.length;
-  ['pending-writes', 'home-pending'].forEach((id) => {
+  ['pending-writes', 'home-pending', 'today-pending'].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.hidden = n === 0;

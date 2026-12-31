@@ -99,9 +99,14 @@ function world() {
     check('and it is saved', S.entries.get(1001).progress === 6);
     await p.click('.toast.is-log .toast-action'); await p.waitForTimeout(300);
     check('Undo takes it back, on AniList too', S.entries.get(1001).progress === 5 && await p.locator(`${card(1001)} .deck-ep strong`).innerText() === '6');
-    await p.click(`${card(1000)} .deck-watched`); await p.waitForTimeout(300);
+    const twice = async (sel) => { await p.locator(sel).scrollIntoViewIfNeeded(); await p.waitForTimeout(300); const r = await p.locator(sel).boundingBox();
+      for (let i = 0; i < 3; i++) { await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await p.waitForTimeout(200); } };
+    await twice(`${card(1000)} .deck-watched`);
+    check('a tap too many doesn’t open the show', await E(p, () => !document.querySelector('.overlay.visible')) && S.entries.get(1000).progress === 8);
     check('the last one waiting: caught up, still in place', /Caught up/.test(await p.locator(card(1000)).innerText()) && await p.locator(`${card(1000)} .deck-watched`).count() === 0);
-    await p.click(`${card(1002)} .deck-watched`); await p.waitForTimeout(300);
+    await twice(`${card(1002)} .deck-watched`);
+    check('or score it', !S.entries.get(1002).score);
+    await p.waitForTimeout(800);
     check('finishing a show completes it and asks for a score', S.entries.get(1002).status === 'COMPLETED' && await p.locator(`${card(1002)} [data-rate]`).count() === 10);
     await p.click(`${card(1002)} [data-rate="9"]`); await p.waitForTimeout(300);
     check('the score is saved', S.entries.get(1002).score === 9 && /You gave it 9/.test(await p.locator(card(1002)).innerText()));
@@ -109,6 +114,12 @@ function world() {
     check('plans offer what is planned', await E(p, () => [...document.querySelectorAll('#today-plan .card')].map((x) => x.dataset.mediaId).join()) === '1004');
     await E(p, () => switchTab('home')); await E(p, () => switchTab('today')); await p.waitForTimeout(400);
     check('a new visit drops what you finished', await E(p, () => [...document.querySelectorAll('.deck-card')].map((x) => x.dataset.mediaId).join()) === '1001');
+    check('Home says when changes are waiting to sync', await E(p, () => {
+      pendingWrites.push({}); updatePendingUI();
+      const said = document.getElementById('today-pending').checkVisibility() && /1 change waiting/.test(document.getElementById('today-pending').textContent);
+      pendingWrites.pop(); updatePendingUI();
+      return said && document.getElementById('today-pending').hidden;
+    }));
     // Library
     await E(p, () => switchTab('home')); await p.waitForSelector('#my-list-grid .list-card');
     check('Library opens as posters, lists in a row', await p.locator('#my-list-grid .list-card').count() === 3 && await p.locator('#lib-rail .chip').count() >= 6);
