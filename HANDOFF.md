@@ -1,15 +1,15 @@
 # Handoff
 
-Written 31 December 2026, at v6.0 (commit `3e3dad5`). That commit is live on
-`main`, and `claude/view-user-apps-stqa9b` is level with it. Nothing is half
-done. Update or delete this file as the work moves on.
+Written 31 December 2026, at v6.1. v6.1 finishes the New UI's screens (PR 1; the
+owner approved merging it). Update or delete this file as the work moves on.
 
 ## What the owner wants
 
 The best-looking modern anime tracker there is: very easy to use, clean and
 fast. The latest request was a complete rebuild of the UI with full creative
 freedom, and the old one kept behind a Classic / New switch "just as the
-safety net". It's now becoming a project so the rest can be done properly.
+safety net". They then approved finishing every screen in one go, and cleaning
+up code or changing language if it helped (it stayed plain JavaScript).
 
 What they've said along the way, which still applies:
 
@@ -30,16 +30,23 @@ Settings → Appearance → Design.
 
 | Screen | State in New |
 |---|---|
-| Home | New. Swipeable cards for episodes that are out, one Watched button, Undo, a score prompt on finishing, Coming up, Start from your plans |
-| Library | New. List tabs, posters or rows, a filter, + on posters. The rows are Classic's row, restyled |
-| Show page | New top half: cover-coloured background and a tappable episode strip. Synopsis, relations, characters and the rest are Classic's |
-| Discover | Classic's search and rows, restyled, plus a genre row |
-| Airing | Classic's schedule and season grid, restyled, week first |
-| You | Classic's profile, stats and activity feed, restyled and joined by a Profile / Friends switch |
-| Settings, notifications, edit and rating sheets, genre, studio, character, staff and user pages | Classic's, restyled only |
+| Home | Swipeable cards for episodes that are out, one Watched button, Undo, a score prompt on finishing, Coming up, Start from your plans |
+| Library | List tabs, posters or rows, a filter, + on posters. Undo on rows and swipes too |
+| Show page | Cover-coloured top, +1 that names the episode ("Ep 9", only while one is out) with Undo, every episode of a long show a hundred at a time, where to watch and the trailer near the top, friends' scores |
+| Discover | A genre row; the Top 100 numbered on the covers, there and on its own page; format and year on results |
+| Airing | The week as seven days across, whose shows beside the title, "in 3h" on what's soon |
+| You | Lit by your first favourite, favourites first, watch time as the headline, a status opens that list |
+| Notifications | Grouped by day, the show's name first |
+| Settings, sheets | On / Off as switches, themes as pictures, a score in one tap |
+| Genre, studio, Top 100, character, staff, user pages | Large titles, lit by the first cover, portraits; a user page is List or Statistics |
 
-So the rebuild is complete for the screens used daily, and a restyle for the
-rest.
+Still Classic's, restyled: search and its filters, the friends' feed, the sort
+and accent sheets.
+
+Density (Compact, Cozy, Spacious) moves the spacing, headings and thumbnails as
+well as the covers: the tokens are at the top of `styles/new.src.css`. The owner
+cares about both ends of it. Look at Compact and Spacious, and at a 320 px wide
+phone, after any layout change.
 
 ### The design in short
 
@@ -51,53 +58,47 @@ roles are listed at the top of `styles/new.src.css`.
 
 Reasons worth keeping: the most common complaint about trackers is how many
 steps logging takes, then a "next" that's wrong or lists episodes that aren't
-out. So logging is one tap with Undo everywhere, Home never offers an unaired
-episode, and scoring is separate from logging. That came from search summaries
-of reviews and forum posts, not from user testing.
+out. So logging is one tap, Home never offers an unaired episode, and scoring is
+separate from logging. Undo follows a log from Home, a Library poster or the
+episode strip, and since v6.1 the show page's +1 and Library's rows too; it goes
+away when the save fails or you change the number again, so it can't undo the
+wrong thing. The first part of this came from search summaries of reviews and
+forum posts, not from user testing.
 
 ## What was checked, and what wasn't
 
 - All 22 older suites pass on Classic, and `test-new` passes on New at phone,
   tablet and desktop sizes in all three themes.
 - Classic matched v5.17 pixel for pixel on 13 of 14 screens (dark, phone); the
-  14th is Settings, which gained the switch.
+  14th is Settings, which gained the switch. At v6.1, 17 of 18, Settings again.
 - **Real AniList has never been reached from a cloud session.** Every test and
   screenshot uses stand-in data and generated art.
 - **Not checked on a real phone**, installed or in a browser: the floating bar
   against the iPhone home indicator, the strip under the status bar, swiping.
-- With `ANILOG_UI=new`, six older suites fail: poisoned, ratelimit, security,
-  core, detail-social and browse. The failures were read, and each comes from
-  the suite looking for Classic's list rows on the first screen, Classic's
-  score label, or its "Today · Friday" headings. They're gaps in coverage for
-  New, not known bugs.
+- With `ANILOG_UI=new`, 16 of the 22 older suites failed at v6.0 and 6 passed
+  (addtolist, api, failstates, mobile, nav, stampede). Nearly all of it is the
+  suite expecting Classic's screens: gaps in coverage for New, not known bugs.
 
 ## What to do next
 
-The first item needs the owner. The order after it is a suggestion.
-
-1. **Hear how New looks on their phone with real covers.** Most useful: is the
-   text on the Home cards readable over bright covers, and does the bottom bar
-   sit right? Fix what they report first.
-2. **Finish the rebuild**: profile and stats, Discover, the lower half of the
-   show page, notifications, settings, then the people and studio pages.
-3. **Cover New with the older suites**: make the six above work on both
-   designs, so rate limits, bad caches and hostile text are tested as
-   thoroughly there.
-4. **Run the tests on GitHub** for every push. The only workflow today is the
-   notification sender, so nothing stops a broken push to `main`.
-5. **Smaller things in New**
-   - The episode strip shows 40 either side of where you are. Beyond that you
-     need the edit sheet, which matters for shows like One Piece.
-   - The show page has three ways to change progress (the list button, +1 and
-     the strip). One could go.
-   - The main font file is 98 KB, against Classic's 20 KB. It could be cut down.
-6. **Decide Classic's future** once New has settled. Keeping both means every
-   shared change has to be checked twice.
+1. **What the owner reports from their phone**, before anything else: is the
+   text on the Home cards readable over real covers, and does the bottom bar
+   sit right?
+2. **The older suites on both designs**, then the tests on GitHub for every
+   push. A second thread has this. The only workflow today is the notification
+   sender, so nothing stops a broken push to `main`.
+3. **Ask before removing anything.** The show page has three ways to change
+   progress (the list button, +1 and the strip); all three are still there.
+4. Later: **decide Classic's future** once New has settled. Keeping both means
+   every shared change has to be checked twice.
 
 ## Already considered
 
-- **Rewriting in Rust** was raised. The app stayed in plain JavaScript and
-  nothing has been converted. It mostly draws pages and waits on AniList, so a
+- **Trimming the main font** (98 KB, kept by the phone after the first visit).
+  Mona Sans's licence reserves the name "Mona", so a cut-down copy would have
+  to ship under another name. Left alone.
+- **Another language** was raised twice (Rust, then "whatever is easiest").
+  The app stayed in plain JavaScript. It mostly draws pages and waits on AniList, so a
   rewrite would add a build step for little gain in speed.
 - **One design only** was done in v5.17 at the owner's request, then replaced
   by the Classic / New switch, also at their request. The `data-design="modern"`

@@ -25,6 +25,7 @@ function world() {
   const fix = (o) => {
     if (!o || typeof o !== 'object') return o;
     for (const k in o) fix(o[k]);
+    if (o.id === 1010 && o.title) { o.episodes = null; o.status = 'RELEASING'; o.nextAiringEpisode = { airingAt: Math.floor(Date.now() / 1000) + 9e4, episode: 1157, timeUntilAiring: 9e4 }; }
     if (o.id === 1002 && o.title) { o.nextAiringEpisode = null; o.status = 'FINISHED'; }
     return o;
   };
@@ -98,9 +99,14 @@ function world() {
     check('and it is saved', S.entries.get(1001).progress === 6);
     await p.click('.toast.is-log .toast-action'); await p.waitForTimeout(300);
     check('Undo takes it back, on AniList too', S.entries.get(1001).progress === 5 && await p.locator(`${card(1001)} .deck-ep strong`).innerText() === '6');
-    await p.click(`${card(1000)} .deck-watched`); await p.waitForTimeout(300);
+    const twice = async (sel) => { await p.locator(sel).scrollIntoViewIfNeeded(); await p.waitForTimeout(300); const r = await p.locator(sel).boundingBox();
+      for (let i = 0; i < 3; i++) { await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await p.waitForTimeout(200); } };
+    await twice(`${card(1000)} .deck-watched`);
+    check('a tap too many doesn’t open the show', await E(p, () => !document.querySelector('.overlay.visible')) && S.entries.get(1000).progress === 8);
     check('the last one waiting: caught up, still in place', /Caught up/.test(await p.locator(card(1000)).innerText()) && await p.locator(`${card(1000)} .deck-watched`).count() === 0);
-    await p.click(`${card(1002)} .deck-watched`); await p.waitForTimeout(300);
+    await twice(`${card(1002)} .deck-watched`);
+    check('or score it', !S.entries.get(1002).score);
+    await p.waitForTimeout(800);
     check('finishing a show completes it and asks for a score', S.entries.get(1002).status === 'COMPLETED' && await p.locator(`${card(1002)} [data-rate]`).count() === 10);
     await p.click(`${card(1002)} [data-rate="9"]`); await p.waitForTimeout(300);
     check('the score is saved', S.entries.get(1002).score === 9 && /You gave it 9/.test(await p.locator(card(1002)).innerText()));
@@ -108,6 +114,12 @@ function world() {
     check('plans offer what is planned', await E(p, () => [...document.querySelectorAll('#today-plan .card')].map((x) => x.dataset.mediaId).join()) === '1004');
     await E(p, () => switchTab('home')); await E(p, () => switchTab('today')); await p.waitForTimeout(400);
     check('a new visit drops what you finished', await E(p, () => [...document.querySelectorAll('.deck-card')].map((x) => x.dataset.mediaId).join()) === '1001');
+    check('Home says when changes are waiting to sync', await E(p, () => {
+      pendingWrites.push({}); updatePendingUI();
+      const said = document.getElementById('today-pending').checkVisibility() && /1 change waiting/.test(document.getElementById('today-pending').textContent);
+      pendingWrites.pop(); updatePendingUI();
+      return said && document.getElementById('today-pending').hidden;
+    }));
     // Library
     await E(p, () => switchTab('home')); await p.waitForSelector('#my-list-grid .list-card');
     check('Library opens as posters, lists in a row', await p.locator('#my-list-grid .list-card').count() === 3 && await p.locator('#lib-rail .chip').count() >= 6);
@@ -137,6 +149,107 @@ function world() {
     check('Friends sits under You', await E(p, () => state.activeTab === 'social' && document.querySelector('.nav-btn.active').dataset.tab === 'profile'));
     await E(p, () => handleBack());
     check('Back goes to Home', await E(p, () => state.activeTab === 'today'));
+    check('no script errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+
+  // Every other screen
+  {
+    const { p, S, c, errs } = await open();
+    await p.waitForSelector('.deck-card[data-media-id]');
+    const undo = async () => { await E(p, () => [...document.querySelectorAll('#toast-stack .is-log .toast-action')].pop().click()); await p.waitForTimeout(400); };
+    // Show page: +1 by its number, with Undo, and only for what's out
+    await E(p, () => openMedia(1001)); await p.waitForSelector('#detail-body #detail-plus-btn');
+    check('+1 says which episode', (await p.locator('#detail-plus-btn').innerText()).trim() === 'Ep 6', await p.locator('#detail-plus-btn').innerText());
+    await p.click('#detail-plus-btn'); await p.waitForTimeout(400);
+    check('and logs it', S.entries.get(1001).progress === 6 && (await p.locator('#detail-plus-btn').innerText()).trim() === 'Ep 7');
+    await undo(); check('with Undo', S.entries.get(1001).progress === 5);
+    await E(p, () => { closeAllPages(); openMedia(1003); }); await p.waitForSelector('.eps .ep'); await p.waitForTimeout(300);
+    check('caught up: nothing to add', await p.locator('#detail-plus-btn').count() === 0);
+    await E(p, () => { closeAllPages(); openMedia(1002); }); await p.waitForSelector('#detail-plus-btn'); await p.waitForTimeout(300);
+    await p.click('#detail-plus-btn'); await p.waitForTimeout(400);
+    check('the last one finishes the show', S.entries.get(1002).status === 'COMPLETED');
+    await undo(); check('and Undo puts back the status too', S.entries.get(1002).status === 'CURRENT' && S.entries.get(1002).progress === 11, JSON.stringify(S.entries.get(1002)));
+    // A long show, a hundred at a time
+    S.entries.set(1010, { id: 510, status: 'CURRENT', score: 0, progress: 1120 });
+    await E(p, () => { closeAllPages(); openMedia(1010); }); await p.waitForSelector('.ep-range'); await p.waitForTimeout(400);
+    check('a long show opens on the hundred you’re in', await E(p, () => document.querySelector('.ep-range[aria-pressed="true"]').dataset.block === '11' && !!document.querySelector('.ep[data-ep="1121"].is-next') && document.querySelectorAll('.ep').length === 56));
+    await p.click('.ep-range[data-block="0"]');
+    check('any other hundred is a tap away, and changes nothing', await E(p, () => document.querySelectorAll('.ep').length === 100 && !!document.querySelector('.ep[data-ep="1"]')) && S.entries.get(1010).progress === 1120);
+    // The edit sheet: one tap for a score
+    await p.click('#detail-list-btn'); await p.waitForSelector('#edit-score');
+    await p.click('#edit-score [data-score="8"]');
+    check('a score is one tap', await E(p, () => editingScore === 8 && document.querySelector('#edit-score .active').textContent === '8'));
+    await p.click('#edit-score [data-score="8"]');
+    check('and one to take off', await E(p, () => editingScore === 0 && !document.querySelector('#edit-score .active')));
+    await E(p, () => { editingEntry = { ...editingEntry, score: 9.5 }; editingScore = 10; scorePicked = false; syncScoreStepper(); });
+    check('a decimal score is shown as it is', await p.locator('#list-edit-score').innerText() === '9.5' && await p.locator('#edit-score .active').count() === 0);
+    await p.click('#edit-score [data-score="10"]'); await p.click('#list-edit-save-btn'); await p.waitForTimeout(500);
+    check('and can be rounded up on purpose', S.entries.get(1010).score === 10, JSON.stringify(S.entries.get(1010)));
+    await E(p, () => { closeListEditSheet(); closeAllPages(); });
+    // Library rows
+    await E(p, () => { state.libView = 'list'; switchTab('home'); }); await p.waitForSelector('#my-list-grid .row-plus');
+    check('Classic’s list settings don’t follow you here', await E(p, () => {
+      const was = [state.listTint, state.listStyle];
+      state.listTint = true; state.listStyle = 'cards';
+      const cls = myListClass(false);
+      [state.listTint, state.listStyle] = was;
+      return !/tint|cards/.test(cls);
+    }));
+    const was = S.entries.get(1001).progress;
+    await p.click('#my-list-grid .list-row-wrap[data-media-id="1001"] .row-plus'); await p.waitForTimeout(500);
+    const went = S.entries.get(1001).progress === was + 1;
+    await undo(); check('a row’s + has Undo too', went && S.entries.get(1001).progress === was);
+    check('show page and sheet: no script errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+  {
+    const { p, S, c, errs } = await open();   // a fresh minute of requests
+    await p.waitForSelector('.deck-card[data-media-id]');
+    // Undo undoes what it says, or isn't there
+    const stale = () => E(p, () => document.querySelectorAll('#toast-stack .is-log').length);
+    await E(p, () => { state.libView = 'list'; switchTab('home'); }); await p.waitForSelector('#my-list-grid .row-plus');
+    const row = p.locator('#my-list-grid .list-row-wrap[data-media-id="1001"]');
+    await row.locator('.row-plus').click(); await p.waitForTimeout(400);
+    await row.locator('.list-row').press('ArrowLeft'); await p.waitForTimeout(400);
+    check('taking the +1 back by hand takes its Undo away', await stale() === 0 && S.entries.get(1001).progress === 5);
+    await p.route('**/*', (r) => ((r.request().postData() || '').includes('SaveMediaListEntry')
+      ? r.fulfill({ status: 400, contentType: 'application/json', body: '{"errors":[{"message":"no","status":400}]}' }) : r.fallback()));
+    await row.locator('.row-plus').click(); await p.waitForTimeout(700);
+    check('a +1 that failed offers no Undo', await stale() === 0 && S.entries.get(1001).progress === 5);
+    check('episodes you’ve watched count as out; unreleased shows have none', await E(p, () => {
+      const el = document.createElement('div');
+      el.innerHTML = episodeStripHtml({ status: 'RELEASING', episodes: null, mediaListEntry: { progress: 30, status: 'CURRENT' } });
+      return el.querySelectorAll('.ep:not(:disabled)').length === 30 && newDetailPlus({ status: 'NOT_YET_RELEASED', mediaListEntry: { progress: 0 } }, true) === '';
+    }));
+    // Airing: seven days
+    await E(p, () => { state.seasonalView = 'schedule'; switchTab('seasonal'); }); await p.waitForSelector('.day-cell');
+    check('the week is seven days, one of them today', await E(p, () => document.querySelectorAll('.day-cell').length === 7 && document.querySelectorAll('.day-chip.active').length === 1));
+    // You
+    await E(p, () => switchTab('profile')); await p.waitForSelector('.stat-legend-row');
+    await p.locator('#stats-body [data-list-status="COMPLETED"]').click(); await p.waitForTimeout(500);
+    check('a status in your numbers opens that list', await E(p, () => state.activeTab === 'home' && state.listStatus === 'COMPLETED' && document.querySelector('#lib-rail .active').dataset.status === 'COMPLETED'));
+    // Settings
+    await E(p, () => openSettings());
+    const sw = p.locator('.switch[aria-label="New episode aired"]');
+    const on = await sw.getAttribute('aria-checked'); await sw.click();
+    check('On / Off is a switch, and saves', on === 'true' && await sw.getAttribute('aria-checked') === 'false'
+      && await E(p, () => document.querySelector('[data-notif="episode"] [data-on="false"]').classList.contains('active')));
+    // Notifications by day
+    check('notifications go under their day', await E(p, () => {
+      const now = Math.floor(Date.now() / 1000);
+      const el = document.createElement('div');
+      el.innerHTML = notifDaysHtml([0, 9 * 86400].map((ago, i) => ({ __typename: 'AiringNotification', id: i, episode: 4, createdAt: now - ago, media: { id: 1, title: { english: '<b>x</b>' }, coverImage: {} } })));
+      return [...el.querySelectorAll('h3')].map((x) => x.textContent).join() === 'Today,Earlier' && !el.querySelector('b') && /Episode 4 is out/.test(el.textContent);
+    }));
+    // Someone else: their list or their numbers
+    await E(p, () => { closeAllPages(); openUser(7001, 'x'); }); await p.waitForSelector('#user-list-rows .list-card, #user-list-rows .list-row'); await p.waitForTimeout(300);
+    const list = !await p.locator('#ustats-section').isVisible();
+    await p.click('[data-user-show="stats"]');
+    check('a person’s page: list, then numbers', list && await p.locator('#ustats-section').isVisible() && !await p.locator('#user-list-rows').isVisible());
+    await p.locator('#ustats-body [data-list-status]').last().click(); await p.waitForTimeout(400);
+    check('their status opens their list, not yours', await E(p, () => document.getElementById('user-body').dataset.show === 'list' && userProfileState.status === 'COMPLETED' && document.getElementById('user-overlay').classList.contains('visible')),
+      await E(p, () => [document.getElementById('user-body').dataset.show, userProfileState.status, state.activeTab].join()));
     check('no script errors', errs.length === 0, errs.join(' | '));
     await c.close();
   }
@@ -218,6 +331,27 @@ function world() {
     check(`${name}: no script errors`, errs.length === 0, errs.join(' | '));
     await c.close();
   }));
+
+  // Density moves the spacing, and the edit sheet fits the smallest phone
+  const sizes = {};
+  await Promise.all([['compact', 360, 640], ['spacious', 430, 932], ['comfortable', 320, 568]].map(async ([density, width, height]) => {
+    const { p, c, errs } = await open({ density }, { width, height });
+    await p.waitForSelector('.coming-art');
+    sizes[density] = await E(p, () => [document.querySelector('.coming-art').getBoundingClientRect().height,
+      document.querySelector('.coming-row').getBoundingClientRect().height, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--h2'))]);
+    await E(p, () => document.querySelector('.deck-card [data-edit]').click());
+    await p.waitForTimeout(600);
+    const r = await E(p, () => {
+      const m = document.querySelector('#list-edit-modal .modal'); const q = m.getBoundingClientRect();
+      m.scrollTop = m.scrollHeight;
+      const last = [...m.querySelectorAll('.modal-actions button')].filter((x) => x.offsetParent);
+      return { top: q.top, wide: m.scrollWidth - m.clientWidth, end: Math.max(...last.map((x) => x.getBoundingClientRect().bottom)), h: innerHeight, tall: last.filter((x) => x.scrollWidth > x.clientWidth + 1).length };
+    });
+    check(`${density} ${width}x${height}: the edit sheet can be read top to bottom`, r.top >= 0 && r.wide <= 0 && r.end <= r.h && !r.tall, JSON.stringify(r));
+    check(`${density} ${width}x${height}: no script errors`, errs.length === 0, errs.join(' | '));
+    await c.close();
+  }));
+  check('Compact is tighter than Cozy, and Spacious roomier', [0, 1, 2].every((i) => sizes.compact[i] <= sizes.comfortable[i] && sizes.comfortable[i] < sizes.spacious[i]) && sizes.compact[1] < sizes.comfortable[1], JSON.stringify(sizes));
 
   await b.close();
   console.log(fail ? `\n${fail} FAILED` : '\nall passed');
