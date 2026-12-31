@@ -226,7 +226,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     await wait(page, 300);
     const clearShown = await page.evaluate(() => !document.getElementById('rate-clear-btn').hidden);
     check('Clear score offered when there is a score', clearShown);
-    for (const s of [9, 9, 5]) await page.evaluate((n) => document.querySelector(`.rate-btn[data-score="${n}"]`).click(), s);
+    for (const s of [9, 9, 5]) await page.evaluate((n) => document.querySelector(`#rate-grid .rate-btn[data-score="${n}"]`).click(), s);
     await wait(page, 1800);
     check('three taps, one write', writes(ctl, 'SaveMediaListEntry').length === 1, writes(ctl, 'SaveMediaListEntry').length);
     const pill = await page.evaluate(() => document.querySelector('#detail-score-pill strong').textContent);
@@ -237,10 +237,10 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     ctl.custom = (q) => (q.includes('SaveMediaListEntry') ? { __status: 400 } : undefined);
     await page.evaluate(() => document.getElementById('detail-score-pill').click());
     await wait(page, 300);
-    await page.evaluate(() => document.querySelector('.rate-btn[data-score="3"]').click());
+    await page.evaluate(() => document.querySelector('#rate-grid .rate-btn[data-score="3"]').click());
     await wait(page, 1500);
     const fr = await page.evaluate(() => ({ open: document.getElementById('rate-modal').classList.contains('visible'),
-      enabled: !document.querySelector('.rate-btn').disabled }));
+      enabled: !document.querySelector('#rate-grid .rate-btn').disabled }));
     const t = await toasts(page);
     check('failed rating: toast, modal still open and usable', fr.open && fr.enabled && t.some((x) => /Couldn't save your score/.test(x)), JSON.stringify({ ...fr, t }));
     await page.evaluate(() => closeRateModal());
@@ -248,7 +248,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
 
     // Decimal score lights the nearest button.
     await page.evaluate(() => openRateModal({ id: 1001, title: { userPreferred: 'x' }, mediaListEntry: { status: 'CURRENT', score: 8.5 } }));
-    const cur = await page.evaluate(() => document.querySelector('.rate-btn.current')?.dataset.score);
+    const cur = await page.evaluate(() => document.querySelector('#rate-grid .rate-btn.current')?.dataset.score);
     check('8.5 lights a button', cur === '9', cur);
     await page.evaluate(() => closeRateModal());
 
@@ -260,7 +260,7 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
     const nl = await page.evaluate(() => ({ hint: document.getElementById('rate-modal-hint').textContent,
       clear: document.getElementById('rate-clear-btn').hidden }));
     check('not on list: hint says Planning, no Clear', /Planning/.test(nl.hint) && nl.clear, JSON.stringify(nl));
-    await page.evaluate(() => document.querySelector('.rate-btn[data-score="7"]').click());
+    await page.evaluate(() => document.querySelector('#rate-grid .rate-btn[data-score="7"]').click());
     await wait(page, 1200);
     const added = S.entries.get(1500);
     const label = await page.evaluate(() => document.getElementById('detail-list-label')?.textContent);

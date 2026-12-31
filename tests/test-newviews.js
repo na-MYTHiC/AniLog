@@ -386,7 +386,7 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
     seen.length = 0;
     await page.evaluate(() => document.getElementById('detail-score-pill').click());
     await page.waitForTimeout(300);
-    await page.evaluate(() => document.querySelector('.rate-btn[data-score="8"]').click());
+    await page.evaluate(() => document.querySelector('#rate-grid .rate-btn[data-score="8"]').click());
     await page.waitForTimeout(900);
     const rate = seen.filter(r => r.q.includes('SaveMediaListEntry'));
     const shown = await page.evaluate(() => document.querySelector('#detail-score-pill strong')?.textContent);
@@ -403,7 +403,8 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
     await page.evaluate(() => document.getElementById('detail-list-btn').click());
     await page.waitForTimeout(300);
     seen.length = 0;
-    await page.evaluate(() => { document.getElementById('score-plus').click(); document.getElementById('list-edit-save-btn').click(); });
+    // One up from 8: Classic steps, New picks the number.
+    await page.evaluate((NEW) => { (NEW ? document.querySelector('#edit-score [data-score="9"]') : document.getElementById('score-plus')).click(); document.getElementById('list-edit-save-btn').click(); }, NEW);
     await page.waitForTimeout(800);
     const changed = seen.filter(r => r.q.includes('SaveMediaListEntry'));
     check('edit sheet shows your score, leaves it alone when untouched, saves it when changed',

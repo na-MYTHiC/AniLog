@@ -25,6 +25,7 @@ function world() {
   const fix = (o) => {
     if (!o || typeof o !== 'object') return o;
     for (const k in o) fix(o[k]);
+    if (o.id === 1010 && o.title) { o.episodes = null; o.status = 'RELEASING'; o.nextAiringEpisode = { airingAt: Math.floor(Date.now() / 1000) + 9e4, episode: 1157, timeUntilAiring: 9e4 }; }
     if (o.id === 1002 && o.title) { o.nextAiringEpisode = null; o.status = 'FINISHED'; }
     return o;
   };
@@ -137,6 +138,107 @@ function world() {
     check('Friends sits under You', await E(p, () => state.activeTab === 'social' && document.querySelector('.nav-btn.active').dataset.tab === 'profile'));
     await E(p, () => handleBack());
     check('Back goes to Home', await E(p, () => state.activeTab === 'today'));
+    check('no script errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+
+  // Every other screen
+  {
+    const { p, S, c, errs } = await open();
+    await p.waitForSelector('.deck-card[data-media-id]');
+    const undo = async () => { await E(p, () => [...document.querySelectorAll('#toast-stack .is-log .toast-action')].pop().click()); await p.waitForTimeout(400); };
+    // Show page: +1 by its number, with Undo, and only for what's out
+    await E(p, () => openMedia(1001)); await p.waitForSelector('#detail-body #detail-plus-btn');
+    check('+1 says which episode', (await p.locator('#detail-plus-btn').innerText()).trim() === 'Ep 6', await p.locator('#detail-plus-btn').innerText());
+    await p.click('#detail-plus-btn'); await p.waitForTimeout(400);
+    check('and logs it', S.entries.get(1001).progress === 6 && (await p.locator('#detail-plus-btn').innerText()).trim() === 'Ep 7');
+    await undo(); check('with Undo', S.entries.get(1001).progress === 5);
+    await E(p, () => { closeAllPages(); openMedia(1003); }); await p.waitForSelector('.eps .ep'); await p.waitForTimeout(300);
+    check('caught up: nothing to add', await p.locator('#detail-plus-btn').count() === 0);
+    await E(p, () => { closeAllPages(); openMedia(1002); }); await p.waitForSelector('#detail-plus-btn'); await p.waitForTimeout(300);
+    await p.click('#detail-plus-btn'); await p.waitForTimeout(400);
+    check('the last one finishes the show', S.entries.get(1002).status === 'COMPLETED');
+    await undo(); check('and Undo puts back the status too', S.entries.get(1002).status === 'CURRENT' && S.entries.get(1002).progress === 11, JSON.stringify(S.entries.get(1002)));
+    // A long show, a hundred at a time
+    S.entries.set(1010, { id: 510, status: 'CURRENT', score: 0, progress: 1120 });
+    await E(p, () => { closeAllPages(); openMedia(1010); }); await p.waitForSelector('.ep-range'); await p.waitForTimeout(400);
+    check('a long show opens on the hundred you’re in', await E(p, () => document.querySelector('.ep-range[aria-pressed="true"]').dataset.block === '11' && !!document.querySelector('.ep[data-ep="1121"].is-next') && document.querySelectorAll('.ep').length === 56));
+    await p.click('.ep-range[data-block="0"]');
+    check('any other hundred is a tap away, and changes nothing', await E(p, () => document.querySelectorAll('.ep').length === 100 && !!document.querySelector('.ep[data-ep="1"]')) && S.entries.get(1010).progress === 1120);
+    // The edit sheet: one tap for a score
+    await p.click('#detail-list-btn'); await p.waitForSelector('#edit-score');
+    await p.click('#edit-score [data-score="8"]');
+    check('a score is one tap', await E(p, () => editingScore === 8 && document.querySelector('#edit-score .active').textContent === '8'));
+    await p.click('#edit-score [data-score="8"]');
+    check('and one to take off', await E(p, () => editingScore === 0 && !document.querySelector('#edit-score .active')));
+    await E(p, () => { editingEntry = { ...editingEntry, score: 9.5 }; editingScore = 10; scorePicked = false; syncScoreStepper(); });
+    check('a decimal score is shown as it is', await p.locator('#list-edit-score').innerText() === '9.5' && await p.locator('#edit-score .active').count() === 0);
+    await p.click('#edit-score [data-score="10"]'); await p.click('#list-edit-save-btn'); await p.waitForTimeout(500);
+    check('and can be rounded up on purpose', S.entries.get(1010).score === 10, JSON.stringify(S.entries.get(1010)));
+    await E(p, () => { closeListEditSheet(); closeAllPages(); });
+    // Library rows
+    await E(p, () => { state.libView = 'list'; switchTab('home'); }); await p.waitForSelector('#my-list-grid .row-plus');
+    check('Classic’s list settings don’t follow you here', await E(p, () => {
+      const was = [state.listTint, state.listStyle];
+      state.listTint = true; state.listStyle = 'cards';
+      const cls = myListClass(false);
+      [state.listTint, state.listStyle] = was;
+      return !/tint|cards/.test(cls);
+    }));
+    const was = S.entries.get(1001).progress;
+    await p.click('#my-list-grid .list-row-wrap[data-media-id="1001"] .row-plus'); await p.waitForTimeout(500);
+    const went = S.entries.get(1001).progress === was + 1;
+    await undo(); check('a row’s + has Undo too', went && S.entries.get(1001).progress === was);
+    check('show page and sheet: no script errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+  {
+    const { p, S, c, errs } = await open();   // a fresh minute of requests
+    await p.waitForSelector('.deck-card[data-media-id]');
+    // Undo undoes what it says, or isn't there
+    const stale = () => E(p, () => document.querySelectorAll('#toast-stack .is-log').length);
+    await E(p, () => { state.libView = 'list'; switchTab('home'); }); await p.waitForSelector('#my-list-grid .row-plus');
+    const row = p.locator('#my-list-grid .list-row-wrap[data-media-id="1001"]');
+    await row.locator('.row-plus').click(); await p.waitForTimeout(400);
+    await row.locator('.list-row').press('ArrowLeft'); await p.waitForTimeout(400);
+    check('taking the +1 back by hand takes its Undo away', await stale() === 0 && S.entries.get(1001).progress === 5);
+    await p.route('**/*', (r) => ((r.request().postData() || '').includes('SaveMediaListEntry')
+      ? r.fulfill({ status: 400, contentType: 'application/json', body: '{"errors":[{"message":"no","status":400}]}' }) : r.fallback()));
+    await row.locator('.row-plus').click(); await p.waitForTimeout(700);
+    check('a +1 that failed offers no Undo', await stale() === 0 && S.entries.get(1001).progress === 5);
+    check('episodes you’ve watched count as out; unreleased shows have none', await E(p, () => {
+      const el = document.createElement('div');
+      el.innerHTML = episodeStripHtml({ status: 'RELEASING', episodes: null, mediaListEntry: { progress: 30, status: 'CURRENT' } });
+      return el.querySelectorAll('.ep:not(:disabled)').length === 30 && newDetailPlus({ status: 'NOT_YET_RELEASED', mediaListEntry: { progress: 0 } }, true) === '';
+    }));
+    // Airing: seven days
+    await E(p, () => { state.seasonalView = 'schedule'; switchTab('seasonal'); }); await p.waitForSelector('.day-cell');
+    check('the week is seven days, one of them today', await E(p, () => document.querySelectorAll('.day-cell').length === 7 && document.querySelectorAll('.day-chip.active').length === 1));
+    // You
+    await E(p, () => switchTab('profile')); await p.waitForSelector('.stat-legend-row');
+    await p.locator('#stats-body [data-list-status="COMPLETED"]').click(); await p.waitForTimeout(500);
+    check('a status in your numbers opens that list', await E(p, () => state.activeTab === 'home' && state.listStatus === 'COMPLETED' && document.querySelector('#lib-rail .active').dataset.status === 'COMPLETED'));
+    // Settings
+    await E(p, () => openSettings());
+    const sw = p.locator('.switch[aria-label="New episode aired"]');
+    const on = await sw.getAttribute('aria-checked'); await sw.click();
+    check('On / Off is a switch, and saves', on === 'true' && await sw.getAttribute('aria-checked') === 'false'
+      && await E(p, () => document.querySelector('[data-notif="episode"] [data-on="false"]').classList.contains('active')));
+    // Notifications by day
+    check('notifications go under their day', await E(p, () => {
+      const now = Math.floor(Date.now() / 1000);
+      const el = document.createElement('div');
+      el.innerHTML = notifDaysHtml([0, 9 * 86400].map((ago, i) => ({ __typename: 'AiringNotification', id: i, episode: 4, createdAt: now - ago, media: { id: 1, title: { english: '<b>x</b>' }, coverImage: {} } })));
+      return [...el.querySelectorAll('h3')].map((x) => x.textContent).join() === 'Today,Earlier' && !el.querySelector('b') && /Episode 4 is out/.test(el.textContent);
+    }));
+    // Someone else: their list or their numbers
+    await E(p, () => { closeAllPages(); openUser(7001, 'x'); }); await p.waitForSelector('#user-list-rows .list-card, #user-list-rows .list-row'); await p.waitForTimeout(300);
+    const list = !await p.locator('#ustats-section').isVisible();
+    await p.click('[data-user-show="stats"]');
+    check('a person’s page: list, then numbers', list && await p.locator('#ustats-section').isVisible() && !await p.locator('#user-list-rows').isVisible());
+    await p.locator('#ustats-body [data-list-status]').last().click(); await p.waitForTimeout(400);
+    check('their status opens their list, not yours', await E(p, () => document.getElementById('user-body').dataset.show === 'list' && userProfileState.status === 'COMPLETED' && document.getElementById('user-overlay').classList.contains('visible')),
+      await E(p, () => [document.getElementById('user-body').dataset.show, userProfileState.status, state.activeTab].join()));
     check('no script errors', errs.length === 0, errs.join(' | '));
     await c.close();
   }

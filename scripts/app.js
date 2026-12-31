@@ -148,6 +148,7 @@ async function openUser(userId, userName) {
     }, `Sort ${userListTitle('List')}`, LIST_SORT_OPTIONS);
   });
   document.getElementById('ustats-body').addEventListener('click', onStatRowClick);
+  if (UI_NEW) dressUserPage(body);
 
   loadUserProfile();
   loadUserCounts();
@@ -1707,7 +1708,8 @@ function paintSchedule(items) {
   // index stays the day's place in the week, so chips and headings still pair.
   const busy = days.map((d, i) => i).filter(i => byDay[i].length);
 
-  rail.innerHTML = busy.map((i, n) => `
+  if (UI_NEW) rail.innerHTML = weekRailHtml(days, byDay);
+  else rail.innerHTML = busy.map((i, n) => `
     <button type="button" class="chip day-chip${n === 0 ? ' active' : ''}" data-day="${i}"${n === 0 ? ' aria-current="true"' : ''}
       aria-label="${escapeHtml(days[i].title)}, ${byDay[i].length} ${byDay[i].length === 1 ? 'episode' : 'episodes'}">
       ${escapeHtml(days[i].chip)}<span class="chip-n" aria-hidden="true">${byDay[i].length}</span>
@@ -1741,10 +1743,15 @@ function paintSchedule(items) {
 function renderScheduleRow(item) {
   const entry = item.entry || { id: null, status: null, score: 0, progress: 0, media: item.media };
   return renderListEntryRow(entry, {
-    lead: `<span class="row-time">${escapeHtml(formatClock(item.airingAt))}</span>`,
+    lead: scheduleLead(item),
     episode: item.episode,
     bare: !item.entry,
   });
+}
+
+// The same line for a row's first paint and its repaint after a +1.
+function scheduleLead(item) {
+  return `<span class="row-time">${escapeHtml(formatClock(item.airingAt))}</span>${UI_NEW ? soonLabel(item.airingAt) : ''}`;
 }
 
 function wireScheduleRows(body) {
@@ -1756,7 +1763,7 @@ function wireScheduleRows(body) {
       // Keep the airing time and episode on the row when a swipe repaints it,
       // or a +1 would silently turn a schedule row into a My List row.
       attachListRowHandlers(wrap, item.entry, {
-        lead: `<span class="row-time">${escapeHtml(formatClock(item.airingAt))}</span>`,
+        lead: scheduleLead(item),
         episode: item.episode,
       });
     } else {
@@ -2498,6 +2505,7 @@ function paintFavourites(user) {
   if (!nodes.length) return;
   if (count) count.textContent = formatNum(fav.pageInfo?.total || nodes.length);
   renderCarouselInto(row, nodes);
+  if (UI_NEW) lightYou(nodes[0]);
 }
 
 function paintStats(s, scoreFormat) {
@@ -2595,6 +2603,12 @@ function attachListRowHandlers(wrap, entry, opts) {
   // Read from the record, not the closure: a repaint after a write updates
   // the record's entry, and the row's handlers outlive it.
   const current = () => rowRecords.get(wrap)?.entry || entry;
+  // New offers every +1 back (logEpisode).
+  const step = (delta) => {
+    const now = rowRecords.get(wrap)?.opts || opts;
+    if (UI_NEW) clearLogToasts();
+    return UI_NEW && delta > 0 ? logEpisode(current(), wrap, now) : bumpProgress(current(), delta, wrap, now);
+  };
 
   row.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -2649,9 +2663,9 @@ function attachListRowHandlers(wrap, entry, opts) {
     const finalDx = dx;
     row.style.transform = '';
     if (finalDx <= -THRESHOLD && canAdd) {
-      bumpProgress(current(), +1, wrap, rowRecords.get(wrap)?.opts || opts);
+      step(+1);
     } else if (finalDx >= THRESHOLD && canSub) {
-      bumpProgress(current(), -1, wrap, rowRecords.get(wrap)?.opts || opts);
+      step(-1);
     }
   };
   row.addEventListener('pointerup', finish);
@@ -2663,7 +2677,7 @@ function attachListRowHandlers(wrap, entry, opts) {
     if (e.target !== row || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
-    bumpProgress(current(), e.key === 'ArrowRight' ? +1 : -1, wrap, rowRecords.get(wrap)?.opts || opts);
+    step(e.key === 'ArrowRight' ? +1 : -1);
   });
 
   // Tap-to-open — suppress when we just dragged
@@ -2672,7 +2686,7 @@ function attachListRowHandlers(wrap, entry, opts) {
     // The +1 button, or the tick that replaces it (which does nothing).
     const plus = e.target.closest('.row-plus');
     if (plus) {
-      if (!plus.classList.contains('is-done')) bumpProgress(current(), +1, wrap, rowRecords.get(wrap)?.opts || opts);
+      if (!plus.classList.contains('is-done')) step(+1);
       return;
     }
     openMedia(current().media.id);
@@ -2804,6 +2818,7 @@ async function bumpProgress(entry, delta, wrap, opts) {
   paintSwipe(mid, final, entry, wrap, opts);
 
   if (failed) {
+    if (UI_NEW) clearLogToasts();   // nothing was logged, so nothing to undo
     showToast("Couldn't save — try again");
   } else if (final.status === 'COMPLETED' && w.start !== 'COMPLETED' && w.undo) {
     const undo = w.undo;
@@ -2914,6 +2929,7 @@ function openListEditSheet(media, entry) {
     editingTotal ? `/ ${editingTotal}` : 'eps';
   syncProgressButtons();
   editingScore = Math.round(entry.score || 0);
+  if (UI_NEW) scorePicked = false;
   syncScoreStepper();
   // Heading says what the sheet does; the anime goes underneath. Putting the
   // title in the h3 made it two wrapped lines of 18px bold for anything
@@ -2994,6 +3010,7 @@ function syncScoreStepper() {
   const plus = document.getElementById('score-plus');
   if (minus) minus.disabled = editingScore <= 0;
   if (plus) plus.disabled = editingScore >= 10;
+  if (UI_NEW) paintEditScore();
 }
 function stepScore(delta) {
   editingScore = Math.max(0, Math.min(10, editingScore + delta));
@@ -3010,6 +3027,7 @@ function stepProgress(delta) {
 // Commits progress, status and score in one mutation.
 async function saveListEdit() {
   if (!editingMediaId || sheetBusy) return;
+  if (UI_NEW) clearLogToasts();
   clampProgressField();
   const progress = readProgressField();
   const picked = sheetStatus() || suggestedStatus(progress);
@@ -3021,7 +3039,9 @@ async function saveListEdit() {
   const vars = { mediaId: editingMediaId, progress, status };
   // Only when it changed: an untouched score isn't rewritten, so a decimal
   // score set on AniList's own site isn't rounded just by saving progress.
-  if (editingScore !== Math.round(editingEntry?.score || 0)) vars.scoreRaw = editingScore * 10;
+  // (New, once a score is tapped: exactly that one, so 9.5 can become 10.)
+  const scoreWas = editingEntry?.score || 0;
+  if (editingScore !== (UI_NEW && scorePicked ? scoreWas : Math.round(scoreWas))) vars.scoreRaw = editingScore * 10;
 
   const mid = editingMediaId;
   const session = sheetSession;
@@ -3046,6 +3066,7 @@ async function saveListEdit() {
 
 async function removeFromList() {
   if (!editingEntry?.id || sheetBusy) return;
+  if (UI_NEW) clearLogToasts();
   const mid = editingMediaId;
   const title = document.getElementById('list-edit-sub')?.textContent || 'Show';
   // Snapshot the entry first so we can re-create it on Undo
@@ -3160,7 +3181,7 @@ function sortListEntries(entries, sort) {
 function myListClass(asGrid) {
   return [asGrid ? 'grid list-grid' : 'list-rows',
     `lst-${currentListStyle()}`,
-    state.listTint ? 'lst-tint' : ''].filter(Boolean).join(' ');
+    state.listTint && !UI_NEW ? 'lst-tint' : ''].filter(Boolean).join(' ');
 }
 
 // opts.fresh: from a Retry tap — skip the cache, go to the network.
@@ -3939,6 +3960,7 @@ async function openCategory(sort, type, title, opts = {}) {
   // Hide the sort dropdown for categories that ARE the sort (Trending / Top / Popular)
   const sortBar = document.querySelector('#category-overlay .sort-trigger-bar');
   if (sortBar) sortBar.hidden = !!opts.noSort;
+  if (UI_NEW) document.getElementById('category-grid').toggleAttribute('data-ranked', !!opts.limit);
   loadCategory();
 }
 
@@ -4496,9 +4518,10 @@ function openCharacter(charId, media = currentMedia) {
   // the subject, then full-width rows. This page used to be the odd one out
   // — its own hero treatment and an inset rounded card — which made it read
   // as a different app from every other overlay.
-  const sub = edge.role ? `${edge.role.toLowerCase()} character` : 'Character';
+  const show = UI_NEW && pickTitle(media.title);
+  const sub = (edge.role ? `${edge.role.toLowerCase()} character` : 'Character') + (show ? ` in ${show}` : '');
   body.innerHTML = `
-    <div class="staff-hero">
+    <div class="staff-hero"${UI_NEW ? ` data-tint="${safeTint(media.coverImage?.color)}"` : ''}>
       <div class="staff-hero-image"${bgImageAttr(char.image?.large)}></div>
       <div class="staff-hero-info">
         <div class="staff-hero-name">${escapeHtml(char.name?.userPreferred || '')}</div>
@@ -4738,7 +4761,7 @@ async function loadDetailFriends(mediaId, body) {
       return `
         <button type="button" class="friend-avatar user-tap btn-bare" data-user-id="${safeId(e.user.id)}" data-user-name="${escapeHtml(e.user.name)}" data-status="${status}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">
           <span class="friend-avatar-img"${bgImageAttr(src)}></span>
-          <span class="friend-avatar-name">${escapeHtml(e.user.name)}</span>
+          <span class="friend-avatar-name">${escapeHtml(e.user.name)}</span>${UI_NEW ? friendNote(e, STATUS_TITLES[status]) : ''}
         </button>`;
     }).join('');
   if (!avatars) return;
@@ -4963,13 +4986,13 @@ function detailHeadHtml(m, seed) {
     const list = entry
       ? `<button class="btn-primary list-btn-on" type="button" id="detail-list-btn" data-media-id="${safeId(m.id)}">${CHECK}
           <span id="detail-list-label">${escapeHtml(listStatusLabel(entry.status))}</span>${entry.progress != null
-            ? `<span class="list-btn-prog" id="detail-list-prog">${safeId(entry.progress)}/${m.episodes || '?'}</span>` : ''}
+            ? `<span class="list-btn-prog" id="detail-list-prog">${safeId(entry.progress)}${ofTotal(m)}</span>` : ''}
         </button>`
       : `<button class="btn-primary" type="button" id="detail-list-btn" data-media-id="${safeId(m.id)}">+ Add to list</button>`;
     // +1 without opening the sheet, while there's an episode left to count.
     const watching = entry && (entry.status === 'CURRENT' || entry.status === 'REPEATING');
     const room = !m.episodes || (entry?.progress || 0) < m.episodes;
-    const plus = watching && room
+    const plus = UI_NEW ? newDetailPlus(m, watching && room) : watching && room
       ? '<button class="btn-secondary detail-plus" id="detail-plus-btn" type="button" aria-label="Add one episode">+1</button>' : '';
     actions = list + plus;
   }
@@ -5016,6 +5039,7 @@ function detailHeadHtml(m, seed) {
 // the synopsis. Studio and genres stay buttons with the same classes, so the
 // page's existing click handlers open them.
 function detailPropsHtml(m) {
+  if (UI_NEW) return newDetailFacts(m);
   const studio = m.studios?.nodes?.[0];
   const seasonText = m.season ? `${capitalize(m.season)} ${m.seasonYear || ''}`.trim() : (m.startDate?.year || '');
   const fmt = FORMAT_OPTIONS.find(o => o.value === m.format)?.label;
@@ -5134,19 +5158,23 @@ document.addEventListener('visibilitychange', tickAiringCountdowns);
 // The write's anilog-list-entry event repaints the header (also when it was
 // queued offline); only a refusal is handled here.
 const detailBumping = new Set();
+// "/12", or Classic's "/?" while nobody knows; New says just the number.
+const ofTotal = (m) => (m.episodes ? `/${m.episodes}` : UI_NEW ? '' : '/?');
 async function bumpDetailProgress(body) {
   const m = detailPageMedia.get(body);
   const entry = m?.mediaListEntry;
   if (!entry || detailBumping.has(m.id)) return;
   const total = m.episodes || Infinity;
   const old = entry.progress || 0;
+  const before = entry.status;
   const next = Math.min(total, old + 1);
   if (next === old) return;
   detailBumping.add(m.id);
+  if (UI_NEW) clearLogToasts();
   const btn = body.querySelector('#detail-plus-btn');
   const prog = body.querySelector('#detail-list-prog');
   if (btn) btn.disabled = true;
-  if (prog) prog.textContent = `${next}/${m.episodes || '?'}`;
+  if (prog) prog.textContent = `${next}${ofTotal(m)}`;
   // The list's own rule (autoListStatus, where it exists): reaching the last
   // episode completes a show only from Watching or no status — a rewatch
   // stays a rewatch.
@@ -5162,13 +5190,17 @@ async function bumpDetailProgress(body) {
   try {
     const res = await mutateList(mutation, vars);
     if (!res.queued && !res.data?.SaveMediaListEntry) {
-      if (prog?.isConnected) prog.textContent = `${old}/${m.episodes || '?'}`;
+      if (prog?.isConnected) prog.textContent = `${old}${ofTotal(m)}`;
       if (btn?.isConnected) btn.disabled = false;
       showToast("Couldn't save — try again");
       return;
     }
     // List rows and this header repaint from the write's own event.
     if (res.queued) showToast(res.message || 'Saved offline — will sync when you reconnect');
+    else if (UI_NEW) {
+      showLogToast(done ? 'Marked Completed' : `Episode ${next} watched`,
+        () => undoEntry(m.id, { progress: old, status: before }));
+    }
   } finally {
     detailBumping.delete(m.id);
   }
@@ -5269,11 +5301,14 @@ async function openMedia(id, opts = {}) {
     currentMedia = page;
     titleEl.textContent = pickTitle(m.title) || 'Details';
   }
+  const streaming = renderStreamingSection(m.externalLinks);
+  const trailer = renderTrailerSection(m.trailer);
   const desc = htmlToText(m.description).trim();
   const descLong = desc.length > 280;
 
   body.innerHTML = `
     ${detailHeadHtml(page)}
+    ${UI_NEW ? streaming : ''}
     <div class="detail-section friends-section" id="detail-friends" hidden></div>
     ${desc ? `
       <div class="detail-section">
@@ -5282,6 +5317,7 @@ async function openMedia(id, opts = {}) {
         ${descLong ? `<button class="desc-toggle" type="button" aria-expanded="false" aria-controls="detail-desc-${myReq}">Read more</button>` : ''}
       </div>` : ''}
     <div data-detail-props></div>
+    ${UI_NEW ? trailer : ''}
     <div class="detail-section" data-relations-section hidden>
       <h4>Relations</h4>
       <div class="carousel" data-relations-carousel></div>
@@ -5295,8 +5331,7 @@ async function openMedia(id, opts = {}) {
       <div class="character-row" data-chars-row></div>
     </div>
     <div class="detail-section" data-extras-error hidden></div>
-    ${renderStreamingSection(m.externalLinks)}
-    ${renderTrailerSection(m.trailer)}
+    ${UI_NEW ? '' : streaming + trailer}
   `;
 
   paintDetailProps(body, page);
@@ -6470,7 +6505,10 @@ async function openNotifications(opts = {}) {
   const body = document.getElementById('notif-body');
   if (!body) return;
   const myReq = ++notifReqId;
-  body.innerHTML = `<div class="state-panel" role="status"><p class="state-panel-text">Loading…</p></div>`;
+  if (UI_NEW) {
+    skeletonFillRows(body, 7);
+    body.insertAdjacentHTML('afterbegin', '<p class="sr-only" role="status">Loading…</p>');
+  } else body.innerHTML = `<div class="state-panel" role="status"><p class="state-panel-text">Loading…</p></div>`;
   const items = await fetchNotifications(true);
   if (myReq !== notifReqId) return;
   if (!items) {
@@ -6506,6 +6544,7 @@ function renderNotifOverlay(items) {
   if (!items.length) {
     return prompt + `<div class="state-panel" role="status"><p class="state-panel-text">You're all caught up.</p></div>`;
   }
+  if (UI_NEW) return prompt + notifDaysHtml(items);
   const rows = items.map((n, i) => renderNotifRow(n, i)).join('');
   return prompt + `<div class="notif-list">${rows}</div>`;
 }
@@ -6515,7 +6554,9 @@ function renderNotifOverlay(items) {
 // that was deleted).
 function renderNotifRow(n, idx) {
   const unread = idx < notifUnreadCutoff ? ' unread' : '';
-  const { text, avatar, cover, target } = notifRowContent(n);
+  const content = notifRowContent(n);
+  const { avatar, cover, target } = content;
+  const text = (UI_NEW && airedNotifText(n)) || content.text;
   const timeText = formatRelativeTime(n.createdAt);
   const thumb = cover
     ? `<span class="notif-cover"${bgImageAttr(cover)}></span>`

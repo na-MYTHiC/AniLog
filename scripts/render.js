@@ -773,9 +773,11 @@ function renderCard(m) {
 // The line under a browse card: the score, then the episodes out so far.
 function cardFacts(m) {
   const eps = airedCount(m);
+  const kind = UI_NEW ? cardKind(m) : '';
   const bits = [
     m.averageScore ? `<span>★ ${(m.averageScore / 10).toFixed(1)}</span>` : '',
     eps ? `<span>${eps} ep</span>` : '',
+    kind ? `<span class="fact-kind">${kind}</span>` : '',
   ].join('');
   return bits ? `<div class="card-facts">${bits}</div>` : '';
 }
@@ -948,7 +950,7 @@ function renderRelationCard(edge) {
   ].join('');
   const meta = bits ? `<div class="card-facts">${bits}</div>` : '';
   return `
-    <div class="card" data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
+    <div class="card"${UI_NEW ? ' role="button" tabindex="0"' : ''} data-media-id="${safeId(m.id)}" onclick="openMedia(${safeId(m.id)})">
       <div class="card-image" style="background-color:${safeColor(m.coverImage?.color)};">
         ${coverImg(m.coverImage?.large)}
         <div class="relation-tag">${escapeHtml(relationLabel)}</div>
@@ -1465,7 +1467,7 @@ function renderStatStack(statuses) {
         ${rows.map(r => `<div class="stat-seg" data-status="${r.st}" style="width:${(r.count / total * 100).toFixed(2)}%"></div>`).join('')}
       </div>
       <div class="stat-legend">
-        ${rows.map(r => `
+        ${rows.map(r => UI_NEW ? legendButton(r) : `
           <div class="stat-legend-row">
             <i class="stat-dot" data-status="${r.st}"></i>
             <span>${escapeHtml(listStatusLabel(r.st))}</span>
@@ -1512,7 +1514,7 @@ function renderStatHist(scores, label = 'Your scores', format) {
       <div class="stat-hist">
         ${buckets.map((n, i) => `
           <div class="stat-hist-col" role="img" aria-label="${n} rated ${escapeHtml(scale.name(i + 1))}">
-            <span class="stat-hist-bar" style="height:${(n / max * 100).toFixed(1)}%"></span>
+            ${UI_NEW && n ? `<span class="stat-hist-n">${formatNum(n)}</span>` : ''}<span class="stat-hist-bar" style="height:${(n / max * 100).toFixed(1)}%"></span>
           </div>`).join('')}
       </div>
       <div class="stat-hist-axis" aria-hidden="true" style="--hist-n:${scale.n};--hist-mid:${scale.mid}">${scale.axis.map(a => `<span>${escapeHtml(a)}</span>`).join('')}</div>
@@ -1530,7 +1532,7 @@ function renderStatBars(label, rows, kind) {
   if (!top.length) return '';
   const max = top[0].count;
   return `
-    <div class="stat-block">
+    <div class="stat-block${UI_NEW && kind ? ` is-${kind}` : ''}">
       <span class="field-label">${escapeHtml(label)}</span>
       <div class="stat-bars">
         ${top.map(r => `

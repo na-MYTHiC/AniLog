@@ -259,7 +259,11 @@ async function boot(b, prefs = PREFS, ctl = {}) {
     await page.click('#density-seg [data-density="compact"]');
     const pressed = await page.evaluate(() => [...document.querySelectorAll('#density-seg .seg-btn')].map((x) => x.getAttribute('aria-pressed')));
     check('segmented buttons carry aria-pressed', JSON.stringify(pressed) === '["true","false","false"]', JSON.stringify(pressed));
-    await page.click('.seg[data-notif="like"] [data-on="false"]');
+    // New puts a switch over the two buttons, which stay in charge.
+    const sw = '.seg[data-notif="like"] + [role="switch"]';
+    const swOn = NEW && await page.getAttribute(sw, 'aria-checked');
+    await page.click(NEW ? sw : '.seg[data-notif="like"] [data-on="false"]');
+    if (NEW) check('a notification switch says on, then off', swOn === 'true' && await page.getAttribute(sw, 'aria-checked') === 'false', swOn);
     const notif = await page.evaluate(() => [...document.querySelectorAll('.seg[data-notif="like"] .seg-btn')].map((x) => x.getAttribute('aria-pressed')));
     check('…the notification toggles too', JSON.stringify(notif) === '["false","true"]', JSON.stringify(notif));
 

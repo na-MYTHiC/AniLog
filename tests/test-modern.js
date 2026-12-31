@@ -440,7 +440,12 @@ async function coverLight(page) {
         bannerTop: y('.detail-banner').top, over: document.getElementById('detail-overlay').classList.contains('header-over'),
         barBg: getComputedStyle(bar).backgroundColor };
     });
-    check('properties list the show\'s facts', ['Format', 'Episodes', 'Status', 'Season', 'Studio', 'Genres'].every(k => p.props.includes(k)), p.props.join(','));
+    if (NEW) {
+      // Under the title on New, so Details only has what that line doesn't.
+      const f = await page.evaluate(() => ({ sub: document.querySelector('#detail-body .detail-sub').textContent,
+        genres: document.querySelectorAll('#detail-body [data-genre]').length }));
+      check('the show\'s facts are on the page', ['Madhouse', 'Fall 2023', 'TV', '12 ep', 'Airing'].every((x) => f.sub.includes(x)) && f.genres > 0 && p.props.includes('Length'), JSON.stringify({ f, p: p.props }));
+    } else check('properties list the show\'s facts', ['Format', 'Episodes', 'Status', 'Season', 'Studio', 'Genres'].every(k => p.props.includes(k)), p.props.join(','));
     check('the list buttons sit above the numbers, on the first screen', p.actionsAboveStats && p.actionsBottom < 800, JSON.stringify(p));
     check('the banner runs to the top of the screen under a clear header', p.bannerTop <= 0 && p.over, JSON.stringify(p));
     await page.evaluate(() => { const b = document.getElementById('detail-body'); b.style.paddingBottom = '900px'; b.scrollTop = 500; });
