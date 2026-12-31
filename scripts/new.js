@@ -108,6 +108,11 @@ function buildNewShell() {
   week.textContent = 'This week';
   seg.querySelector('[data-sview="grid"]').textContent = 'Season';
   seg.prepend(week);
+  // Whose shows sits beside the title, so the week has the width to itself.
+  const scope = $('schedule-scope-seg');
+  document.querySelector('.seasonal-bar .list-bar-actions').prepend(scope);
+  scope.querySelector('[data-scope="mine"]').textContent = 'My list';
+  scope.querySelector('[data-scope="all"]').textContent = 'All';
 
   // You: Profile and Friends are two sides of one place.
   document.querySelector('#tab-profile .list-bar-title').textContent = 'You';
@@ -117,6 +122,37 @@ function buildNewShell() {
       <div class="you-switch"><div class="seg" role="group" aria-label="You">
         ${[['profile', 'Profile'], ['social', 'Friends']].map(([t, l]) => `<button class="seg-btn${t === on ? ' active' : ''}" type="button" data-you="${t}" aria-pressed="${t === on}">${l}</button>`).join('')}
       </div></div>`);
+  });
+
+  // Your favourites come before your numbers, and light the page.
+  html($('tab-profile'), 'afterbegin', '<div class="ambient" aria-hidden="true"></div>');
+  $('profile-card').closest('section').insertBefore($('favourites-section'), $('stats-section'));
+
+  // Settings: On / Off is a switch. The buttons behind it stay, and stay in
+  // charge: the switch presses them and copies what they say.
+  document.querySelectorAll('.seg[data-notif]').forEach((s) => {
+    const sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = 'switch';
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-label', s.getAttribute('aria-label'));
+    const sync = () => sw.setAttribute('aria-checked', String(!!s.querySelector('[data-on="true"].active')));
+    sw.addEventListener('click', () => s.querySelector('.seg-btn:not(.active)').click());
+    new MutationObserver(sync).observe(s, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    sync();
+    s.hidden = true;
+    s.after(sw);
+  });
+
+  // The edit sheet: a score is one tap, not up to ten.
+  html($('score-minus').closest('.progress-editor'), 'afterend', `<div class="edit-score" id="edit-score" role="group" aria-label="Your score">${
+    Array.from({ length: 10 }, (_, i) => `<button type="button" class="rate-btn" data-score="${i + 1}" aria-pressed="false">${i + 1}</button>`).join('')}</div>`);
+  $('edit-score').addEventListener('click', (e) => {
+    const n = Number(e.target.closest('[data-score]')?.dataset.score);
+    if (!n) return;
+    const lit = e.target.closest('.active');
+    scorePicked = true;
+    stepScore(lit ? -10 : n - editingScore);   // the lit one again: no score
   });
 
   // Settings: names that match, and nothing that only Classic uses.
@@ -244,20 +280,37 @@ function renderPoster(entry, opts) {
 // ============ LOGGING ============
 // Every +1 on New goes through here: the number moves at once, and the toast
 // offers it back. Finishing a show has its own toast, from bumpProgress.
-async function logEpisode(entry) {
+async function logEpisode(entry, wrap, opts) {
   const mid = entry.media.id;
   const ep = (_swipes.get(mid)?.cur.progress ?? entry.progress ?? 0) + 1;
   const finishing = autoListStatus(entry.status, ep, entry.media.episodes || 0) === 'COMPLETED';
-  const saving = bumpProgress(entry, +1);
+  const total = entry.media.episodes || 0;
+  if (total && ep > total) return;
+  const saving = bumpProgress(entry, +1, wrap, opts);
   paintLogged(entry);
-  // One of these at a time: a run of taps shouldn't stack them up.
-  document.querySelectorAll('#toast-stack .toast.is-log').forEach((t) => t.remove());
+  clearLogToasts();
   if (!finishing) {
-    showToast(`Episode ${ep} watched`, { actionLabel: 'Undo', onAction: () => { bumpProgress(entry, -1).then(() => paintLogged(entry)); paintLogged(entry); } });
-    document.getElementById('toast-stack').lastElementChild?.classList.add('is-log');
+    showLogToast(`Episode ${ep} watched`, () => { bumpProgress(entry, -1, wrap, opts).then(() => paintLogged(entry)); paintLogged(entry); });
   }
   await saving;
   paintLogged(entry);
+}
+
+// One of these at a time: a run of taps shouldn't stack them up.
+function clearLogToasts() {
+  document.querySelectorAll('#toast-stack .toast.is-log').forEach((t) => t.remove());
+}
+function showLogToast(text, undo) {
+  clearLogToasts();
+  showToast(text, { actionLabel: 'Undo', onAction: undo });
+  document.getElementById('toast-stack').lastElementChild?.classList.add('is-log');
+}
+
+// Put an entry back as it was, and say so if that didn't work.
+async function undoEntry(mediaId, was) {
+  const res = await saveListEntry({ mediaId, ...was });
+  if (res.queued) showToast(res.message);
+  else if (!res.data?.SaveMediaListEntry) showToast("Couldn't undo — try again");
 }
 
 function paintLogged(entry) {
@@ -630,26 +683,39 @@ async function rateFromDeck(btn) {
 // Every episode as a number to tap. Tapping one marks everything up to it,
 // which is how you catch a show up after a binge; tapping the last one you
 // watched takes it back.
-const EP_WINDOW = 40;   // either side of where you are, for the thousand-episode shows
-function episodeStripHtml(m) {
+//
+// A long show comes a hundred at a time, with a row of ranges to move between
+// them; it opens on the one you're in.
+const EP_BLOCK = 100;
+const EP_WHOLE = 150;   // up to this many, all of them at once
+function episodeStripHtml(m, block) {
   const aired = airedCount(m);
-  const total = Math.max(m.episodes || 0, aired);
+  const total = Math.max(m.episodes || 0, aired, m.mediaListEntry?.progress || 0);
   if (!total || total === 1) return '';
   const at = m.mediaListEntry?.progress || 0;
-  const from = Math.max(1, at - EP_WINDOW);
-  const to = Math.min(total, at + EP_WINDOW);
+  const blocks = total > EP_WHOLE ? Math.ceil(total / EP_BLOCK) : 1;
+  const cur = Math.max(0, Math.min(blocks - 1, block ?? Math.floor(at / EP_BLOCK)));
+  const from = cur * EP_BLOCK + 1;
+  const to = blocks === 1 ? total : Math.min(total, from + EP_BLOCK - 1);
   const cells = [];
   for (let n = from; n <= to; n++) {
     const cls = n <= at ? 'is-seen' : n > aired ? 'is-later' : n === at + 1 ? 'is-next' : '';
     cells.push(`<button type="button" class="ep ${cls}" data-ep="${n}"${n > aired ? ' disabled' : ''} aria-label="Episode ${n}${
       n <= at ? ', watched' : n > aired ? ', not out yet' : ''}">${n}</button>`);
   }
-  return `<div class="eps"><div class="eps-head"><h3>Episodes</h3><span>${at ? `${at} of ${m.episodes || '?'} watched` : `${aired} out`}</span></div>
+  return `<div class="eps"><div class="eps-head"><h3>Episodes</h3><span>${at ? `${at}${m.episodes ? ` of ${m.episodes}` : ''} watched` : `${aired} out`}</span></div>
+    ${blocks > 1 ? `<div class="eps-ranges" role="group" aria-label="Episode range">${Array.from({ length: blocks }, (_, i) =>
+      `<button type="button" class="ep-range" data-block="${i}" aria-pressed="${i === cur}">${i * EP_BLOCK + 1}–${Math.min(total, (i + 1) * EP_BLOCK)}</button>`).join('')}</div>` : ''}
     <div class="eps-row" data-at="${at}">${cells.join('')}</div></div>`;
 }
 function centreEpisodes(root) {
   root.querySelectorAll('.eps-row').forEach((row) => {
-    const c = row.querySelector('.is-next') || [...row.querySelectorAll('.is-seen')].pop();
+    const at = +row.dataset.at;
+    const c = row.querySelector('.is-next') || row.querySelector(`[data-ep="${at}"]`);
+    if (c) row.scrollLeft = c.offsetLeft - row.clientWidth / 2 + c.offsetWidth / 2;
+  });
+  root.querySelectorAll('.eps-ranges').forEach((row) => {
+    const c = row.querySelector('[aria-pressed="true"]');
     if (c) row.scrollLeft = c.offsetLeft - row.clientWidth / 2 + c.offsetWidth / 2;
   });
 }
@@ -661,6 +727,19 @@ function wireEpisodeStrip() {
     if (ms.some((x) => [...x.addedNodes].some((n) => n.nodeType === 1 && (n.matches('.detail-top') || n.querySelector?.('.eps-row'))))) centreEpisodes(overlay);
   }).observe(overlay, { childList: true, subtree: true });
   overlay.addEventListener('click', async (e) => {
+    const range = e.target.closest('.ep-range');
+    if (range) {
+      const show = detailMediaOf(range);
+      const tmp = document.createElement('div');
+      tmp.innerHTML = show ? episodeStripHtml(show, +range.dataset.block) : '';
+      if (!tmp.firstElementChild) return;
+      const block = range.dataset.block;
+      const eps = tmp.firstElementChild;
+      range.closest('.eps').replaceWith(eps);
+      centreEpisodes(eps);
+      eps.querySelector(`[data-block="${block}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     const b = e.target.closest('.ep');
     if (!b) return;
     if (!state.user) return openSignInModal();
@@ -693,6 +772,172 @@ async function setEpisode(m, entry, n) {
     }
     if (res.queued) { showToast(res.message); return; }
     const said = status === 'COMPLETED' ? 'Marked Completed' : !before ? 'Added to Watching' : n > before.progress ? `Watched up to episode ${n}` : `Back to episode ${n}`;
-    showToast(said, before ? { actionLabel: 'Undo', onAction: () => saveListEntry({ mediaId: m.id, ...before }) } : {});
+    showToast(said, before ? { actionLabel: 'Undo', onAction: () => undoEntry(m.id, before) } : {});
   } finally { settingEpisode = false; }
+}
+
+// ============ SHOW PAGE: THE REST ============
+// The next episode, said by its number. Only while it's out: with a countdown
+// showing, the one after the last aired can't have been watched. (The edit
+// sheet still takes any number.)
+function newDetailPlus(m, room) {
+  if (!room) return '';
+  const next = (m.mediaListEntry?.progress || 0) + 1;
+  const known = Number.isFinite(m.nextAiringEpisode?.episode) || m.episodes;
+  if (known && next > airedCount(m)) return '';
+  return `<button class="btn-secondary detail-plus" id="detail-plus-btn" type="button" aria-label="Mark episode ${next} watched">${NEW_ICON(ICON_CHECK, 18, 2.8)}Ep ${next}</button>`;
+}
+
+// Genres, then only what the top of the page doesn't already say.
+function newDetailFacts(m) {
+  const genres = (m.genres || []).map((g) => `<button type="button" class="genre-pill btn-bare" data-genre="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('');
+  const date = (d) => {
+    if (!d?.year) return '';
+    if (!d.month) return String(safeId(d.year));
+    return new Date(d.year, d.month - 1, d.day || 1).toLocaleDateString(APP_LOCALE,
+      { year: 'numeric', month: 'short', ...(d.day ? { day: 'numeric' } : {}) });
+  };
+  const start = date(m.startDate), end = date(m.endDate);
+  const row = (k, v) => (v ? `<div class="detail-prop"><span class="detail-prop-key">${k}</span><span class="detail-prop-val">${escapeHtml(v)}</span></div>` : '');
+  const facts = [
+    row('Length', Number(m.duration) > 0 ? `${safeId(m.duration)} min${m.episodes === 1 ? '' : ' an episode'}` : ''),
+    start === end ? row(m.status === 'NOT_YET_RELEASED' ? 'Starts' : 'Released', start)
+      : row(m.status === 'NOT_YET_RELEASED' ? 'Starts' : 'Started', start) + row(m.status === 'FINISHED' ? 'Ended' : 'Ends', end),
+  ].join('');
+  if (!genres && !facts) return '';
+  return `<div class="detail-section detail-info">${genres ? `<div class="detail-prop-tags">${genres}</div>` : ''}${facts ? `<div class="detail-props">${facts}</div>` : ''}</div>`;
+}
+
+// Under a friend's name: their score, or how far they are.
+function friendNote(e, status) {
+  const said = e.score > 0 ? `★ ${e.score}` : WATCHING_STATUSES.includes(e.status) && e.progress > 0 ? `Ep ${e.progress}` : status || '';
+  return said ? `<span class="friend-avatar-note">${escapeHtml(String(said))}</span>` : '';
+}
+
+// ============ DISCOVER ============
+// What tells two results with the same name apart.
+function cardKind(m) {
+  const fmt = m.format && m.format !== 'TV' ? FORMAT_OPTIONS.find((o) => o.value === m.format)?.label : '';
+  return escapeHtml([fmt, safeId(m.seasonYear) || ''].filter(Boolean).join(' '));
+}
+
+// ============ AIRING ============
+// The week as a week: seven days across, the empty ones there but quiet.
+function weekRailHtml(days, byDay) {
+  let first = true;
+  return days.map((d, i) => {
+    const n = byDay[i].length;
+    const date = new Date(d.from * 1000).getDate();
+    const inner = `<span>${escapeHtml(d.chip)}</span><strong>${date}</strong><i aria-hidden="true">${n || ''}</i>`;
+    if (!n) return `<div class="day-cell is-empty" aria-hidden="true">${inner}</div>`;
+    const on = first;
+    first = false;
+    return `<button type="button" class="day-cell day-chip${on ? ' active' : ''}" data-day="${i}"${on ? ' aria-current="true"' : ''}
+      aria-label="${escapeHtml(d.title)}, ${n} ${n === 1 ? 'episode' : 'episodes'}">${inner}</button>`;
+  }).join('');
+}
+
+// Airing in the next few hours: how long that is.
+function soonLabel(at) {
+  const mins = Math.round((at * 1000 - Date.now()) / 60000);
+  if (mins < 1 || mins > 12 * 60) return '';
+  const h = Math.floor(mins / 60);
+  return `<span>in ${h ? `${h}h` : ''}${h && mins % 60 ? ' ' : ''}${mins % 60 ? `${mins % 60}m` : ''}</span>`;
+}
+
+// ============ YOU, AND OTHER PEOPLE ============
+function lightYou(m) {
+  document.documentElement.style.setProperty('--you-room', ambientColor(m?.coverImage?.color));
+}
+// A status in the statistics opens that list: yours in Library, theirs here.
+function legendButton(r) {
+  return `<button type="button" class="stat-legend-row" data-list-status="${r.st}">
+      <i class="stat-dot" data-status="${r.st}"></i><span>${escapeHtml(listStatusLabel(r.st))}</span><strong>${formatNum(r.count)}</strong>
+    </button>`;
+}
+// Someone else's page is their list; their numbers are the other side of it.
+function dressUserPage(body) {
+  body.dataset.show = 'list';
+  body.querySelector('#user-hero').insertAdjacentHTML('afterend', `<div class="you-switch"><div class="seg" role="group" aria-label="Show">
+    <button class="seg-btn active" type="button" data-user-show="list" aria-pressed="true">List</button>
+    <button class="seg-btn" type="button" data-user-show="stats" aria-pressed="false">Statistics</button></div></div>`);
+}
+function showUserSide(body, side) {
+  body.dataset.show = side;
+  syncSegButtons(body.querySelectorAll('[data-user-show]'), (b) => b.dataset.userShow === side);
+}
+if (UI_NEW) {
+  document.addEventListener('click', (e) => {
+    const side = e.target.closest('[data-user-show]');
+    if (side) return showUserSide(side.closest('.overlay-body'), side.dataset.userShow);
+    const st = e.target.closest('[data-list-status]');
+    if (!st) return;
+    const theirs = st.closest('#user-overlay .overlay-body');
+    if (theirs) {
+      userProfileState.status = st.dataset.listStatus;
+      renderUserListTitle();
+      loadUserList();
+      showUserSide(theirs, 'list');
+      theirs.scrollTop = 0;
+      return;
+    }
+    state.listStatus = st.dataset.listStatus;
+    savePrefs();
+    renderListTitle();
+    switchTab('home');
+  });
+}
+
+// ============ NOTIFICATIONS ============
+// "Episode 8 is out" under the show's name: the name is what you scan for.
+function airedNotifText(n) {
+  if ((n.__typename || n.type) !== 'AiringNotification' || !n.media) return '';
+  return `<strong>${escapeHtml(pickTitle(n.media.title) || 'Unknown')}</strong><span class="notif-sub">Episode ${safeId(n.episode)} is out</span>`;
+}
+function notifDaysHtml(items) {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const back = (days) => { const d = new Date(midnight); d.setDate(d.getDate() - days); return d.getTime() / 1000; };
+  const groups = [['Today', back(0)], ['Yesterday', back(1)], ['This week', back(6)], ['Earlier', -Infinity]].map(([name, from]) => ({ name, from, rows: '' }));
+  items.forEach((n, i) => { groups.find((g) => (n.createdAt || 0) >= g.from).rows += renderNotifRow(n, i); });
+  return groups.filter((g) => g.rows).map((g) => `<section class="notif-day"><h3 class="section-title">${g.name}</h3><div class="notif-list">${g.rows}</div></section>`).join('');
+}
+
+// ============ SHEETS ============
+// A 9.5 set on AniList's own site reads as 9.5, with no button lit, until one
+// is tapped.
+let scorePicked = false;
+function paintEditScore() {
+  const was = editingEntry?.score || 0;
+  const part = !scorePicked && was % 1 !== 0;
+  if (part) document.getElementById('list-edit-score').textContent = was;
+  syncSegButtons(document.querySelectorAll('#edit-score [data-score]'), (b) => !part && +b.dataset.score === editingScore);
+}
+
+// ============ PAGES THAT LIST SHOWS ============
+// Lit like Home and the show page, by the first cover on them.
+function lightPage(id, color) {
+  const el = document.getElementById(id);
+  const to = color ? ambientColor(color) : 'var(--bg)';
+  if (el && el.style.getPropertyValue('--ambient') !== to) el.style.setProperty('--ambient', to);
+}
+function markScrolled(body) {
+  const past = body.scrollTop > 90;
+  const page = body.closest('.overlay');
+  if (page.classList.contains('is-scrolled') !== past) page.classList.toggle('is-scrolled', past);
+}
+if (UI_NEW) {
+  ['category-overlay', 'genre-overlay', 'studio-overlay', 'character-overlay', 'staff-overlay', 'user-overlay'].forEach((id) => {
+    const el = document.getElementById(id);
+    new MutationObserver(() => {
+      markScrolled(el.querySelector('.overlay-body'));
+      const art = el.querySelector('[data-tint], .card[data-media-id] .card-image, .va-role-cover, .list-row-cover[style]');
+      const hex = /#[0-9a-f]{6}\b/i.exec(art?.dataset.tint || art?.getAttribute('style') || '')?.[0];
+      if (hex || !el.querySelector('.skeleton')) lightPage(id, hex);
+    }).observe(el, { childList: true, subtree: true });
+  });
+  // The name is in the page, large; the header takes it over once it's gone.
+  document.addEventListener('scroll', (e) => {
+    if (e.target.classList?.contains('overlay-body')) markScrolled(e.target);
+  }, { capture: true, passive: true });
 }

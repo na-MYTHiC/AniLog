@@ -55,6 +55,15 @@ fs.mkdirSync(out, { recursive: true });
     await p.evaluate(() => closeListEditSheet()); await p.waitForTimeout(400);
     await p.evaluate(() => { closeAllPages(); openNotifications(); }); await p.waitForTimeout(1200); await shot('15notifications');
   }
+  // The pages above the tabs. A tall window shows a page whole: H=3000 ONLY=13.
+  const page = async (n, f, ms = 1500) => { await p.evaluate(f); await p.waitForTimeout(ms); await shot(n); };
+  await page('16long-show', () => { closeAllPages(); openMedia(1005); }, 2000);
+  await page('17character', () => { closeAllPages(); openMedia(1000); setTimeout(() => document.querySelector('#detail-body .character-card')?.click(), 1200); }, 2200);
+  await page('18staff', () => openVA(50, 'Atsumi Tanezaki'));
+  await page('19genre', () => { closeAllPages(); openGenre('Adventure', 'ANIME'); });
+  await page('20studio', () => { closeAllPages(); openStudio(1, 'Madhouse'); });
+  await page('21top100', () => { closeAllPages(); openCategory('SCORE_DESC', 'ANIME', 'Top 100', { noSort: true, limit: 100 }); });
+  await page('22user', () => { closeAllPages(); openUser(7001, 'mirai_no_neko'); });
   console.log(theme, w, 'page errors:', JSON.stringify(errs), 'sideways overflow:', await p.evaluate(() => document.documentElement.scrollWidth - innerWidth));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });
