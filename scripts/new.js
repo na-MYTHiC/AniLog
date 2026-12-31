@@ -530,7 +530,12 @@ function paintToday(result) {
     <div class="section" id="today-plan" hidden></div>`;
   const same = body.dataset.state === 'ready' && html === todayHtml && !body.querySelector('.deck-art:not(:has(img))');
   todayHtml = html;
-  if (same) { deckAt = -1; syncDeck(); return; }
+  if (same) {   // the light still follows the theme
+    deckAt = -1;
+    syncDeck();
+    if (!deck.length) setTodayAmbient(nextUp()[0] || null);
+    return;
+  }
 
   body.dataset.state = 'ready';
   const scroll = body.querySelector('.deck')?.scrollLeft || 0;

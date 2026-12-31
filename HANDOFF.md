@@ -1,8 +1,8 @@
 # Handoff
 
-Written 31 December 2026, at v6.3. v6.1 finished the New UI's screens, v6.2
-made the three densities clearly different, and v6.3 takes steps out of everyday
-use. Update or delete this file as the work moves on.
+Written 31 December 2026, at v6.5. v6.1 finished the New UI's screens, v6.2
+made the three densities clearly different, v6.3 took steps out of everyday
+use, and v6.5 made it faster. Update or delete this file as the work moves on.
 
 ## What the owner wants
 
