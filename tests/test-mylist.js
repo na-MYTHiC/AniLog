@@ -1,5 +1,6 @@
 // My List across every path it actually has.
 const { chromium } = require('playwright');
+const { NEW, openLibrary, homeReady } = require('./ui');
 const { makeState, handler, STATUSES, IMG } = require('./anilist-fake');
 let fails=0;
 const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n}${d!==undefined?'  '+d:''}`); };
@@ -17,6 +18,8 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
   await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
   await page.waitForTimeout(2500);
 
+  if (NEW) { console.log('[New: Home]'); check('Home fills in', await homeReady(page)); }
+  await openLibrary(page);
   const rows=()=>page.evaluate(()=>document.querySelectorAll('#my-list-grid .list-row-wrap').length);
   const gridText=()=>page.evaluate(()=>(document.getElementById('my-list-grid')||{}).textContent?.trim().slice(0,70));
   const skeletons=()=>page.evaluate(()=>document.querySelectorAll('#my-list-grid .skeleton').length);
@@ -42,6 +45,21 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
     await page.evaluate((s)=>{ state.listSort=s; savePrefs(); return loadMyList(); }, so);
     await page.waitForTimeout(900);
     check(`sort ${so}`, await rows()>0, `rows=${await rows()}`);
+  }
+
+  if (NEW) {
+    // Posters are New's own drawing of the same list.
+    console.log('[New: as posters]');
+    await openLibrary(page, {view:'grid'});
+    for (const st of ['CURRENT','COMPLETED','ALL']) {
+      await page.evaluate((s)=>{ state.listStatus=s; savePrefs(); return loadMyList(); }, st);
+      await page.waitForTimeout(900);
+      const got=await page.evaluate(()=>[...document.querySelectorAll('#my-list-grid .list-card')].map(c=>+c.dataset.mediaId).sort().join());
+      const want=[...S.entries].filter(([,e])=>st==='ALL'||e.status===st).map(([id])=>id).sort().join();
+      check(`posters: ${st}`, got===want, `${got} / server ${want}`);
+    }
+    await page.evaluate(()=>{ state.listStatus='CURRENT'; savePrefs(); });
+    await openLibrary(page);
   }
 
   console.log('[after a write]');

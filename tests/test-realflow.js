@@ -1,5 +1,6 @@
 // The real thing: tap through the UI the way a person does.
 const { chromium } = require('playwright');
+const { NEW, openLibrary, homeReady } = require('./ui');
 const { makeState, handler } = require('./anilist-fake');
 let fails=0;
 const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n}${d!==undefined?'  '+d:''}`); };
@@ -18,6 +19,8 @@ const check=(n,ok,d)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAIL'}  ${n
   await page.waitForTimeout(2500);
 
   const rows=()=>page.evaluate(()=>document.querySelectorAll('#my-list-grid .list-row-wrap').length);
+  if (NEW) check('Home fills in', await homeReady(page));
+  await openLibrary(page);
   console.log('[start]'); check('My List has rows', await rows()>0, `rows=${await rows()}`);
 
   // Go to Search, open a show that is NOT on the list, add it via the sheet.

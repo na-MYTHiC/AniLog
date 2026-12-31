@@ -1,6 +1,7 @@
 // Consolidated regression: boot, every tab, grid columns, the onLine fix, and
 // the error states. Rebuilt after the container wiped the scratchpad.
 const { chromium } = require('playwright');
+const { NEW, openLibrary, homeReady } = require('./ui');
 const mk=(c)=>'data:image/svg+xml;utf8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360"><rect width="240" height="360" fill="${c}"/></svg>`);
 const IMG=mk('#4a4260');
 const TITLES=['Short','Also Short','Daemons of the Shadow Realm','Ordinary','Rascal Does Not Dream',
@@ -43,6 +44,8 @@ const check=(name,ok,detail)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAI
     await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(2000);
     console.log(`[${density}]`);
+    if (NEW) check('Home fills in', await homeReady(page));
+    await openLibrary(page);
     check('home list renders', await page.evaluate(()=>document.querySelectorAll('.list-row').length)>0);
     for (const t of ['search','seasonal','social','profile']) {
       await page.evaluate(tt=>switchTab(tt),t); await page.waitForTimeout(1100); }
@@ -82,6 +85,8 @@ const check=(name,ok,detail)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAI
     await page.waitForTimeout(2500);
     console.log('[navigator.onLine lies about being offline]');
     check('still makes requests', served>0, `${served} request(s)`);
+    if (NEW) check('Home fills in', await homeReady(page));
+    await openLibrary(page);
     check('still renders the list', await page.evaluate(()=>document.querySelectorAll('.list-row').length)>0);
     await page.close();
   }
@@ -94,6 +99,13 @@ const check=(name,ok,detail)=>{ if(!ok) fails++; console.log(`  ${ok?'ok  ':'FAI
     await page.route('**/*',stub('dead'));
     await page.goto((process.env.ANILOG_BASE||'http://localhost:8099')+'/index.html',{waitUntil:'load'});
     await page.waitForTimeout(6000);
+    if (NEW) {
+      const home=await page.evaluate(()=>({text:document.getElementById('today-body').textContent.trim(),
+        retry:!!document.querySelector('#today-body .retry-btn'),signin:!!document.querySelector('#today-body [data-signin]')}));
+      check('Home says AniList isn\'t answering, with a retry', /AniList isn.t answering/.test(home.text)&&home.retry, JSON.stringify(home));
+      check('Home does NOT tell a signed-in user to sign in', !home.signin);
+      await openLibrary(page);
+    }
     const st=await page.evaluate(()=>({
       offline:(()=>{const e=document.getElementById('home-offline');return !!(e&&e.offsetParent);})(),
       signin:(()=>{const e=document.getElementById('home-empty');return !!(e&&e.offsetParent);})()}));
