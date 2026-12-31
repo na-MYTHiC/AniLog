@@ -62,8 +62,9 @@ Airing this week on Android (`shortcuts` in `manifest.json`; `?tab=`).
 ### Accents, Paper and Home (v6.8)
 
 The owner asked for many more accents in one list, black to white included, and
-for those that don't suit the app to go. New has 44: 40 colours in rainbow
-order, then Pearl, Silver, Graphite and Onyx. Lime, Citrus, Fuchsia and Orchid
+for those that don't suit the app to go. New has 44: eight rows of five, a row
+per colour in rainbow order and darkest to lightest in each (their wish), then
+Onyx, Graphite, Silver and Pearl. Lime, Citrus, Fuchsia and Orchid
 (the neon ones) went; whoever had one gets Pistachio, Butter, Raspberry or
 Lilac. Classic keeps its 24 (`added` and `now` in `THEMES`, `scripts/config.js`).
 
@@ -76,6 +77,7 @@ belongs in that list.
 Paper is an off-white theme: Light with warm surfaces. `data-theme` stays
 `light`, with `data-paper` beside it; ask `isLightTheme()`, not
 `state.theme === 'light'`. Classic shows it as Light.
+New calls the true-black theme Ink; the code and saved settings say `amoled`.
 
 Settings → Browsing can switch Home off. Library then stands in for it, bell
 included. Startup page offers all six pages.

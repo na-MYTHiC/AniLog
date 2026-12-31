@@ -520,6 +520,12 @@ function world() {
       { theme: 'light', themeId: 'pearl' }, { theme: 'dark', themeId: 'iris' }, { theme: 'dark', themeId: 'lime', accent: '#a8d930' }].map(at));
     check('Paper is a light theme on off-white', paper.theme === 'light' && paper.paper && paper.bg === paper.meta && paper.bg !== '#f4f5f6', JSON.stringify(paper));
     check('Classic shows Paper as its Light, and keeps its three themes', classic.theme === 'light' && !classic.paper && classic.bg === '#ffffff' && classic.seg === 'light*,dark,amoled', JSON.stringify(classic));
+    {
+      const { p, c } = await open({ theme: 'amoled' }); await p.waitForSelector('.deck-card[data-media-id]');
+      const ink = await E(p, () => ({ t: document.querySelector('#theme-seg .active').textContent, bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() }));
+      check('someone on AMOLED is still on it, now called Ink', ink.t === 'Ink' && ink.bg === '#000000', JSON.stringify(ink));
+      await c.close();
+    }
     check('Onyx on black: black buttons', onyx.btn === 'rgb(0, 0, 0)' && onyx.face, JSON.stringify(onyx));
     check('Pearl on white: white buttons', pearl.btn === 'rgb(255, 255, 255)' && pearl.face, JSON.stringify(pearl));
     check('other accents are one colour throughout', !iris.face && iris.btn === 'rgb(119, 88, 245)', JSON.stringify(iris));

@@ -200,6 +200,7 @@ function buildNewShell() {
   // Off-white, beside Light.
   const light = document.querySelector('#theme-seg [data-theme="light"]');
   html(light, 'afterend', '<button class="seg-btn" type="button" data-theme="paper">Paper</button>');
+  document.querySelector('#theme-seg [data-theme="amoled"]').textContent = 'Ink';   // saved as 'amoled'
   light.closest('.settings-row').querySelector('.settings-sub').textContent = 'Light, off-white, dark, or true black for OLED screens';
 
   const styleGroup = $('list-style-seg').closest('.settings-group');

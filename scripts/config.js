@@ -8,10 +8,10 @@
 // as text and as a button behind white text. Each one is picked to clear
 // WCAG AA (4.5:1) on every Light surface; applyTheme() measures and nudges
 // anything that doesn't, so a new theme can't ship illegible.
-// Listed in rainbow order, red round to pink, then the neutrals from white to
-// black, which is the picker's order too. Any two are far enough apart on Dark
-// to tell at a glance, and every one stands out at 3:1 as a progress bar on
-// the dark surfaces (test-visual).
+// Listed in rainbow order, red round to pink, which is Classic's picker order.
+// New's has a row per colour (`row`, five to each), darkest to lightest.
+// Any two are far enough apart on Dark to tell at a glance, and every one
+// stands out at 3:1 as a progress bar on the dark surfaces (test-visual).
 // Saved prefs name a theme by id: add freely, but don't remove or rename one.
 //
 //   added   only in New's picker; Classic keeps the 24 it had
@@ -25,57 +25,61 @@
 // Snow is an icy blue rather than white: as near-white it was the same colour
 // as body text on Dark, and its Light twin was the Planning status grey.
 const THEMES = [
-  { id: 'rose',       name: 'Rose',       color: '#f0919b', lightColor: '#923947', added: true },
-  { id: 'crimson',    name: 'Crimson',    color: '#e11d48', lightColor: '#af0032' },
-  { id: 'ember',      name: 'Ember',      color: '#f2452f', lightColor: '#af1200' },
-  { id: 'coral',      name: 'Coral',      color: '#ff8a70', lightColor: '#a0341d' },
-  { id: 'rust',       name: 'Rust',       color: '#c4633f', lightColor: '#99370a', added: true },
-  { id: 'peach',      name: 'Peach',      color: '#ffc4a8', lightColor: '#725446', soft: true },
-  { id: 'sunset',     name: 'Sunset',     color: '#f97316', lightColor: '#954000' },
-  { id: 'copper',     name: 'Copper',     color: '#d08a5c', lightColor: '#87440c', added: true },
-  { id: 'apricot',    name: 'Apricot',    color: '#ffab6b', lightColor: '#884600', added: true },
-  { id: 'mocha',      name: 'Mocha',      color: '#a98467', lightColor: '#745033', added: true },
-  { id: 'solstice',   name: 'Solstice',   color: '#fbab18', lightColor: '#7c5203' },
-  { id: 'sand',       name: 'Sand',       color: '#dcc7a1', lightColor: '#695631', added: true },
-  { id: 'honey',      name: 'Honey',      color: '#ecc35a', lightColor: '#6e5401', added: true },
-  { id: 'butter',     name: 'Butter',     color: '#f3dc8c', lightColor: '#695601', added: true },
+  { id: 'rose',       name: 'Rose',       color: '#f0919b', lightColor: '#923947', added: true, row: 1 },
+  { id: 'crimson',    name: 'Crimson',    color: '#e11d48', lightColor: '#af0032', row: 1 },
+  { id: 'ember',      name: 'Ember',      color: '#f2452f', lightColor: '#af1200', row: 1 },
+  { id: 'coral',      name: 'Coral',      color: '#ff8a70', lightColor: '#a0341d', row: 1 },
+  { id: 'rust',       name: 'Rust',       color: '#c4633f', lightColor: '#99370a', added: true, row: 1 },
+  { id: 'peach',      name: 'Peach',      color: '#ffc4a8', lightColor: '#725446', soft: true, row: 2 },
+  { id: 'sunset',     name: 'Sunset',     color: '#f97316', lightColor: '#954000', row: 2 },
+  { id: 'copper',     name: 'Copper',     color: '#d08a5c', lightColor: '#87440c', added: true, row: 2 },
+  { id: 'apricot',    name: 'Apricot',    color: '#ffab6b', lightColor: '#884600', added: true, row: 2 },
+  { id: 'mocha',      name: 'Mocha',      color: '#a98467', lightColor: '#745033', added: true, row: 2 },
+  { id: 'solstice',   name: 'Solstice',   color: '#fbab18', lightColor: '#7c5203', row: 3 },
+  { id: 'bronze',     name: 'Bronze',     color: '#a8842c', lightColor: '#6f5302', added: true, row: 3 },
+  { id: 'sand',       name: 'Sand',       color: '#dcc7a1', lightColor: '#695631', added: true, row: 3 },
+  { id: 'honey',      name: 'Honey',      color: '#ecc35a', lightColor: '#6e5401', added: true, row: 3 },
+  { id: 'butter',     name: 'Butter',     color: '#f3dc8c', lightColor: '#695601', added: true, row: 3 },
   { id: 'citrus',     name: 'Citrus',     color: '#f5d930', lightColor: '#685a02', now: 'butter' },
-  { id: 'pistachio',  name: 'Pistachio',  color: '#bfd98a', lightColor: '#4a5f00', added: true },
+  { id: 'pistachio',  name: 'Pistachio',  color: '#bfd98a', lightColor: '#4a5f00', added: true, row: 4 },
   { id: 'lime',       name: 'Lime',       color: '#a8d930', lightColor: '#4a6300', now: 'pistachio' },
-  { id: 'moss',       name: 'Moss',       color: '#7fa650', lightColor: '#3f6101', added: true },
-  { id: 'sage',       name: 'Sage',       color: '#9dbd9b', lightColor: '#415f3f', added: true },
-  { id: 'fern',       name: 'Fern',       color: '#4ccb5a', lightColor: '#00691a' },
-  { id: 'forest',     name: 'Forest',     color: '#10b981', lightColor: '#006746' },
-  { id: 'mint',       name: 'Mint',       color: '#a9ecd0', lightColor: '#3e6153', soft: true },
-  { id: 'jade',       name: 'Jade',       color: '#22d3bf', lightColor: '#04655b' },
-  { id: 'lagoon',     name: 'Lagoon',     color: '#2f9e9b', lightColor: '#046260', added: true },
-  { id: 'glacier',    name: 'Glacier',    color: '#a3dfea', lightColor: '#1f606a', added: true },
-  { id: 'ocean',      name: 'Ocean',      color: '#0fb9dc', lightColor: '#046377' },
-  { id: 'sky',        name: 'Sky',        color: '#46b1ff', lightColor: '#015e95' },
-  { id: 'steel',      name: 'Steel',      color: '#7f9cb8', lightColor: '#3e5a75', added: true },
-  { id: 'denim',      name: 'Denim',      color: '#5586c4', lightColor: '#265896', added: true },
-  { id: 'azure',      name: 'Azure',      color: '#2f7dff', lightColor: '#0051c7' },
-  { id: 'snow',       name: 'Snow',       color: '#a8c7fa', lightColor: '#3b5577', soft: true },
-  { id: 'midnight',   name: 'Midnight',   color: '#5a66f4', lightColor: '#4246d2' },
-  { id: 'periwinkle', name: 'Periwinkle', color: '#93a3ff', lightColor: '#464fa7', added: true },
-  { id: 'iris',       name: 'Iris',       color: '#7c5cff', lightColor: '#6036d9' },
-  { id: 'lavender',   name: 'Lavender',   color: '#a78bfa', lightColor: '#6646ae' },
-  { id: 'lilac',      name: 'Lilac',      color: '#cfb6f7', lightColor: '#654c88', added: true },
-  { id: 'grape',      name: 'Grape',      color: '#b04cf7', lightColor: '#870ec9' },
+  { id: 'moss',       name: 'Moss',       color: '#7fa650', lightColor: '#3f6101', added: true, row: 4 },
+  { id: 'sage',       name: 'Sage',       color: '#9dbd9b', lightColor: '#415f3f', added: true, row: 4 },
+  { id: 'fern',       name: 'Fern',       color: '#4ccb5a', lightColor: '#00691a', row: 4 },
+  { id: 'forest',     name: 'Forest',     color: '#10b981', lightColor: '#006746', row: 4 },
+  { id: 'mint',       name: 'Mint',       color: '#a9ecd0', lightColor: '#3e6153', soft: true, row: 5 },
+  { id: 'jade',       name: 'Jade',       color: '#22d3bf', lightColor: '#04655b', row: 5 },
+  { id: 'lagoon',     name: 'Lagoon',     color: '#2f9e9b', lightColor: '#046260', added: true, row: 5 },
+  { id: 'glacier',    name: 'Glacier',    color: '#a3dfea', lightColor: '#1f606a', added: true, row: 5 },
+  { id: 'ocean',      name: 'Ocean',      color: '#0fb9dc', lightColor: '#046377', row: 5 },
+  { id: 'sky',        name: 'Sky',        color: '#46b1ff', lightColor: '#015e95', row: 6 },
+  { id: 'steel',      name: 'Steel',      color: '#7f9cb8', lightColor: '#3e5a75', added: true, row: 6 },
+  { id: 'denim',      name: 'Denim',      color: '#5586c4', lightColor: '#265896', added: true, row: 6 },
+  { id: 'azure',      name: 'Azure',      color: '#2f7dff', lightColor: '#0051c7', row: 6 },
+  { id: 'snow',       name: 'Snow',       color: '#a8c7fa', lightColor: '#3b5577', soft: true, row: 6 },
+  { id: 'midnight',   name: 'Midnight',   color: '#5a66f4', lightColor: '#4246d2', row: 7 },
+  { id: 'iris',       name: 'Iris',       color: '#7c5cff', lightColor: '#6036d9', row: 7 },
+  { id: 'lavender',   name: 'Lavender',   color: '#a78bfa', lightColor: '#6646ae', row: 7 },
+  { id: 'lilac',      name: 'Lilac',      color: '#cfb6f7', lightColor: '#654c88', added: true, row: 7 },
+  { id: 'grape',      name: 'Grape',      color: '#b04cf7', lightColor: '#870ec9', row: 7 },
   { id: 'orchid',     name: 'Orchid',     color: '#dc62f2', lightColor: '#9508ab', now: 'lilac' },
-  { id: 'mauve',      name: 'Mauve',      color: '#b793b3', lightColor: '#6f4d6c', added: true },
-  { id: 'plum',       name: 'Plum',       color: '#b26a9d', lightColor: '#853d72', added: true },
+  { id: 'mauve',      name: 'Mauve',      color: '#b793b3', lightColor: '#6f4d6c', added: true, row: 8 },
+  { id: 'plum',       name: 'Plum',       color: '#b26a9d', lightColor: '#853d72', added: true, row: 8 },
   { id: 'fuchsia',    name: 'Fuchsia',    color: '#f046b4', lightColor: '#a60278', now: 'raspberry' },
-  { id: 'blush',      name: 'Blush',      color: '#ffbcd9', lightColor: '#745160', soft: true },
-  { id: 'raspberry',  name: 'Raspberry',  color: '#d43d7f', lightColor: '#a6005a', added: true },
-  { id: 'sakura',     name: 'Sakura',     color: '#ff6b9d', lightColor: '#aa1357' },
-  { id: 'pearl',      name: 'Pearl',      color: '#ffffff', lightColor: '#23272b', added: true },
-  { id: 'silver',     name: 'Silver',     color: '#c3c9cf', lightColor: '#545b62', added: true },
-  { id: 'graphite',   name: 'Graphite',   color: '#939ba3', lightColor: '#42484f', face: '#4a5159', added: true },
-  { id: 'onyx',       name: 'Onyx',       color: '#dfe3e7', lightColor: '#101214', face: '#000000', added: true },
+  { id: 'blush',      name: 'Blush',      color: '#ffbcd9', lightColor: '#745160', soft: true, row: 8 },
+  { id: 'raspberry',  name: 'Raspberry',  color: '#d43d7f', lightColor: '#a6005a', added: true, row: 8 },
+  { id: 'sakura',     name: 'Sakura',     color: '#ff6b9d', lightColor: '#aa1357', row: 8 },
+  { id: 'pearl',      name: 'Pearl',      color: '#ffffff', lightColor: '#23272b', added: true, row: 9 },
+  { id: 'silver',     name: 'Silver',     color: '#c3c9cf', lightColor: '#545b62', added: true, row: 9 },
+  { id: 'graphite',   name: 'Graphite',   color: '#939ba3', lightColor: '#42484f', face: '#4a5159', added: true, row: 9 },
+  { id: 'onyx',       name: 'Onyx',       color: '#dfe3e7', lightColor: '#101214', face: '#000000', added: true, row: 9 },
 ];
-// The accents a design offers, and the one an id stands for there.
-function accentList(classic) { return THEMES.filter((t) => (classic ? !t.added : !t.now)); }
+// The accents a design offers, in its picker's order, and the one an id stands
+// for there. New sorts by the shade on screen, which Light changes.
+function accentList(classic) {
+  if (classic) return THEMES.filter((t) => !t.added);
+  return THEMES.filter((t) => !t.now).sort((a, b) => a.row - b.row || hexLum(accentFace(a)) - hexLum(accentFace(b)));
+}
 function findAccent(id, classic) {
   const t = THEMES.find((x) => x.id === id);
   return t?.now && !classic ? THEMES.find((x) => x.id === t.now) : t;

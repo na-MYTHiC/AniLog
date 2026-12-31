@@ -168,22 +168,22 @@ async function drawnContrast(page, sels) {
       const ordered = (list) => list.every((t, i) => !i || hue(t) >= hue(list[i - 1]) - 0.5);
       let near = [Infinity];
       state.theme = 'dark';
-      const all = accentList(!UI_NEW), NEUTRAL = ['pearl', 'silver', 'graphite', 'onyx'];
+      const all = accentList(!UI_NEW);
       const shown = (t) => lab(accentFace(t));   // the swatch, and the buttons
       all.forEach((x, i) => all.slice(0, i).forEach((y) => {
         const p = shown(x), q = shown(y), d = 100 * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
         if (d < near[0]) near = [d, y.id, x.id];
       }));
       const ids = THEMES.map(t => t.id);
-      const colours = all.filter((t) => !NEUTRAL.includes(t.id));
       return { near, n: ids.length, unique: new Set(ids).size,
-        ordered: UI_NEW ? ordered(colours) : ordered(all.filter(t => !t.soft)) && ordered(all.filter(t => t.soft)),
+        ordered: UI_NEW ? ['light', 'paper', 'dark', 'amoled'].every((t) => { state.theme = t; const l = accentList();
+          return l.length === 44 && l.every((x, i) => x.row === Math.floor(i / 5) + 1 && (!i || l[i - 1].row !== x.row || hexLum(accentFace(l[i - 1])) <= hexLum(accentFace(x)))); }) : ordered(all.filter(t => !t.soft)) && ordered(all.filter(t => t.soft)),
         neutrals: all.slice(-4).map((t) => t.id).join(), cut: THEMES.filter((t) => t.now).every((t) => all.some((x) => x.id === (UI_NEW ? t.now : t.id))),
         kept: ['iris', 'sakura', 'midnight', 'forest', 'sunset', 'ember', 'solstice', 'lavender', 'ocean', 'crimson', 'snow'].every(id => ids.includes(id)) };
     });
-    check('accents run in rainbow order', pal.ordered);
-    check(NEW ? 'white, silver, graphite and black close the list' : 'Classic keeps its own 24 accents',
-      NEW ? pal.neutrals === 'pearl,silver,graphite,onyx' : await page.evaluate(() => accentList(true).length === 24 && accentList(true).every((t) => !t.added)), pal.neutrals);
+    check(NEW ? 'a row per colour, each darkest to lightest, in every theme' : 'accents run in rainbow order', pal.ordered);
+    check(NEW ? 'black, the greys and white close the list' : 'Classic keeps its own 24 accents',
+      NEW ? pal.neutrals === 'onyx,graphite,silver,pearl' : await page.evaluate(() => accentList(true).length === 24 && accentList(true).every((t) => !t.added)), pal.neutrals);
     check(NEW ? 'an accent New dropped has one that takes its place' : 'Classic still has the accents New dropped', pal.cut);
     check('no two accents look alike', pal.near[0] >= 5, pal.near.join(' '));
     check('ids are unique and every accent someone may have saved still exists', pal.unique === pal.n && pal.kept);
