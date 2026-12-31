@@ -762,6 +762,7 @@
 :root[data-ui="new"] .detail-actions .btn-primary,
 :root[data-ui="new"] .detail-plus { min-height: calc(var(--kc) * 50px); font-size: calc(var(--kt) * 16px); }
 :root[data-ui="new"] .detail-actions .icon-btn { width: calc(var(--kc) * 50px); height: calc(var(--kc) * 50px); }
+:root[data-ui="new"] .detail-action-skel { height: calc(var(--kc) * 50px); }
 :root[data-ui="new"] .detail-airing { margin-top: calc(var(--k) * 14px); }
 :root[data-ui="new"] .eps { margin-top: calc(var(--k) * 22px); }
 :root[data-ui="new"] .detail-stats { margin-block: calc(var(--k) * 20px) calc(var(--k) * 10px); }

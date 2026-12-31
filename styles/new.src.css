@@ -761,6 +761,7 @@ $N .detail-actions { margin-top: calc(var(--k) * 20px); }
 $N .detail-actions .btn-primary,
 $N .detail-plus { min-height: calc(var(--kc) * 50px); font-size: calc(var(--kt) * 16px); }
 $N .detail-actions .icon-btn { width: calc(var(--kc) * 50px); height: calc(var(--kc) * 50px); }
+$N .detail-action-skel { height: calc(var(--kc) * 50px); }
 $N .detail-airing { margin-top: calc(var(--k) * 14px); }
 $N .eps { margin-top: calc(var(--k) * 22px); }
 $N .detail-stats { margin-block: calc(var(--k) * 20px) calc(var(--k) * 10px); }
