@@ -334,10 +334,10 @@ function world() {
 
   // Density moves the spacing, and the edit sheet fits the smallest phone
   const sizes = {};
-  await Promise.all([['compact', 360, 640], ['spacious', 430, 932], ['comfortable', 320, 568]].map(async ([density, width, height]) => {
+  await Promise.all([['compact', 360, 640], ['spacious', 430, 932], ['comfortable', 320, 568], ['compact', 320, 568], ['spacious', 320, 568]].map(async ([density, width, height]) => {
     const { p, c, errs } = await open({ density }, { width, height });
     await p.waitForSelector('.coming-art');
-    sizes[density] = await E(p, () => [document.querySelector('.coming-art').getBoundingClientRect().height,
+    if (width > 320 || density === 'comfortable') sizes[density] = await E(p, () => [document.querySelector('.coming-art').getBoundingClientRect().height,
       document.querySelector('.coming-row').getBoundingClientRect().height, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--h2'))]);
     await E(p, () => document.querySelector('.deck-card [data-edit]').click());
     await p.waitForTimeout(600);
@@ -351,6 +351,21 @@ function world() {
     check(`${density} ${width}x${height}: no script errors`, errs.length === 0, errs.join(' | '));
     await c.close();
   }));
+  // Side by side on one phone: a real step between the three, on every kind of screen.
+  const at = {};
+  await Promise.all(['compact', 'comfortable', 'spacious'].map(async (density) => {
+    const { p, c } = await open({ density }, { width: 393, height: 852 });
+    await p.waitForSelector('.coming-art');
+    const h = (sel) => E(p, (x) => document.querySelector(x).getBoundingClientRect().height, sel);
+    const out = { deck: await h('.deck-card'), row: await h('.coming-row'), watched: await h('.deck-watched') };
+    out.cols = await E(p, () => +getComputedStyle(document.documentElement).getPropertyValue('--grid-cols'));
+    await E(p, () => openMedia(1000)); await p.waitForSelector('#detail-body .detail-cover');
+    out.cover = await h('#detail-body .detail-cover');
+    at[density] = out; await c.close();
+  }));
+  check('each density is a clear step from the next', ['deck', 'row', 'watched', 'cover'].every((k) =>
+    at.compact[k] <= at.comfortable[k] * 0.93 && at.comfortable[k] <= at.spacious[k] * 0.93)
+    && at.compact.cols === 4 && at.comfortable.cols === 3 && at.spacious.cols === 2, JSON.stringify(at));
   check('Compact is tighter than Cozy, and Spacious roomier', [0, 1, 2].every((i) => sizes.compact[i] <= sizes.comfortable[i] && sizes.comfortable[i] < sizes.spacious[i]) && sizes.compact[1] < sizes.comfortable[1], JSON.stringify(sizes));
 
   await b.close();

@@ -1,7 +1,7 @@
 # Handoff
 
-Written 31 December 2026, at v6.1. v6.1 finishes the New UI's screens (PR 1; the
-owner approved merging it). Update or delete this file as the work moves on.
+Written 31 December 2026, at v6.2. v6.1 finished the New UI's screens; v6.2
+makes the three densities clearly different. Update or delete this file as the work moves on.
 
 ## What the owner wants
 
@@ -13,7 +13,8 @@ up code or changing language if it helped (it stayed plain JavaScript).
 
 What they've said along the way, which still applies:
 
-- Covers must not get smaller. Spacious stays two columns of large covers.
+- Covers must not get smaller in Spacious, which stays two columns of large
+  covers. Compact and Cozy may be smaller, so the three look clearly different.
 - No dead space in list rows.
 - Search results shouldn't look boxed, and cards in a row shouldn't differ in
   height because one title is longer.
@@ -43,10 +44,12 @@ Settings → Appearance → Design.
 Still Classic's, restyled: search and its filters, the friends' feed, the sort
 and accent sheets.
 
-Density (Compact, Cozy, Spacious) moves the spacing, headings and thumbnails as
-well as the covers: the tokens are at the top of `styles/new.src.css`. The owner
-cares about both ends of it. Look at Compact and Spacious, and at a 320 px wide
-phone, after any layout change.
+Density (Compact, Cozy, Spacious) moves everything: covers, spacing, text and
+buttons. The owner asked for Spacious to stay as it was at v6.1, Compact to be
+properly small and Cozy to sit halfway (v6.2); posters go 4, 3 and 2 across on
+a phone. Sizes are drawn for Spacious and scaled by `--k`, `--kc` and `--kt`, at
+the top of `styles/new.src.css` and under DENSITY near its end. Look at all
+three, and at a 320 px wide phone, after any layout change.
 
 ### The design in short
 

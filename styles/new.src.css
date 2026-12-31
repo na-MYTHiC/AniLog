@@ -81,30 +81,68 @@ $N[data-theme="amoled"] {
 }
 $N[data-density] { --card-radius: 12px; }
 
-/* Density moves the space between things as well as the covers, so Compact is
-   tight all over and Spacious has room all over. */
+/* Density. Spacious is the size everything below is drawn at; Compact and Cozy
+   scale it down, Cozy landing halfway. Four scales: covers and space shrink the
+   most, buttons and headline numbers less, reading text least, and nothing
+   you tap gets shorter than 36px. The rules are under DENSITY, near the end. */
 $N {
+  --k: 0.85;        /* covers, portraits, padding */
+  --kc: 0.91;       /* buttons, titles, big numbers */
+  --kt: 0.94;       /* reading text */
   --h2: 20px;
   --thumb-w: 48px;
   --thumb-h: 66px;
-  --line-pad: 8px;
+  --line-pad: 7px;
   --line-title: 15.5px;
   --line-sub: 14px;
-  --ep-h: 46px;
+  --ep-h: 44px;
+  --row-cover-w: 76px;
+  --row-cover-h: 110px;
+  --row-pad-y: 9px;
+  --row-gap: 13px;
+  --row-title-size: 14.5px;
+  --row-meta-size: 13px;
+  --va-img-w: 67px;
+  --va-img-h: 94px;
+  --va-row-pad-y: 8px;
+  --mini-avatar: 42px;
+  --activity-cover-w: 58px;
+  --activity-cover-h: 83px;
 }
 $N[data-density="compact"] {
-  --h2: 18px;
-  --line-pad: 5px;
-  --line-title: 15px;
-  --line-sub: 13px;
-  --ep-h: 44px;
+  --k: 0.7;
+  --kc: 0.82;
+  --kt: 0.88;
+  --h2: 17px;
+  --thumb-w: 36px;
+  --thumb-h: 50px;
+  --line-pad: 4px;
+  --line-title: 14px;
+  --line-sub: 12.5px;
+  --ep-h: 37px;
   --card-title-size: 12px;
   --card-meta-size: 11px;
-  --card-gap: 10px;
-  --grid-gap: 10px;
-  --va-row-pad-y: 6px;
+  --card-gap: 8px;
+  --grid-gap: 8px;
+  --row-cover-w: 52px;
+  --row-cover-h: 75px;
+  --row-pad-y: 5px;
+  --row-gap: 11px;
+  --row-title-size: 13px;
+  --row-meta-size: 12px;
+  --va-img-w: 46px;
+  --va-img-h: 64px;
+  --va-row-pad-y: 4px;
+  --mini-avatar: 32px;
+  --mini-pad-y: 6px;
+  --activity-cover-w: 40px;
+  --activity-cover-h: 57px;
+  --chart-h: 54px;
 }
 $N[data-density="spacious"] {
+  --k: 1;
+  --kc: 1;
+  --kt: 1;
   --h2: 23px;
   --thumb-w: 60px;
   --thumb-h: 84px;
@@ -112,9 +150,19 @@ $N[data-density="spacious"] {
   --line-title: 17px;
   --line-sub: 15px;
   --ep-h: 52px;
+  --row-cover-w: 100px;
+  --row-cover-h: 146px;
+  --row-pad-y: 14px;
+  --row-gap: 16px;
+  --row-title-size: 17.5px;
+  --row-meta-size: 14.5px;
+  --va-img-w: 90px;
+  --va-img-h: 126px;
   --va-row-pad-y: 11px;
+  --mini-avatar: 52px;
+  --activity-cover-w: 76px;
+  --activity-cover-h: 110px;
 }
-$N[data-density="compact"] .grid > .card .card-facts { gap: 0 5px; letter-spacing: -0.02em; }
 
 /* ============ TYPE ============ */
 $N .list-bar-title,
@@ -628,18 +676,141 @@ $N #theme-seg [data-theme="light"] { --tb: #f4f5f6; --tl: #b4bac1; }
 $N #theme-seg [data-theme="dark"] { --tb: #1f2226; --tl: #5b626b; }
 $N #theme-seg [data-theme="amoled"] { --tb: #000; --tl: #4a5058; }
 
+/* ============ DENSITY ============
+   At Spacious every scale is 1, so these change nothing there. */
+@media (max-width: 1023.98px) {
+  $N { --grid-cols: 3; --card-est-h: 216px; --gutter: 18px; --bottombar-h: 60px; }
+  $N[data-density="compact"] { --grid-cols: 4; --card-est-h: 166px; --gutter: 14px; --bottombar-h: 56px; }
+  $N[data-density="spacious"] { --grid-cols: 2; --card-est-h: 330px; --gutter: 22px; --bottombar-h: 64px; }
+  $N .deck { --deck-w: 82%; }
+  $N[data-density="compact"] .deck { --deck-w: 72%; }
+  $N[data-density="spacious"] .deck { --deck-w: calc(100% - 2 * var(--gutter) - 18px); }
+  $N .deck-card { height: max(300px, calc(var(--k) * clamp(330px, min(60dvh, 100dvh - 270px), 540px))); }
+  $N .list-bar-title { font-size: calc(var(--kc) * clamp(27px, 8vw, 32px)); }
+  $N #tab-search #trending-row { --card-w: min(calc(var(--k) * 86%), 420px); }
+  $N .detail-banner { height: calc(var(--k) * 230px + env(safe-area-inset-top, 0px)); }
+  $N .detail-cover { width: calc(var(--k) * 116px); height: calc(var(--k) * 168px); }
+  $N .detail-head > .detail-title { font-size: calc(var(--kc) * clamp(22px, 6.2vw, 28px)); }
+}
+$N .section { padding-block: calc(var(--k) * 14px); }
+$N .list-bar { padding-bottom: calc(var(--k) * 6px); }
+$N .lib-rail,
+$N .genre-rail { gap: calc(var(--k) * 8px); }
+$N :is(.lib-rail, .genre-rail) .chip,
+$N .ep-range,
+$N .detail-info .genre-pill { min-height: calc(var(--kc) * 44px); padding-inline: calc(var(--kc) * 16px); font-size: calc(var(--kt) * 14.5px); }
+$N .search-input,
+$N .lib-find .search-input { height: calc(var(--kc) * 48px); min-height: 0; padding-block: 0; }
+$N .icon-btn.filter-btn { width: calc(var(--kc) * 48px); height: calc(var(--kc) * 48px); }
+$N .lib-find { margin-bottom: calc(var(--k) * 14px); }
+$N .seg-btn { min-height: max(36px, calc(var(--kc) * 38px)); }
+
+/* Home */
+$N .deck-foot { padding: calc(var(--k) * 96px) calc(var(--kc) * 18px) calc(var(--kc) * 18px); }
+$N .deck-title { font-size: calc(var(--kt) * 19px); }
+$N .deck-ep strong { font-size: calc(var(--kc) * 76px); }
+$N .deck-ep span { font-size: calc(var(--kt) * 17px); }
+$N .deck-ep em,
+$N .deck-line { font-size: calc(var(--kt) * 15px); }
+$N .deck-word { font-size: calc(var(--kc) * 32px); }
+$N .deck-bar { margin-block: calc(var(--k) * 12px) calc(var(--k) * 16px); }
+$N .deck-watched { min-height: calc(var(--kc) * 56px); font-size: calc(var(--kt) * 17px); }
+$N .deck-more { width: calc(var(--kc) * 56px); height: calc(var(--kc) * 56px); }
+$N .queue { padding-top: calc(var(--k) * 12px); }
+$N .queue-btn { flex-basis: calc(var(--kc) * 48px); height: calc(var(--kc) * 66px); }
+$N[data-density="compact"] :is(.coming-text strong, .list-row-title) { -webkit-line-clamp: 1; }
+
+/* Library rows and results */
+$N .row-plus { width: calc(var(--kc) * 44px); height: calc(var(--kc) * 44px); }
+$N[data-density="compact"] .card-facts { gap: 0 5px; letter-spacing: -0.02em; }
+$N[data-density="compact"] .fact-kind { display: none; }
+/* One line: a fact that doesn't fit goes, rather than being cut in half. */
+$N .card-facts { flex-wrap: wrap; box-sizing: content-box; height: 1.3em; line-height: 1.3; overflow: hidden; }
+$N[data-density="compact"] .card-badges { top: 4px; left: 4px; }
+$N[data-density="compact"] .card-badge { padding: 3px 6px; font-size: 10px; letter-spacing: -0.01em; }
+$N .spotlight .card-title { font-size: calc(var(--kc) * 20px); }
+$N .spotlight-text { padding: calc(var(--k) * 56px) calc(var(--kc) * 16px) calc(var(--kc) * 14px); }
+$N :is(#top-row, [data-ranked]) .card[data-media-id] .card-image::before { font-size: calc(var(--k) * 44px); padding: calc(var(--k) * 44px) calc(var(--k) * 10px) calc(var(--k) * 6px); }
+$N [data-ranked] .card[data-media-id] .card-image::before { font-size: calc(var(--k) * 60px); }
+
+/* Airing */
+$N .day-rail { padding-block: calc(var(--k) * 10px); }
+$N .day-cell { padding: calc(var(--k) * 9px) 0 calc(var(--k) * 8px); gap: calc(var(--k) * 3px); }
+$N .day-cell strong { font-size: calc(var(--kc) * 21px); }
+$N .day-cell :is(span, i) { font-size: calc(var(--kt) * 12.5px); }
+$N .sched-day .section-title { font-size: calc(var(--kc) * 17px); }
+
+/* You */
+$N .you-switch { padding-bottom: calc(var(--k) * 14px); }
+$N .profile-card[data-mode="user"] { padding-bottom: calc(var(--k) * 14px); }
+$N .profile-card[data-mode="user"] .profile-avatar { width: calc(var(--k) * 84px); height: calc(var(--k) * 84px); }
+$N .profile-card[data-mode="user"] .empty-title { font-size: calc(var(--kc) * 23px); }
+$N .profile-follow-btn { min-height: calc(var(--kc) * 44px); }
+$N .stat-tiles { margin-bottom: calc(var(--k) * 22px); }
+$N .stat-tile-value { font-size: calc(var(--kc) * 25px); }
+$N .stat-tile:last-child .stat-tile-value { font-size: calc(var(--kc) * clamp(46px, 14vw, 58px)); }
+$N .stat-tile-label,
+$N .stat-legend-row { font-size: calc(var(--kt) * 14.5px); }
+$N .stat-legend-row { min-height: calc(var(--kc) * 44px); }
+$N .stat-block { padding: calc(var(--k) * 16px); margin-bottom: calc(var(--k) * 10px); }
+$N .stat-block .field-label { font-size: calc(var(--kt) * 16px); margin-bottom: calc(var(--k) * 14px); }
+
+/* Show page */
+$N .detail-head:not(:has(.detail-titleblock)) { margin-top: calc(var(--k) * -72px); }
+$N .detail-actions { margin-top: calc(var(--k) * 20px); }
+$N .detail-actions .btn-primary,
+$N .detail-plus { min-height: calc(var(--kc) * 50px); font-size: calc(var(--kt) * 16px); }
+$N .detail-actions .icon-btn { width: calc(var(--kc) * 50px); height: calc(var(--kc) * 50px); }
+$N .detail-airing { margin-top: calc(var(--k) * 14px); }
+$N .eps { margin-top: calc(var(--k) * 22px); }
+$N .detail-stats { margin-block: calc(var(--k) * 20px) calc(var(--k) * 10px); }
+$N .dstat { min-height: calc(var(--k) * 52px); }
+$N .dstat strong { font-size: calc(var(--kc) * 22px); }
+$N .detail-section { padding-block: calc(var(--k) * 16px); }
+$N .detail-desc { font-size: calc(var(--kt) * 15.5px); }
+$N .detail-prop { padding-block: calc(var(--k) * 7px); font-size: calc(var(--kt) * 15px); }
+$N .ep { font-size: calc(var(--kt) * 15.5px); }
+$N .character-row { --char-cols: 3.9; --char-gap: calc(var(--k) * 12px); }
+$N[data-density="compact"] .character-row { --char-cols: 4.6; }
+$N[data-density="spacious"] .character-row { --char-cols: 3.4; }
+$N .character-name { font-size: calc(var(--kt) * 14px); }
+$N .character-role { font-size: calc(var(--kt) * 13px); }
+$N .friend-avatar-img { width: calc(var(--k) * 56px); height: calc(var(--k) * 56px); }
+
+/* Other pages */
+$N :is(#category-overlay, #genre-overlay, #studio-overlay, #settings-overlay, #notif-overlay, #follow-overlay) .overlay-title { font-size: calc(var(--kc) * 26px); }
+$N .staff-hero-image { width: calc(var(--k) * 124px); height: calc(var(--k) * 168px); }
+$N .user-hero-avatar { width: calc(var(--k) * 84px); height: calc(var(--k) * 84px); }
+$N :is(.user-hero-name, .staff-hero-name) { font-size: calc(var(--kc) * clamp(26px, 7.4vw, 32px)); }
+$N :is(.user-hero, .staff-hero) { padding-bottom: calc(var(--k) * 20px); gap: calc(var(--k) * 18px); }
+$N .staff-hero-sub { font-size: calc(var(--kt) * 15px); }
+$N :is(.va-name, .va-role-name) { font-size: calc(var(--kt) * 16px); }
+$N :is(.va-role-show, .va-lang, .va-role-tag) { font-size: calc(var(--kt) * 13.5px); }
+$N .notif-day .section-title { padding-top: calc(var(--k) * 18px); }
+$N .notif-time { font-size: calc(var(--kt) * 13px); }
+$N .settings-row { padding-block: calc(var(--k) * 14px); }
+$N .settings-group { margin-bottom: calc(var(--k) * 26px); }
+$N .settings-label { font-size: calc(var(--kt) * 15px); }
+$N #theme-seg .seg-btn::before {
+  height: calc(var(--k) * 72px);
+  background-position: 12px calc(var(--k) * 50px), 12px calc(var(--k) * 32px), 12px calc(var(--k) * 16px), 0 0;
+  background-size: 34px calc(var(--k) * 9px), 58% calc(var(--k) * 6px), 40% calc(var(--k) * 9px), auto;
+}
+
 /* ============ THE SMALLEST PHONES ============ */
 @media (max-width: 350px) {
-  $N { --va-img-w: 66px; --va-img-h: 92px; }
-  $N .list-bar-title { font-size: 24px; }
+  $N[data-density="spacious"] { --va-img-w: 66px; --va-img-h: 92px; }
+  $N .list-bar-title { font-size: min(24px, calc(var(--kc) * 27px)); }
+  $N .deck-watched { gap: 6px; }
+  $N[data-density="spacious"] .deck-ep strong { font-size: 64px; }
+  $N[data-density="spacious"] :is(.deck-watched, .deck-more) { min-height: 50px; height: 50px; }
+  $N[data-density="spacious"] .deck-more { width: 50px; }
+  $N[data-density="compact"] .card-badge { padding: 3px 4px; font-size: 9.5px; }
   $N .list-bar-actions { gap: 0; }
   $N .seasonal-bar .icon-btn { width: 36px; }
   $N .day-rail { padding-inline: calc(var(--gutter) - 8px); }
   $N .day-cell span { font-size: 11.5px; }
   $N .deck-foot { padding-inline: 14px; padding-bottom: 14px; }
-  $N .deck-ep strong { font-size: 64px; }
-  $N .deck-watched { min-height: 50px; font-size: 16px; gap: 6px; }
-  $N .deck-more { width: 50px; height: 50px; }
   $N .staff-hero-image { width: 104px; height: 142px; }
   $N .settings-row:has(> .seg:not([hidden])) { flex-direction: column; align-items: stretch; gap: 10px; }
   $N .settings-row > .seg { display: grid; }
