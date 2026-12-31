@@ -2,6 +2,8 @@
 // split into one list PER STATUS, entries carrying their own status, and
 // server-side truth that a write actually changes.
 const IMG='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360"><rect width="240" height="360" fill="#4a4260"/></svg>');
+// Entry fields no list asks for.
+const EXTRAS=['notes','private','repeat','priority','hiddenFromStatusLists','startedAt','completedAt','customLists','advancedScores'];
 const STATUSES=['CURRENT','PLANNING','COMPLETED','PAUSED','DROPPED','REPEATING'];
 function makeState(){
   const entries=new Map();          // mediaId -> {id,status,score,progress}
@@ -34,8 +36,16 @@ function handler(S, opts={}){
     const q=body.query||'', v=body.variables||{};
     if(opts.onRequest) opts.onRequest(q,v);
     const J=(d)=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:d})});
+    // Browse cards ask for the status alone.
+    const whole=/mediaListEntry\s*\{\s*id\b/.test(q);
     const withEntry=(id)=>{const e=S.entries.get(id);
-      return {...media(id), mediaListEntry: e?{id:e.id,status:e.status,score:e.score,progress:e.progress}:null};};
+      return {...media(id), mediaListEntry: e?(whole?{id:e.id,status:e.status,score:e.score,progress:e.progress}:{status:e.status}):null};};
+    // One whole entry, read before a removal.
+    if(/MediaList\(id/.test(q)){
+      const e=[...S.entries.values()].find(x=>x.id===v.id);
+      return J({MediaList:e?{id:e.id,...Object.fromEntries(EXTRAS.map(k=>[k,e[k]??null])),
+        customLists:[{name:'Favourites',enabled:!!e.customLists?.length},{name:'Other',enabled:false}]}:null});
+    }
 
     if(q.includes('Viewer')) return J({Viewer:{id:42,name:'me',avatar:{large:IMG,medium:IMG},
       unreadNotificationCount:0,statistics:{anime:STATS(S.entries.size)}}});
@@ -97,7 +107,12 @@ function handler(S, opts={}){
       if(v.scoreRaw!==undefined) cur.score=v.scoreRaw/10;   // 0–100 on every scoring scale
       cur.updatedAt=Math.floor(Date.now()/1000);
       S.entries.set(mid,cur);
-      return J({SaveMediaListEntry:{id:cur.id,status:cur.status,progress:cur.progress,score:cur.score}});
+      EXTRAS.forEach(k=>{ if(v[k]!==undefined) cur[k]=v[k]; });
+      // Only what was asked for, as GraphQL answers: a score sent back unasked
+      // hid a bug where a friend's score became yours.
+      const saved={id:cur.id,status:cur.status,progress:cur.progress};
+      if(/\bscore\b/.test(q.slice(q.lastIndexOf('{')))) saved.score=cur.score;
+      return J({SaveMediaListEntry:saved});
     }
     if(q.includes('DeleteMediaListEntry')){
       for(const [mid,e] of S.entries) if(e.id===v.id){ S.entries.delete(mid); break; }

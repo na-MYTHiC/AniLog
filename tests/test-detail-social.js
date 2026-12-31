@@ -357,10 +357,12 @@ const writes = (ctl, name) => (ctl.log || []).filter((r) => r.q.includes(name));
       return { pressed: card.querySelector('.like-btn').getAttribute('aria-pressed'),
         reply: card.querySelector('.reply-toggle').getAttribute('aria-label'),
         input: card.querySelector('.activity-reply-input').getAttribute('aria-label'),
-        avatar: card.querySelector('.activity-avatar').tagName, thumb: document.querySelector('.activity-thumb')?.tagName };
+        avatar: card.querySelector('.activity-avatar').tagName, thumb: document.querySelector('button.activity-thumb')?.tagName,
+        // Manga has no page here, so its cover links to AniList instead.
+        manga: document.querySelector('.activity-card[data-activity-id="9103"] .activity-thumb')?.tagName };
     });
     check('like/replies labelled, reply input labelled, avatar and cover are buttons',
-      aria.pressed === 'false' && aria.reply === 'Replies (0)' && aria.input === 'Reply' && aria.avatar === 'BUTTON' && aria.thumb === 'BUTTON', JSON.stringify(aria));
+      aria.pressed === 'false' && aria.reply === 'Replies (0)' && aria.input === 'Reply' && aria.avatar === 'BUTTON' && aria.thumb === 'BUTTON' && aria.manga === 'A', JSON.stringify(aria));
 
     // Like: instant; then a failure rolls back with a toast.
     ctl.delay = (q) => (q.includes('ToggleLikeV2') ? 1200 : 0);

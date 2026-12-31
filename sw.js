@@ -280,9 +280,13 @@ self.addEventListener('fetch', (event) => {
       const cached = await cache.match('./index.html');
       if (cached) return cached;
       // Nothing cached — Repair app has just emptied it (and is refilling
-      // it). The network's copy is served but not kept.
+      // it). The network's copy is served but not kept; the cache is filled
+      // again beside it, or the app would never open offline until the next
+      // deploy.
       try {
-        return await fetch(req);
+        const res = await fetch(req);
+        event.waitUntil(precacheShell().catch(() => null));
+        return res;
       } catch (e) {
         return Response.error();
       }

@@ -173,7 +173,7 @@ async function loadUserCounts() {
   const data = await anilist(LIST_COUNTS_QUERY, { userId: id }, { priority: 'low' });
   // A failed count stays blank rather than reading as zero, as on My List.
   if (userProfileState.id !== id || !data?.MediaListCollection) return;
-  userProfileState.counts = countByStatus(data);
+  userProfileState.counts = countByStatus(data, false);
   renderUserListTitle();
 }
 
@@ -231,7 +231,6 @@ function learnUserName(name) {
 
 const _dateNum = (d) => (d?.year || 0) * 10000 + (d?.month || 0) * 100 + (d?.day || 0);
 const USER_ALL_SORTS = {
-  MEDIA_TITLE_ROMAJI: (a, b) => (a.media?.title?.romaji || '').localeCompare(b.media?.title?.romaji || ''),
   PROGRESS_DESC: (a, b) => (b.progress || 0) - (a.progress || 0),
   UPDATED_TIME_DESC: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
   ADDED_TIME_DESC: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
@@ -290,13 +289,11 @@ async function loadUserList(opts = {}) {
     rows.querySelector('.retry-btn')?.addEventListener('click', () => loadUserList({ fresh: true }));
     return;
   }
-  // Custom lists repeat entries already under their real status — see
-  // loadMyList.
-  let entries = (data.MediaListCollection.lists || [])
-    .filter(l => !l?.isCustomList)
-    .flatMap(l => l.entries || []);
+  let entries = distinctEntries(data);
   if (isClientScoreSort) {
     entries = entries.slice().sort((a, b) => (b.media?.averageScore || 0) - (a.media?.averageScore || 0));
+  } else if (apiSort === 'MEDIA_TITLE_ROMAJI') {
+    entries = sortListEntries(entries, apiSort);
   } else if (isAll && USER_ALL_SORTS[apiSort]) {
     entries = entries.slice().sort(USER_ALL_SORTS[apiSort]);
   }
@@ -442,7 +439,7 @@ function renderTrailerSection(trailer) {
   return `
     <div class="detail-section">
       <h4>Trailer</h4>
-      <div class="trailer-frame" data-trailer-site="${site}" data-trailer-id="${id}">
+      <div class="trailer-frame" data-trailer-site="${site}" data-trailer-id="${id}" data-thumb="${escapeHtml(thumb)}">
         <div class="trailer-thumb"${bgImageAttr(thumb)}></div>
         <button class="trailer-play" type="button" aria-label="Play trailer">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -467,6 +464,18 @@ function playTrailer(frame) {
   iframe.title = 'Trailer';
   iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   frame.replaceChildren(iframe);
+}
+
+// Leaving the page stops it: closed or covered, the player used to go on
+// talking. Back to the thumbnail, so there's a play button on return.
+function stopTrailers(root) {
+  root?.querySelectorAll('.trailer-frame').forEach((frame) => {
+    if (!frame.querySelector('iframe')) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderTrailerSection({ id: frame.dataset.trailerId, site: frame.dataset.trailerSite, thumbnail: frame.dataset.thumb });
+    const fresh = tmp.querySelector('.trailer-frame');
+    if (fresh) frame.replaceWith(fresh);
+  });
 }
 
 // ============ THEME PICKER (dropdown row + modal list) ============
@@ -888,10 +897,12 @@ function mediaFilterArgs(f, text) {
   return { defs, args, vars };
 }
 
+// AniList answers 5000 when it hasn't counted.
+const knownTotal = (n) => Number.isFinite(n) && n < 5000;
 function showResultTotal(total) {
   const el = document.getElementById('filter-result-count');
   if (!el) return;
-  el.textContent = Number.isFinite(total)
+  el.textContent = knownTotal(total)
     ? `${formatNum(total)} ${total === 1 ? 'result' : 'results'}`
     : '';
 }
@@ -1146,7 +1157,7 @@ async function previewFilterCount() {
   // Superseded by a later tap, or the sheet was closed meanwhile.
   if (ctrl.signal.aborted || !filterDraft) return;
   const total = data?.Page?.pageInfo?.total;
-  btn.textContent = Number.isFinite(total)
+  btn.textContent = knownTotal(total)
     ? `Show ${formatNum(total)} ${total === 1 ? 'result' : 'results'}`
     : 'Show results';
 }
@@ -1489,11 +1500,26 @@ function checkCalendarRollover(opts = {}) {
     shownSeason.year = state.seasonYear;
   }
   if (opts.redraw !== false && state.activeTab === 'seasonal') loadSeasonal();
+  // Home says Today and Tomorrow too.
+  if (opts.redraw !== false && UI_NEW && state.activeTab === 'today' && state.user) loadToday();
   return true;
 }
+// "in 3h" on a schedule or a list row is as old as its last paint. Back in the
+// foreground both are redrawn, from cache while it's fresh.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') checkCalendarRollover();
+  if (document.visibilityState !== 'visible' || checkCalendarRollover()) return;
+  if (state.activeTab === 'seasonal' && state.seasonalView === 'schedule') loadSchedule();
+  else if (state.activeTab === 'home' && !_swipes.size) loadMyList();
 });
+// And an episode that goes out while Home is on screen joins the deck.
+let airedCheck = Date.now() / 1000;
+setInterval(() => {
+  const now = Date.now() / 1000;
+  const since = airedCheck;
+  airedCheck = now;
+  if (!UI_NEW || state.activeTab !== 'today' || !state.user || document.visibilityState !== 'visible') return;
+  if (watching.some((e) => e.media.nextAiringEpisode?.airingAt > since && e.media.nextAiringEpisode.airingAt <= now)) loadToday();
+}, 30 * 1000);
 (function armMidnight() {
   const now = new Date();
   const next = new Date(now);
@@ -1644,7 +1670,7 @@ async function loadSchedule(opts = {}) {
       if (!result?.MediaListCollection) return paintSchedule(null);
       // Index once. Walking the list per media turned this into an O(n²) pass
       // over a few hundred entries for no reason.
-      const byId = new Map(watchingEntries(result).map(e => [e.media.id, e]));
+      const byId = scheduleWatching = watchingNow(result);
       paintSchedule(airingItemsFrom([...byId.values()].map(e => e.media), (m) => byId.get(m.id) || null));
     };
     const data = await anilist(WATCHING_QUERY, { userId: state.user.id }, reqOpts({ onFresh: paint }));
@@ -1657,7 +1683,7 @@ async function loadSchedule(opts = {}) {
   const paint = () => {
     if (scheduleReqId !== myReq) return;
     if (!all?.p1) return paintSchedule(null);
-    const mineById = new Map(watchingEntries(mine).map(e => [e.media.id, e]));
+    const mineById = scheduleWatching = watchingNow(mine);
     paintSchedule(airingItemsFrom(
       [...(all.p1?.media || []), ...(all.p2?.media || []), ...[...mineById.values()].map(e => e.media)],
       (m) => mineById.get(m.id) || (m.mediaListEntry?.id ? { ...m.mediaListEntry, media: m } : null),
@@ -1686,6 +1712,22 @@ function syncScheduleAuth() {
 }
 
 let scheduleItems = [];
+let scheduleWatching = new Map();   // mediaId → entry, as last drawn
+// Your in-progress shows by id, without any you've just dropped or removed.
+function watchingNow(result) {
+  return new Map(watchingEntries(result).filter((e) => {
+    const edit = recentListEdit(e.media.id);
+    return !edit || WATCHING_STATUSES.includes(edit.status);
+  }).map((e) => [e.media.id, e]));
+}
+// A show that joined or left Watching joins or leaves the schedule on screen.
+function syncScheduleMembership(mediaId, entry) {
+  if (state.activeTab !== 'seasonal' || state.seasonalView !== 'schedule' || !state.user) return;
+  const item = scheduleItems.find((it) => it.media?.id === mediaId);
+  const watchingIt = !!entry && WATCHING_STATUSES.includes(entry.status);
+  if (scheduleWatching.has(mediaId) !== watchingIt || (item && !!item.entry !== !!entry)) loadSchedule();
+}
+
 let dayObserver = null;
 
 function paintSchedule(items) {
@@ -2055,20 +2097,22 @@ function recentListEdit(mediaId) {
   return r || null;
 }
 
-function countByStatus(result) {
+// own false: a friend's lists, which your edits have nothing to do with.
+function countByStatus(result, own = true) {
   const statusOf = new Map();
   const anon = [];
   (result?.MediaListCollection?.lists || []).forEach((l) => {
-    if (!l || l.isCustomList) return;
-    (l.entries || []).forEach((e) => {
+    // Custom lists count too: a show hidden from the status lists is only
+    // there. The Map keeps the rest from counting twice.
+    (l?.entries || []).forEach((e) => {
       if (!e?.status) return;
       if (e.mediaId) statusOf.set(e.mediaId, e.status);
-      else anon.push(e.status);   // a copy cached before mediaId was asked for
+      else if (!l.isCustomList) anon.push(e.status);   // a copy cached before mediaId was asked for
     });
   });
   // Without ids (a copy cached before mediaId was asked for) an edit can't be
   // matched to its entry, and laying it over would count the show twice.
-  if (!anon.length) recentListEdits.forEach((_, mid) => {
+  if (own && !anon.length) recentListEdits.forEach((_, mid) => {
     const r = recentListEdit(mid);
     if (!r) return;
     if (r.status) statusOf.set(mid, r.status);
@@ -2568,7 +2612,9 @@ function onStatRowClick(e) {
   if (kind === 'genre') { openGenre(value, 'ANIME'); return; }
   // Formats and years land on Search with that one filter applied, which is
   // the browse those bars imply.
-  clearFilters();
+  Object.assign(searchFilters, blankFilters());
+  searchInput.value = '';
+  searchClear.classList.remove('visible');
   if (kind === 'format') {
     const match = FORMAT_OPTIONS.find(o => o.label.toLowerCase() === String(value).toLowerCase());
     if (match) searchFilters.formats = [match.value];
@@ -2796,7 +2842,12 @@ async function bumpProgress(entry, delta, wrap, opts) {
   if (status === 'COMPLETED' && cur.status !== 'COMPLETED') w.undo = { ...cur };
   w.cur = { progress: next, status };
   paintSwipe(mid, w.cur, entry, wrap, opts);
-  if (w.busy) return;   // the write that's out will send this value after it
+  // The write that's out will send this value after it. Stored meanwhile, in
+  // case the app is closed first.
+  if (w.busy) {
+    holdWrite(mid, { mediaId: mid, progress: next, ...(status ? { status } : {}) });
+    return;
+  }
 
   w.busy = true;
   let failed = false;
@@ -2818,6 +2869,7 @@ async function bumpProgress(entry, delta, wrap, opts) {
       break;
     }
   }
+  holdWrite(mid, null);
   _swipes.delete(mid);
   const final = failed ? w.confirmed : w.cur;
   paintSwipe(mid, final, entry, wrap, opts);
@@ -2896,6 +2948,12 @@ let editingTotal = 0;
 // one (Planning, or Watching once episodes are entered) that follows the
 // episode field until the user chooses for themselves.
 let statusPicked = false;
+// What the sheet opened on: only what you change in it is saved, so an episode
+// logged while it was open isn't taken back by a rating.
+let sheetWas = { status: null, progress: 0 };
+// The episode a status was tapped at. Until it moves, that status is a choice.
+let pickedAt = null;
+let beforeFill = null;   // the episode Completed replaced with the last one
 // Bumped on every open, so a save that lands after the sheet was closed (or
 // reopened on another show) leaves the sheet alone.
 let sheetSession = 0;
@@ -2946,6 +3004,8 @@ function openListEditSheet(media, entry) {
   // default, which the user never saw or chose.
   statusPicked = !isNew && !!entry.status;
   setSheetStatus(entry.status || suggestedStatus(entry.progress || 0));
+  sheetWas = { status: entry.status || null, progress: readProgressField() };
+  pickedAt = beforeFill = null;
   // Hide the Remove button when there's nothing to remove yet
   const removeBtn = document.getElementById('list-edit-remove-btn');
   if (removeBtn) removeBtn.hidden = isNew;
@@ -3037,17 +3097,23 @@ async function saveListEdit() {
   clampProgressField();
   const progress = readProgressField();
   const picked = sheetStatus() || suggestedStatus(progress);
+  const isNew = !editingEntry?.id;
+  const moved = isNew || progress !== sheetWas.progress;
   // Reaching the final episode implies COMPLETED — but only from Watching:
   // marking a finished show as Rewatching, or dropping it on the last
-  // episode, is a choice (autoListStatus).
-  const status = autoListStatus(picked, progress, editingTotal);
+  // episode, is a choice (autoListStatus). So is a status tapped there.
+  const status = moved && pickedAt !== progress ? autoListStatus(picked, progress, editingTotal) : picked;
 
-  const vars = { mediaId: editingMediaId, progress, status };
+  const vars = { mediaId: editingMediaId };
+  if (moved) vars.progress = progress;
+  if (isNew || status !== sheetWas.status) vars.status = status;
   // Only when it changed: an untouched score isn't rewritten, so a decimal
   // score set on AniList's own site isn't rounded just by saving progress.
   // (New, once a score is tapped: exactly that one, so 9.5 can become 10.)
   const scoreWas = editingEntry?.score || 0;
   if (editingScore !== (UI_NEW && scorePicked ? scoreWas : Math.round(scoreWas))) vars.scoreRaw = editingScore * 10;
+
+  if (Object.keys(vars).length === 1) { closeListEditSheet(); return; }   // nothing changed
 
   const mid = editingMediaId;
   const session = sheetSession;
@@ -3070,6 +3136,33 @@ async function saveListEdit() {
   showToast("Couldn't save — try again");
 }
 
+// What Remove takes away that no list ever fetches: dates, rewatches, notes,
+// custom lists. Read just before the delete, so Undo can write it back. null
+// when it can't be read soon; the removal goes ahead either way.
+async function fullEntryVars(id) {
+  if (navigator.onLine === false) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  const data = await anilist(`query ($id: Int) { MediaList(id: $id) {
+    id repeat priority private notes hiddenFromStatusLists customLists(asArray: true) advancedScores
+    startedAt { year month day } completedAt { year month day }
+  } }`, { id }, { cache: false, priority: 'high', signal: ctrl.signal });
+  clearTimeout(timer);
+  const e = data?.MediaList;
+  if (!e) return null;
+  const vars = {};
+  ['repeat', 'priority', 'private', 'notes', 'hiddenFromStatusLists'].forEach((k) => { if (e[k]) vars[k] = e[k]; });
+  ['startedAt', 'completedAt'].forEach((k) => {
+    const d = e[k];
+    if (d?.year || d?.month || d?.day) vars[k] = { year: d.year, month: d.month, day: d.day };
+  });
+  const lists = Array.isArray(e.customLists) ? e.customLists.filter((l) => l?.enabled).map((l) => l.name) : [];
+  if (lists.length) vars.customLists = lists;
+  const adv = Object.values(e.advancedScores || {}).map(Number);
+  if (adv.some((n) => n > 0)) vars.advancedScores = adv;
+  return vars;
+}
+
 async function removeFromList() {
   if (!editingEntry?.id || sheetBusy) return;
   if (UI_NEW) clearLogToasts();
@@ -3085,10 +3178,13 @@ async function removeFromList() {
   const mutation = `mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }`;
   const session = sheetSession;
   setSheetBusy('remove');
+  const entryId = editingEntry.id;
+  const rest = await fullEntryVars(entryId);
+  Object.assign(snapshot, rest);
   // __mediaId is consumed by mutateList for the cache patch and stripped
   // before the request — DeleteMediaListEntry only takes the entry id, which
   // isn't enough to find the cards for this show.
-  const res = await mutateList(mutation, { id: editingEntry.id, __mediaId: mid });
+  const res = await mutateList(mutation, { id: entryId, __mediaId: mid });
   const mine = session === sheetSession;
   if (!res.queued && !res.data?.DeleteMediaListEntry?.deleted) {
     if (mine) setSheetBusy(false);
@@ -3109,8 +3205,10 @@ async function removeFromList() {
       // Through mutateList like any write, so every view — rows, counts,
       // badges, the detail page — gets the entry back, and an offline Undo
       // queues behind the removal instead of failing.
+      // A removal AniList never got is dropped: the entry there is whole.
+      if (res.queued) dropQueuedDelete(mid);
       const r = await saveListEntry(snapshot);
-      if (r.data?.SaveMediaListEntry) showToast('Restored');
+      if (r.data?.SaveMediaListEntry) showToast(rest || res.queued ? 'Restored' : 'Restored, but AniList’s dates and notes for it couldn’t be saved');
       else if (r.queued) showToast(r.message);
       else { undone = false; showToast("Couldn't restore — try again"); return; }
       refreshMediaPage(mid);
@@ -3127,10 +3225,18 @@ document.getElementById('list-edit-status')?.addEventListener('click', (e) => {
   if (!chip || sheetBusy) return;
   statusPicked = true;
   setSheetStatus(chip.dataset.status);
+  const field = document.getElementById('list-edit-progress');
   if (chip.dataset.status === 'COMPLETED' && editingTotal) {
-    document.getElementById('list-edit-progress').value = editingTotal;
+    if (readProgressField() < editingTotal) beforeFill = readProgressField();
+    field.value = editingTotal;
+    clampProgressField();
+  } else if (beforeFill !== null) {
+    // Completed was a slip: its last episode goes with it.
+    if (readProgressField() === editingTotal) field.value = beforeFill;
+    beforeFill = null;
     clampProgressField();
   }
+  pickedAt = readProgressField();
 });
 document.getElementById('list-edit-save-btn')?.addEventListener('click', saveListEdit);
 document.getElementById('list-edit-remove-btn')?.addEventListener('click', removeFromList);
@@ -3161,11 +3267,23 @@ function myListOpts(showStatus = false) {
   return o;
 }
 
+// Every show in a list response, once. AniList returns custom lists alongside
+// the status lists, so a show in both comes twice — and one hidden from the
+// status lists comes only in a custom list, so those can't just be skipped.
+function distinctEntries(result) {
+  const lists = result?.MediaListCollection?.lists || [];
+  const seen = new Set();
+  return [...lists.filter((l) => l && !l.isCustomList), ...lists.filter((l) => l?.isCustomList)]
+    .flatMap((l) => l.entries || [])
+    .filter((e) => e?.media && !seen.has(e.media.id) && seen.add(e.media.id));
+}
+
 // All is one list per status from AniList, each sorted on its own; flattened,
 // every sort but ours restarted at the top for each status ("A…Z, A…Z").
 // So All is sorted here, by the same key. Ties keep AniList's order.
 const fuzzyDateNum = (d) => (d && d.year ? d.year * 10000 + (d.month || 0) * 100 + (d.day || 0) : 0);
-const titleKey = (e) => (e.media?.title?.romaji || pickTitle(e.media?.title) || '').toLowerCase();
+// By the title shown, whichever language that is.
+const titleKey = (e) => pickTitle(e.media?.title).toLowerCase();
 const LIST_SORT_KEYS = {
   MEDIA_AVERAGE_SCORE_DESC: (e) => e.media?.averageScore || 0,
   PROGRESS_DESC: (e) => e.progress || 0,
@@ -3279,18 +3397,11 @@ async function loadMyList(opts = {}) {
     return;
   }
   grid.dataset.shape = shape;
-  // Custom lists are skipped: AniList returns them alongside the status lists
-  // when no status is given, so in All every show you'd put in a custom list
-  // appeared twice — and the All chip, which skips them, disagreed with the
-  // rows beneath it.
-  //
   // Membership is checked again here: a copy served from cache while it
   // refreshes can still hold a show this device just moved or removed (see
   // recentListEdits), and a row in the wrong list is worse than a moment's
   // wait for the refresh.
-  let entries = (result.MediaListCollection.lists || [])
-    .filter(l => !l?.isCustomList)
-    .flatMap(l => l.entries || [])
+  let entries = distinctEntries(result)
     // Copies: rows are edited in place by swipes and repaints, and those
     // objects are the cache's own.
     .map((e) => ({ ...e }))
@@ -3305,7 +3416,7 @@ async function loadMyList(opts = {}) {
     const w = _swipes.get(e.media.id);
     if (w) Object.assign(e, { progress: w.cur.progress, status: w.cur.status });
   });
-  if (isAll) entries = sortListEntries(entries, state.listSort);
+  if (isAll || state.listSort === 'MEDIA_TITLE_ROMAJI') entries = sortListEntries(entries, state.listSort);
   else if (isClientScoreSort) entries = sortListEntries(entries, 'MEDIA_AVERAGE_SCORE_DESC');
   myListShown = new Map(entries.map((e) => [e.media.id, e]));
   const hadFocus = grid.contains(document.activeElement)
@@ -3375,6 +3486,7 @@ window.addEventListener('anilog-list-entry', (e) => {
     }
   }
   syncMyListMembership(mediaId, entry);
+  syncScheduleMembership(mediaId, entry);
 });
 
 // Reload My List when a show joined or left the list on screen. Coalesced, so
@@ -3537,7 +3649,9 @@ function renderActivity(act, opts = {}) {
   }
 
   const thumb = (!isText && m && safeId(m.id))
-    ? `<button type="button" class="activity-thumb btn-bare" data-media-id="${safeId(m.id)}" aria-label="${escapeHtml(pickTitle(m.title) || 'Open show')}" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</button>`
+    ? m.type === 'MANGA'
+      ? `<a class="activity-thumb" href="${anilistMangaUrl(m.id)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(pickTitle(m.title) || 'Manga')} on AniList" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</a>`
+      : `<button type="button" class="activity-thumb btn-bare" data-media-id="${safeId(m.id)}" aria-label="${escapeHtml(pickTitle(m.title) || 'Open show')}" style="background-color:${safeColor(m.coverImage?.color)};">${coverImg(m.coverImage?.large)}</button>`
     : '';
 
   const uid = safeId(u?.id);
@@ -3769,7 +3883,7 @@ function attachActivityHandlers(feed) {
     }
 
     const thumb = e.target.closest('.activity-thumb');
-    if (thumb && feed.contains(thumb)) {
+    if (thumb && thumb.dataset.mediaId && feed.contains(thumb)) {
       const id = safeId(thumb.dataset.mediaId);
       if (id) openMedia(id);
       return;
@@ -3931,12 +4045,12 @@ async function submitReply(form) {
   }`;
   try {
     const meta = {};
-    const data = await anilist(mutation, { activityId, text }, { meta });
+    const data = await anilist(mutation, { activityId, text: encodeEmoji(text) }, { meta });
     let reply = data?.SaveActivityReply;
     if (!reply?.id && meta.uncertain) {
       const now = await readActivity(activityId);
       reply = (now?.replies || []).slice().reverse()
-        .find((r) => r?.user?.id === state.user?.id && (r.text || '').trim() === text) || null;
+        .find((r) => r?.user?.id === state.user?.id && decodeEntities(r.text || '').trim() === decodeEntities(text)) || null;
     }
     if (reply?.id) {
       const done = document.createElement('div');
@@ -4123,6 +4237,7 @@ function openPage(id, key) {
   const top = topPage();
   if (visible && top?.id === id && (key === undefined || top.key === key)) return false;
 
+  stopTrailers(document.getElementById('detail-overlay'));
   const live = visible ? lastPageIndex(id) : -1;
   if (live >= 0 && PAGE_BLANKS[id]) {
     // Set the current page aside and give the new one a blank body.
@@ -4161,6 +4276,7 @@ function openPage(id, key) {
 function closePage(id) {
   const el = document.getElementById(id);
   if (!el) return;
+  if (id === 'detail-overlay') stopTrailers(el);
   const i = lastPageIndex(id);
   if (i >= 0) pageStack.splice(i, 1);
   const prev = lastPageIndex(id);
@@ -4184,6 +4300,7 @@ function closePage(id) {
 function closeAllPages() {
   const ids = new Set(pageStack.map((e) => e.id));
   pageStack.length = 0;
+  stopTrailers(document.getElementById('detail-overlay'));
   ids.forEach((id) => document.getElementById(id)?.classList.remove('visible'));
 }
 
@@ -4962,7 +5079,7 @@ function detailHeadHtml(m, seed) {
   const fmt = FORMAT_OPTIONS.find(o => o.value === m.format)?.label;
   if (fmt) sub.push(escapeHtml(fmt));
   if (m.episodes) sub.push(`${safeId(m.episodes)} ${m.episodes === 1 ? 'episode' : 'episodes'}`);
-  const airingStatus = AIRING_STATUS_OPTIONS.find(o => o.value === m.status)?.label;
+  const airingStatus = AIRING_STATUS_LABELS[m.status];
   if (airingStatus) sub.push(airingStatus);
 
   const entry = m.mediaListEntry;
@@ -5060,7 +5177,7 @@ function detailPropsHtml(m) {
   const studio = m.studios?.nodes?.[0];
   const seasonText = m.season ? `${capitalize(m.season)} ${m.seasonYear || ''}`.trim() : (m.startDate?.year || '');
   const fmt = FORMAT_OPTIONS.find(o => o.value === m.format)?.label;
-  const airingStatus = AIRING_STATUS_OPTIONS.find(o => o.value === m.status)?.label;
+  const airingStatus = AIRING_STATUS_LABELS[m.status];
   const row = (label, value) => value ? `<div class="detail-prop">
       <span class="detail-prop-key">${label}</span>
       <span class="detail-prop-val">${value}</span>
@@ -5164,6 +5281,14 @@ function tickAiringCountdowns() {
     const text = el.querySelector('.detail-airing-text');
     const airingAt = parseInt(el.dataset.airingAt, 10);
     if (!text || !airingAt) return;
+    // It just went out: the buttons and the strip offer it now.
+    const body = el.closest('.detail-top')?.parentElement;
+    if (airingAt * 1000 <= Date.now() && !el.dataset.out && body && detailPageMedia.has(body)) {
+      repaintDetailHead(body);
+      const again = body.querySelector('.detail-airing');
+      if (again) again.dataset.out = '1';
+      return;
+    }
     text.textContent = `Next episode ${formatNextEpisode({ airingAt, episode: el.dataset.episode })}`;
   });
 }
@@ -5202,7 +5327,7 @@ async function bumpDetailProgress(body) {
   const vars = { mediaId: m.id, progress: next };
   if (done) vars.status = 'COMPLETED';
   const mutation = `mutation ($mediaId: Int, $progress: Int${done ? ', $status: MediaListStatus' : ''}) {
-    SaveMediaListEntry(mediaId: $mediaId, progress: $progress${done ? ', status: $status' : ''}) { id progress status }
+    SaveMediaListEntry(mediaId: $mediaId, progress: $progress${done ? ', status: $status' : ''}) { id progress status score(format: POINT_10) }
   }`;
   try {
     const res = await mutateList(mutation, vars);
@@ -5497,11 +5622,23 @@ document.getElementById('signin-manual-link')?.addEventListener('click', () => {
 // sign-in in a second window. Both write the token to the shared prefs, so a
 // signed-out page picks it up rather than staying a guest until reloaded.
 window.addEventListener('storage', (e) => {
-  if (e.key !== 'anilog-prefs' || state.accessToken) return;
+  if (e.key !== 'anilog-prefs') return;
   try {
-    if (JSON.parse(e.newValue || '{}').accessToken) window.location.reload();
+    // Signed out, or in as someone else, over there: this page would write its
+    // old token back with the next setting changed.
+    if ((JSON.parse(e.newValue || '{}').accessToken || null) !== (state.accessToken || null)) window.location.reload();
   } catch (err) {}
 });
+
+// AniList ended the session (signOut's expired). Being a guest all of a sudden
+// needs a word, above all with edits still to send.
+(function sayExpired() {
+  let n = null;
+  try { n = sessionStorage.getItem('anilog-expired'); sessionStorage.removeItem('anilog-expired'); } catch (e) {}
+  if (n === null || state.accessToken) return;
+  showToast(Number(n) > 0 ? `AniList signed you out. Sign in again to send ${n} waiting ${n === '1' ? 'change' : 'changes'}` : 'AniList signed you out. Sign in again to see your list',
+    { duration: 9000, actionLabel: 'Sign in', onAction: () => signIn() });
+})();
 
 // Surface any OAuth error we captured on the redirect callback so the user
 // actually sees what AniList returned (instead of a silent dead end).
@@ -5629,7 +5766,7 @@ document.querySelectorAll('#lang-seg .seg-btn').forEach(b => {
     savePrefs();
     // Re-render what's showing — cached data already includes all title
     // variants. Seasonal notices the change itself when next shown.
-    if (state.activeTab === 'search') refreshSearchTitles();
+    if (state.activeTab === 'search' || searchResults.classList.contains('visible')) refreshSearchTitles();
     if (state.activeTab === 'seasonal') loadSeasonal();
     refreshBrowseOverlays();
     // The Favourites row under Settings (on Profile) repaints from cache too.
@@ -5887,6 +6024,12 @@ function copyAndOpenSecret(fieldId, secretName, label) {
 // which then needs a new PUSH_SUBSCRIPTION secret to get notifications back.
 async function repairApp() {
   const btn = document.getElementById('repair-btn');
+  // It empties the cache first, so without a connection there'd be no app to
+  // come back to. (HEAD: the service worker leaves those to the network.)
+  try { await fetch('sw.js', { method: 'HEAD', cache: 'no-store' }); } catch (e) {
+    showToast('Repair needs a connection — try again when you’re online');
+    return;
+  }
   if (btn) { btn.disabled = true; btn.textContent = 'Repairing…'; }
   try {
     // Drop every cached copy of the app. This is the actual repair: a bad
@@ -6575,7 +6718,7 @@ async function fetchAndSurfaceNewNotifs() {
 // Every kind AniList sends. A kind left out comes back as a bare __typename,
 // and used to render as an empty "New AniList notification." that led nowhere.
 const NOTIF_USER = 'user { id name avatar { large } }';
-const NOTIF_MEDIA = 'media { id title { userPreferred english romaji } coverImage { large } }';
+const NOTIF_MEDIA = 'media { id type title { userPreferred english romaji } coverImage { large } }';
 const NOTIF_THREAD = 'thread { id title }';
 const NOTIF_QUERY_BODY = `
   ... on AiringNotification { id type createdAt episode contexts ${NOTIF_MEDIA} }
@@ -6722,6 +6865,10 @@ function renderNotifRow(n, idx) {
   return `<div class="notif-item is-static${unread}">${inner}</div>`;
 }
 
+// AniLog has no manga pages: opened as a show, its button logged chapters as
+// episodes. They open on AniList.
+function anilistMangaUrl(id) { return `https://anilist.co/manga/${safeId(id)}`; }
+
 function anilistThreadUrl(threadId, commentId) {
   const t = safeId(threadId);
   if (!t) return '';
@@ -6734,12 +6881,13 @@ function anilistThreadUrl(threadId, commentId) {
 function notifRowContent(n) {
   const media = n.media;
   const user = n.user;
-  const title = media ? `<strong>${escapeHtml(pickTitle(media.title) || 'Unknown')}</strong>` : '';
+  const title = media ? `<strong>${escapeHtml(pickTitle(media.title) || 'Unknown')}</strong>` : 'a show no longer on AniList';
   const uname = `<strong>${escapeHtml(user?.name || 'Someone')}</strong>`;
   const fromUser = (rest, target) => ({ text: `${uname} ${rest}`, avatar: user?.avatar?.large, target });
   const toActivity = safeId(n.activityId) ? { activity: safeId(n.activityId) } : null;
   const toUser = safeId(user?.id) ? { user: { id: safeId(user.id), name: user.name || '' } } : null;
-  const toMedia = safeId(media?.id) ? { media: safeId(media.id) } : null;
+  const toMedia = !safeId(media?.id) ? null
+    : media.type === 'MANGA' ? { url: anilistMangaUrl(media.id) } : { media: safeId(media.id) };
   const threadTitle = n.thread?.title ? `<strong>${escapeHtml(n.thread.title)}</strong>` : 'a thread';
   const threadUrl = anilistThreadUrl(n.thread?.id || n.threadId, n.commentId);
   const toThread = threadUrl ? { url: threadUrl } : null;
@@ -6780,7 +6928,7 @@ function notifRowContent(n) {
     case 'ThreadCommentLikeNotification':
       return fromUser(`liked your comment in ${threadTitle}.`, toThread);
     case 'ThreadLikeNotification':
-      return fromUser(`liked your thread ${threadTitle}.`, toThread);
+      return fromUser(n.thread?.title ? `liked your thread ${threadTitle}.` : 'liked your thread.', toThread);
     default: {
       // A kind newer than this app: AniList's own sentence if it sent one,
       // and AniList's notifications page as the place to read it.

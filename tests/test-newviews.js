@@ -408,7 +408,7 @@ const label = (r) => r.q.includes('SaveMediaListEntry') ? 'MUTATION'
     await page.waitForTimeout(800);
     const changed = seen.filter(r => r.q.includes('SaveMediaListEntry'));
     check('edit sheet shows your score, leaves it alone when untouched, saves it when changed',
-      sheetScore === '8' && untouched.length === 1 && untouched[0].v.scoreRaw === undefined
+      sheetScore === '8' && untouched.length === 0
       && changed.length === 1 && changed[0].v.scoreRaw === 90, JSON.stringify({ sheetScore, u: untouched.map(m => m.v), c: changed.map(m => m.v) }));
     const reads = seen.concat([]).filter(r => /\bscore\b(?!\(format)/.test(r.q.replace(/averageScore|meanScore|scoreRaw|scores \{ score/g, '')));
     check('no query reads a list score without naming its scale', reads.length === 0, reads.map(r => r.q.slice(0, 60)).join(' | '));
