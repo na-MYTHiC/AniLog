@@ -2029,7 +2029,7 @@ document.getElementById('season-years')?.addEventListener('click', (e) => {
 let _sortOnSelect = null;
 function openSortModal(currentValue, onSelect, title, options) {
   _sortOnSelect = onSelect;
-  document.getElementById('sort-modal-title').textContent = title || 'Sort By';
+  document.getElementById('sort-modal-title').textContent = title || (UI_NEW ? 'Sort by' : 'Sort By');
   const list = document.getElementById('sort-list');
   const check = '<svg class="sort-option-check" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
   const opts = options || MEDIA_SORT_OPTIONS;
