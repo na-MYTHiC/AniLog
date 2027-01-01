@@ -92,7 +92,7 @@ notifications, once, by the owner) hands it to the sender too. README, "Push
 notifications", has how. It worked for real on 1 January 2027: a dead
 subscription was replaced and the alert it had missed arrived five minutes later.
 
-That evening the phone had gone through about five subscriptions in three
+That evening the phone had gone through about five subscriptions in four
 hours. The likely cause, not proven: the owner's other web apps (SwingLab,
 GolfUtah, JobEstimator) are on the same address, na-mythic.github.io, and
 Chrome keeps one notification permission per address, so another app without it
