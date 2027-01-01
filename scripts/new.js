@@ -118,6 +118,37 @@ function buildNewShell() {
   html($('search-pre'), 'afterbegin', `<div class="genre-rail" id="genre-rail" role="group" aria-label="Genres">${
     GENRE_OPTIONS.map((g) => `<button type="button" class="chip" data-genre="${escapeHtml(g)}">${escapeHtml(g)}</button>`).join('')}</div>`);
 
+  // Searching is its own screen: what you looked for before, and ways in
+  // without a name. The magnifier becomes the way back.
+  const field = $('search-input').closest('.search-field');
+  html(field, 'afterbegin', `<button type="button" class="search-back" id="search-back" aria-label="Back to Discover">${NEW_ICON('<path d="M19 12H5M11 18l-6-6 6-6"/>', 20)}</button>`);
+  html($('search-pre'), 'afterend', `<div class="search-ideas"><h2 class="section-title">Browse</h2><div class="idea-list">${
+    searchIdeas().map((x, i) => `<button type="button" class="chip" data-idea="${i}">${x.label}</button>`).join('')}</div></div>`);
+  html(document.querySelector('#tab-search .filter-bar'), 'beforeend', '<button type="button" class="result-sort" id="result-sort"></button>');
+  document.querySelector('#tab-search .filter-bar').hidden = true;
+  $('filter-active').after(document.querySelector('#tab-search .filter-bar'));
+  $('recent-clear-all').textContent = 'Clear';
+
+  // Sheets: the title on the left like every page's, what it can undo beside it.
+  const head = (modal, extra) => {
+    const h = document.querySelector(`#${modal} h3`);
+    const box = document.createElement('div');
+    box.className = 'sheet-head';
+    h.replaceWith(box);
+    box.append(h);
+    if (extra) box.append(extra);
+  };
+  ['sort-modal', 'season-modal'].forEach((id) => head(id));
+  $('filter-clear-btn').className = 'section-link';
+  $('filter-clear-btn').textContent = 'Clear';
+  head('filter-modal', $('filter-clear-btn'));
+  const accent = document.createElement('strong');
+  accent.id = 'accent-name';
+  $('theme-modal-title').textContent = 'Accent';
+  head('theme-modal', accent);
+  html($('theme-list'), 'afterend', '<button type="button" class="btn-primary" id="accent-done">Done</button>');
+  $('accent-done').addEventListener('click', () => closeThemeModal());
+
   // Airing: this week first, the season beside it.
   const seg = $('seasonal-view-seg');
   const week = seg.querySelector('[data-sview="schedule"]');
@@ -208,6 +239,7 @@ function buildNewShell() {
   if (styleGroup.previousElementSibling?.matches('.section-header')) styleGroup.previousElementSibling.hidden = true;
 
   // ---- one-time wiring ----
+  wireSearch();
   document.addEventListener('click', (e) => {
     const you = e.target.closest('[data-you]');
     if (you && you.dataset.you !== state.activeTab) switchTab(you.dataset.you);
@@ -1117,16 +1149,174 @@ function airedNotifText(n) {
   if ((n.__typename || n.type) !== 'AiringNotification' || !n.media) return '';
   return `<strong>${escapeHtml(pickTitle(n.media.title) || 'Unknown')}</strong><span class="notif-sub">Episode ${safeId(n.episode)} is out</span>`;
 }
-function notifDaysHtml(items) {
+function dayGroups() {
   const midnight = new Date();
   midnight.setHours(0, 0, 0, 0);
   const back = (days) => { const d = new Date(midnight); d.setDate(d.getDate() - days); return d.getTime() / 1000; };
-  const groups = [['Today', back(0)], ['Yesterday', back(1)], ['This week', back(6)], ['Earlier', -Infinity]].map(([name, from]) => ({ name, from, rows: '' }));
+  return [['Today', back(0)], ['Yesterday', back(1)], ['This week', back(6)], ['Earlier', -Infinity]].map(([name, from]) => ({ name, from, rows: '' }));
+}
+function notifDaysHtml(items) {
+  const groups = dayGroups();
   items.forEach((n, i) => { groups.find((g) => (n.createdAt || 0) >= g.from).rows += renderNotifRow(n, i); });
   return groups.filter((g) => g.rows).map((g) => `<section class="notif-day"><h3 class="section-title">${g.name}</h3><div class="notif-list">${g.rows}</div></section>`).join('');
 }
 
+// ============ FRIENDS ============
+// The show leads, as everywhere else: its cover with their face on it, its
+// name, then what they did. A post has no show, so there the face leads.
+// The parts come from renderActivity, which also draws the single post's page.
+function activityRowHtml(act, a) {
+  const id = safeId(act.id);
+  const face = `<button type="button" class="activity-avatar user-tap btn-bare" ${a.userAttrs} aria-label="${escapeHtml(a.name)}"><span>${coverImg(a.avatar)}</span></button>`;
+  const icon = (d, on) => NEW_ICON(d, 20, 1.9).replace('fill="none"', `fill="${on ? 'currentColor' : 'none'}"`);
+  return `
+    <div class="activity-card${a.thumb ? ' has-show' : ''}" data-activity-id="${id}" data-at="${safeId(act.createdAt)}">
+      <div class="act-art">${a.thumb}${face}</div>
+      <div class="activity-body">
+        <div class="activity-meta-row">
+          <button type="button" class="activity-user user-tap btn-bare" ${a.userAttrs}>${escapeHtml(a.name)}</button>
+          <span class="activity-time">${a.time}</span>
+        </div>
+        ${a.isText ? a.contentInner : activityLineHtml(act)}
+      </div>
+      <div class="activity-footer">
+        <button type="button" class="activity-action-btn like-btn${a.liked ? ' liked' : ''}" data-activity-id="${id}" data-count="${a.likes}" aria-pressed="${a.liked}" aria-label="${likeLabel(a.likes)}">
+          ${icon(HEART_PATH, a.liked)}<span class="like-count">${formatNum(a.likes)}</span></button>
+        <button type="button" class="activity-action-btn reply-toggle" data-activity-id="${id}" data-count="${a.replies}" aria-expanded="${a.full}" aria-label="${repliesLabel(a.replies)}">
+          ${icon(REPLY_PATH)}<span class="reply-count">${formatNum(a.replies)}</span></button>
+      </div>
+      <div class="activity-replies${a.full ? ' open' : ''}" data-activity-id="${id}"${a.replyData}>
+        ${a.replyList}
+        <form class="activity-reply-form" data-activity-id="${id}">
+          <input class="activity-reply-input" type="text" placeholder="Reply to ${escapeHtml(a.name)}" aria-label="Reply" maxlength="500" enterkeyhint="send" autocomplete="off" />
+          <button class="activity-reply-send" type="submit" aria-label="Send">${NEW_ICON('<path d="M12 19V5M6 11l6-6 6 6"/>', 20, 2.4)}</button>
+        </form>
+      </div>
+    </div>`;
+}
+// Read aloud it's a sentence ("Watched episode 7 of Frieren"); drawn, the name
+// is on top.
+function activityLineHtml(act) {
+  const of = /(episode|chapter)$/i.test(act.status || '') && act.progress ? ' of ' : ' ';
+  return `<div class="activity-content"><span>${activityActionText(act)}<span class="sr-only">${of}</span></span>${
+    act.media ? `<strong>${escapeHtml(pickTitle(act.media.title) || 'Unknown')}</strong>` : ''}</div>`;
+}
+// Pages are appended as you scroll, so the headings are put between rows that
+// are already there.
+function markFeedDays(feed) {
+  const groups = dayGroups();
+  let last = '';
+  [...feed.children].forEach((el) => {
+    if (el.matches('.act-day')) { last = el.textContent; return; }
+    if (!el.matches('.activity-card[data-at]')) return;
+    const name = groups.find((g) => +el.dataset.at >= g.from).name;
+    if (name === last) return;
+    last = name;
+    el.insertAdjacentHTML('beforebegin', `<h2 class="section-title act-day">${name}</h2>`);
+  });
+}
+
+// ============ SEARCH ============
+// Ways in when you don't have a name in mind: each is a set of filters.
+function searchIdeas() {
+  return [
+    { label: 'Airing now', f: { status: 'RELEASING' } },
+    { label: 'Coming soon', f: { status: 'NOT_YET_RELEASED' } },
+    { label: 'Movies', f: { formats: ['MOVIE'] } },
+    { label: 'Scored 80+', f: { minScore: 80 } },
+    { label: `New in ${state.seasonYear}`, f: { year: state.seasonYear } },
+    { label: 'Trending', f: { sort: 'TRENDING_DESC' } },
+  ];
+}
+function wireSearch() {
+  const $ = (id) => document.getElementById(id);
+  const tab = $('tab-search');
+  $('search-input').addEventListener('focus', () => {
+    if (tab.classList.contains('is-searching')) return;
+    tab.classList.add('is-searching');
+    if (!$('search-results').classList.contains('visible')) $('content').scrollTop = 0;
+  });
+  $('search-back').addEventListener('click', leaveSearch);
+  tab.querySelector('.idea-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-idea]');
+    if (!b) return;
+    Object.assign(searchFilters, blankFilters(), searchIdeas()[+b.dataset.idea].f);
+    tab.classList.remove('is-searching');
+    applyFilters();
+  });
+  $('result-sort').addEventListener('click', () => openSortModal(searchFilters.sort, (v) => {
+    if (v === searchFilters.sort) return;
+    searchFilters.sort = v;
+    applyFilters();
+  }, 'Sort by'));
+  $('filter-sheet').addEventListener('focusin', (e) => {
+    // The keyboard takes half the screen: the tags go to the top of the rest.
+    if (e.target.id === 'filter-tag-search') e.target.closest('.filter-section').scrollIntoView({ block: 'start' });
+  });
+}
+// Out of searching, back to Discover (or to what your filters show). Back does
+// this before it leaves the page.
+function leaveSearch() {
+  const tab = document.getElementById('tab-search');
+  if (state.activeTab !== 'search' || !(tab.classList.contains('is-searching') || searchInput.value)) return false;
+  tab.classList.remove('is-searching');
+  searchInput.value = '';
+  searchClear.classList.remove('visible');
+  searchInput.blur();
+  applyFilters();
+  return true;
+}
+// The line over the results: how many, and in what order.
+function paintResultSort(total) {
+  const b = document.getElementById('result-sort');
+  b.closest('.filter-bar').hidden = !searchResults.classList.contains('visible');
+  b.hidden = total === 0;
+  if (total === 0) document.getElementById('filter-result-count').textContent = '';
+  const label = labelForSort(searchFilters.sort);
+  b.innerHTML = `${escapeHtml(label)}${NEW_ICON('<path d="M6 9l6 6 6-6"/>', 16, 2.2)}`;
+  b.setAttribute('aria-label', `Sort: ${label}`);
+}
+function noResultsText() {
+  const narrowed = filterCount() - (searchFilters.sort !== DEFAULT_SEARCH_SORT ? 1 : 0) > 0;
+  if (!searchQuery) return 'Nothing matches these filters.';
+  return narrowed ? `Nothing called “${searchQuery}” matches these filters.`
+    : `Nothing called “${searchQuery}”. Check the spelling, or try its Japanese title.`;
+}
+// The sheet in the order you narrow things down; years run sideways.
+const FILTER_ORDER = ['genres', 'formats', 'status', 'season', 'year', 'minScore', 'sort', 'tags'];
+function dressFilterSheet(sheet) {
+  FILTER_ORDER.forEach((k) => sheet.append(sheet.querySelector(`[data-section="${k}"]`)));
+  sheet.scrollTop = 0;
+  const years = sheet.querySelector('[data-section="year"] .filter-chips');
+  const on = years.querySelector('.active');
+  if (on) years.scrollLeft = on.offsetLeft - years.clientWidth / 2 + on.offsetWidth / 2;
+}
+
 // ============ SHEETS ============
+// What an order means, beside its name.
+const SORT_HINTS = {
+  POPULARITY_DESC: 'Most members first', SCORE_DESC: 'Highest average first',
+  TRENDING_DESC: 'Most active now', START_DATE_DESC: 'Latest release first',
+  MEDIA_AVERAGE_SCORE_DESC: 'Highest average first', MEDIA_TITLE_ROMAJI: 'A to Z',
+  PROGRESS_DESC: 'Most episodes first', UPDATED_TIME_DESC: 'Latest change first',
+  STARTED_ON_DESC: 'Latest start first', MEDIA_POPULARITY_DESC: 'Most members first',
+  ADDED_TIME_DESC: 'Latest addition first',
+};
+function sortHintHtml(value) {
+  const hint = SORT_HINTS[value];
+  return hint ? `<span class="sort-option-hint">${hint}</span>` : '';
+}
+// Trying accents on: the whole app behind the sheet changes with each tap, and
+// so do the name and the button in it.
+function paintAccentSheet() {
+  const on = findAccent(state.themeId, false);
+  document.getElementById('accent-name').textContent = on?.name || '';
+  document.querySelectorAll('#theme-list .theme-option').forEach((b) => {
+    const is = b.dataset.themeId === on?.id;
+    b.classList.toggle('active', is);
+    b.setAttribute('aria-pressed', String(is));
+  });
+}
 // A 9.5 set on AniList's own site reads as 9.5, with no button lit, until one
 // is tapped.
 let scorePicked = false;

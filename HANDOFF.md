@@ -1,10 +1,11 @@
 # Handoff
 
-Written 31 December 2026, at v6.8. v6.1 finished the New UI's screens, v6.2
+Written 1 January 2027, at v6.10. v6.1 finished the New UI's screens, v6.2
 made the three densities clearly different, v6.3 took steps out of everyday
 use, v6.4 makes push repair itself, v6.5 makes the app faster, and v6.6 and
 v6.7 fix the bugs found by hunting for them (no new screens). v6.8 is 44 accents, the
-Paper theme, Home as an option and more startup pages. Update or delete this
+Paper theme, Home as an option and more startup pages. v6.10 gives New its own
+search, filters, friends' feed, and sort and accent sheets. Update or delete this
 file as the work moves on.
 
 ## What the owner wants
@@ -39,14 +40,17 @@ Settings → Appearance → Design.
 | Library | List tabs, posters or rows, a filter, + on posters. Undo on rows and swipes too |
 | Show page | Cover-coloured top, +1 that names the episode ("Ep 9", only while one is out) with Undo, every episode of a long show a hundred at a time, where to watch and the trailer near the top, friends' scores |
 | Discover | A genre row; the Top 100 numbered on the covers, there and on its own page; format and year on results; + on a poster (here and anywhere a show isn't on the list) adds it to Planning, with Undo |
+| Search | Tapping the field opens its own panel: recent searches as a list, and ideas that set filters ("Movies", "Scored 80+"). The arrow or Back closes it. The order is changed from the line over the results |
+| Filters | One scroll, no boxes that scroll inside it: years run sideways, one-of-a-few choices are switches, tags come last |
+| Friends | The show leads, with the friend's face on its cover; grouped by day; posts lead with the face |
+| Sort, accent | Each order says what it means; the accent sheet stays up while you try colours, until Done |
 | Airing | The week as seven days across, whose shows beside the title, "in 3h" on what's soon |
 | You | Lit by your first favourite, favourites first, watch time as the headline, statistics without boxes, a status opens that list |
 | Notifications | Grouped by day, the show's name first |
 | Settings, sheets | On / Off as switches, themes as pictures, a score in one tap |
 | Genre, studio, Top 100, character, staff, user pages | Large titles, lit by the first cover, portraits; a user page is List or Statistics |
 
-Still Classic's, restyled: search and its filters, the friends' feed, the sort
-and accent sheets.
+Every screen now has its own design in New.
 
 Density (Compact, Cozy, Spacious) moves everything: covers, spacing, text and
 buttons. The owner asked for Spacious to stay as it was at v6.1, Compact to be

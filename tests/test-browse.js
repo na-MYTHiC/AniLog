@@ -192,11 +192,13 @@ const searches = (S, pred = () => true) => S.log.filter((l) => /pageInfo \{ hasN
     const yr = await page.evaluate(() => {
       const box = document.querySelector('#filter-sheet [data-section="year"] .filter-chips');
       const chip = box.querySelector('[data-value="2000"]');
-      box.scrollTop = chip.offsetTop - box.offsetTop - 20;
-      const before = box.scrollTop;
+      // New's years run sideways.
+      const way = box.scrollWidth > box.clientWidth + 1 ? 'scrollLeft' : 'scrollTop';
+      box[way] = way === 'scrollLeft' ? chip.offsetLeft - 20 : chip.offsetTop - box.offsetTop - 20;
+      const before = box[way];
       chip.click();
       const now = document.querySelector('#filter-sheet [data-section="year"] .filter-chips');
-      return { before, after: now.scrollTop, same: now === box, active: chip.classList.contains('active') };
+      return { before, after: now[way], same: now === box, active: chip.classList.contains('active') };
     });
     check('tapping a year keeps the year list scrolled', yr.same && yr.before > 0 && yr.after === yr.before && yr.active, JSON.stringify(yr));
     await page.click('#filter-tag-search');
@@ -384,14 +386,15 @@ const searches = (S, pred = () => true) => S.log.filter((l) => /pageInfo \{ hasN
     check('sort options are buttons', await page.evaluate(() => document.querySelector('#sort-list .sort-option')?.tagName === 'BUTTON'));
 
     // An empty season.
-    await page.evaluate(() => { shownSeason.year = 2027; shownSeason.season = 'FALL'; loadSeasonal(); });
+    // The picker goes one year past this one, whatever year the test runs in.
+    await page.evaluate(() => { shownSeason.year = state.seasonYear + 1; shownSeason.season = 'FALL'; loadSeasonal(); });
     await page.waitForTimeout(300);
     const nextOff = await page.evaluate(() => document.getElementById('season-next').disabled);
     check('the next arrow stops at the last season the picker offers', nextOff);
-    await page.evaluate(() => { shownSeason.year = 2031; loadSeasonal(); });
+    const far = await page.evaluate(() => { shownSeason.year = state.seasonYear + 5; loadSeasonal(); return shownSeason.year; });
     await page.waitForTimeout(800);
     const empty = await page.evaluate(() => document.querySelector('#seasonal-grid .scroll-sentinel .state-panel')?.textContent.trim());
-    check('an empty season says so', /Nothing listed for Fall 2031/.test(empty || ''), empty);
+    check('an empty season says so', (empty || '').includes(`Nothing listed for Fall ${far}`), empty);
     check('no page errors', page.errors.length === 0, page.errors.join(' | '));
     await ctx.close();
   }
