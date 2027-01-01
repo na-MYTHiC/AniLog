@@ -124,7 +124,7 @@ function openLink(text, publicKey, privateKey) {
   return JSON.parse(Buffer.concat([box.update(data.subarray(0, -16)), box.final()]).toString('utf8'));
 }
 
-// Each is { sub, prefs, was, hello, at, linked }. A link that can't be read is skipped
+// Each is { sub, prefs, was, hello, repairs, at, linked }. A link that can't be read is skipped
 // with a note: one bad variable must not silence every other phone.
 function linkedDevices(raw, publicKey, privateKey) {
   const out = [];
@@ -133,9 +133,9 @@ function linkedDevices(raw, publicKey, privateKey) {
   for (const [name, value] of Object.entries(vars)) {
     if (!/^PUSH_DEVICE_/i.test(name)) continue;
     try {
-      const { sub, prefs, was, hello, at } = openLink(value, publicKey, privateKey);
+      const { sub, prefs, was, hello, repairs, at } = openLink(value, publicKey, privateKey);
       if (!/^https:\/\//.test(sub?.endpoint || '') || !sub.keys) throw new Error('no subscription in it');
-      out.push({ sub, prefs: prefs || {}, was: Array.isArray(was) ? was : [], hello: hello || 0, at: at || 0, linked: true });
+      out.push({ sub, prefs: prefs || {}, was: Array.isArray(was) ? was : [], hello: hello || 0, repairs: repairs || {}, at: at || 0, linked: true });
     } catch (e) {
       console.error(`Could not read ${name}: ${e.message}`);
     }
@@ -509,6 +509,9 @@ async function main() {
   const next = {
     lastId, marks, checkedAt: now, sentAt: sent ? now : (state.sentAt || null),
     subs: ids, dead, greeted, error, errorSince,
+    // How often linked phones had to reconnect, and why (countPushRepair).
+    repairs: devices.filter((d) => d.linked).map((d) => Object.fromEntries(
+      ['lost', 'refused', 'permission'].map((k) => [k, Number(d.repairs[k]) || 0]))),
     reported: !!error && state.error === error && state.reported !== false,
   };
 

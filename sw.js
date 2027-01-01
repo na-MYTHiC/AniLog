@@ -22,7 +22,7 @@
 // The push subscription's upkeep, shared with the page.
 importScripts('./scripts/config.js', './scripts/push-link.js');
 
-const VERSION = 'anilog-v142';
+const VERSION = 'anilog-v143';
 const SHELL = [
   './',
   './index.html',
@@ -199,6 +199,8 @@ self.addEventListener('push', (event) => {
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil((async () => {
     const before = await getPushLink();
+    // Chrome's only reason to fire this. Counted first, so the repair sends it.
+    if (before) await setPushLink(countPushRepair(before, 'permission'));
     const { sub, rec } = await repairPush(self.registration, { had: true }).catch(() => ({}));
     if (rec && sub && rec.endpoint === sub.endpoint && !rec.error) return;
 

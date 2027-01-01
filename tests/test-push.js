@@ -198,6 +198,10 @@ const PREFS = { theme: 'dark', themeId: 'iris', accent: '#7c5cff', accessToken: 
     check('…and says so without alarm', s.level === 'warn' && !s.notice, s.text);
     await page.evaluate(() => checkPushHealth());
     check('…once', ctl.writes.length === 1);
+    check('why it was needed is counted', await page.evaluate(async () => JSON.stringify((await getPushLink()).repairs)) === '{"refused":1}');
+    await page.evaluate(() => { window.__sub = null; return checkPushHealth(); });
+    check('a subscription the browser dropped is counted apart', await page.evaluate(async () => JSON.stringify((await getPushLink()).repairs)) === '{"refused":1,"lost":1}' && ctl.writes.length === 2);
+    ctl.writes.length = 1;
 
     // A switch.
     await page.evaluate(() => document.querySelector('.seg[data-notif="like"] [data-on="false"]').click());
@@ -206,7 +210,7 @@ const PREFS = { theme: 'dark', themeId: 'iris', accent: '#7c5cff', accessToken: 
 
     // The sender's side of all that.
     const seal = (v) => page.evaluate(([x, k]) => sealForSender(x, k), [v, PUB]);
-    const mine = { sub: sub('linked'), prefs: { episode: true, reply: true, like: false }, hello: 111, at: 2 };
+    const mine = { sub: sub('linked'), prefs: { episode: true, reply: true, like: false }, hello: 111, repairs: { lost: 4, x: 'no' }, at: 2 };
     const vars = { PUSH_DEVICE_AA: await seal(mine), PUSH_DEVICE_BB: 'not a link', OTHER: 'x',
       PUSH_DEVICE_CC: await seal({ sub: sub('linked'), prefs: {}, at: 1 }) };
     setState({ lastId: 20, subs: [idOf('https://push.example/one')], error: 'subscription-expired' });
@@ -216,8 +220,12 @@ const PREFS = { theme: 'dark', themeId: 'iris', accent: '#7c5cff', accessToken: 
     check('…with the old code dead beside it, and a bad variable skipped', r.state.error === null && r.state.dead.length === 1 && /PUSH_DEVICE_BB/.test(r.err));
     r = run({ vars, secret: sub('one'), items: [like(22), airing(21)], refuse: { 'https://push.example/one': { '*': 410 } } });
     check('the next pass repeats none of it', r.got === '', r.got);
+    check('the counts reach the record, and nothing else does', JSON.stringify(r.state.repairs[0]) === '{"lost":4,"refused":0,"permission":0}', JSON.stringify(r.state.repairs));
     r = run({ vars, items: [airing(23)], refuse: { 'https://push.example/linked': { '*': 410 } } });
     check('a linked phone dropping out isn\'t worth an email yet', r.rc === 0 && r.state.error === 'subscription-expired' && r.state.reported === false);
+    // What tools/push-loop.sh reads to look for a new link at once.
+    const again = run({ vars, items: [airing(23)], refuse: { 'https://push.example/linked': { '*': 410 } } });
+    check('only the first sighting hurries the next job', r.state.errorSince === r.state.checkedAt && again.state.errorSince === r.state.errorSince);
     setState({ ...r.state, errorSince: now() - 25 * 3600 });
     r = run({ vars, items: [airing(23)], refuse: { 'https://push.example/linked': { '*': 410 } } });
     check('…a day later it is, once', r.rc === 1 && run({ vars, items: [airing(23)], refuse: { 'https://push.example/linked': { '*': 410 } } }).rc === 0);

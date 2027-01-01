@@ -80,6 +80,13 @@ while [ "$(date +%s)" -lt "$end" ]; do
   # The pause keeps a problem that fails every job from restarting in a tight loop.
   pass || { sleep "$BROKEN_PAUSE_SECONDS"; exit 1; }
   if node -e "process.exit(require('./$STATE').error ? 0 : 1)" 2>/dev/null; then
+    # Just found dead, on a phone that repairs itself: its new link may already
+    # be waiting, and only a fresh job can read it. Look at once, and only then
+    # fall back to the slower pace.
+    if node -e "const s = require('./$STATE'); process.exit(s.reported === false && s.errorSince === s.checkedAt ? 0 : 1)" 2>/dev/null; then
+      echo "A linked phone dropped out; checking for its new link."
+      exit 0
+    fi
     echo "Setup still needs attention; handing over to a fresh job in ${BROKEN_PAUSE_SECONDS}s."
     sleep "$BROKEN_PAUSE_SECONDS"
     exit 0
