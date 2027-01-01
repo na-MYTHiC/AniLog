@@ -532,6 +532,55 @@ function world() {
     check('someone on Lime, which New dropped, gets Pistachio', cut.btn === 'rgb(191, 217, 138)', JSON.stringify(cut));
   }
 
+  // Searching, the filter and picking sheets, the friends' feed.
+  {
+    const { p, c, errs } = await open({});
+    await p.waitForSelector('.deck-card[data-media-id]');
+    const seen = (sel) => p.locator(sel).first().isVisible();
+    await E(p, () => switchTab('search'));
+    await p.waitForTimeout(400);
+    check('Discover has no search panel until you search', await seen('#search-pre') && !await seen('.search-ideas') && !await seen('.filter-bar'));
+    await p.click('#search-input'); await p.waitForTimeout(150);
+    check('tapping the field opens it, with a way back', !await seen('#search-pre') && await seen('.search-ideas') && await seen('#search-back'));
+    await E(p, () => handleBack()); await p.waitForTimeout(150);
+    check('Back closes it before it leaves Discover', await seen('#search-pre') && await E(p, () => state.activeTab) === 'search');
+    await p.click('#search-input');
+    await p.locator('.idea-list .chip', { hasText: 'Movies' }).click(); await p.waitForTimeout(600);
+    const r = await E(p, () => ({ f: searchFilters.formats.join(), chips: [...document.querySelectorAll('#filter-active .recent-chip')].map((x) => x.textContent.trim()).join(), sort: document.getElementById('result-sort').textContent }));
+    check('an idea is a filter you can take off', r.f === 'MOVIE' && /Movie/.test(r.chips) && r.sort === 'Popular', JSON.stringify(r));
+    await p.click('#result-sort'); await p.waitForTimeout(300);
+    const hints = await E(p, () => [...document.querySelectorAll('#sort-list .sort-option')].every((x) => x.querySelector('.sort-option-hint')));
+    await p.locator('#sort-list .sort-option', { hasText: 'Newest' }).click(); await p.waitForTimeout(500);
+    check('the order is changed from the line over the results', hints && await E(p, () => searchFilters.sort === 'START_DATE_DESC' && document.getElementById('result-sort').textContent === 'Newest'));
+    await p.click('#filter-chip-clear'); await p.waitForTimeout(300);
+    check('Clear brings Discover back', await E(p, () => document.getElementById('search-pre').checkVisibility() && filterCount() === 0));
+    await p.click('#search-input'); await E(p, () => { switchTab('home'); switchTab('search'); }); await p.waitForTimeout(200);
+    check('an empty search isn’t there when you come back', await seen('#search-pre'));
+
+    const sorts = await E(p, () => [...LIST_SORT_OPTIONS, ...MEDIA_SORT_OPTIONS].filter((o) => !SORT_HINTS[o.value]).map((o) => o.value));
+    check('every order says what it means', sorts.length === 0, sorts.join());
+
+    await E(p, () => openThemeModal()); await p.waitForTimeout(300);
+    await E(p, () => document.querySelector('#theme-list [data-theme-id="forest"]').click());
+    const a = await E(p, () => ({ name: document.getElementById('accent-name').textContent, on: [...document.querySelectorAll('#theme-list [aria-pressed="true"]')].map((x) => x.dataset.themeId).join(), up: document.getElementById('theme-modal').classList.contains('visible') }));
+    check('an accent is tried on with the sheet still up', a.name === 'Forest' && a.on === 'forest' && a.up, JSON.stringify(a));
+    await p.click('#accent-done'); await p.waitForTimeout(300);
+    check('…and Done closes it', await E(p, () => !document.getElementById('theme-modal').classList.contains('visible')));
+
+    const feed = await E(p, () => {
+      const el = document.createElement('div'), now = Math.floor(Date.now() / 1000), day = 86400;
+      const act = (id, at, more) => ({ id, createdAt: at, likeCount: 1, replyCount: 0, user: { id: 5, name: '<b>x</b>', avatar: {} }, ...more });
+      const show = { type: 'ANIME_LIST', status: 'watched episode', progress: '7', media: { id: 1, type: 'ANIME', title: { userPreferred: '<i>A</i>' }, coverImage: {} } };
+      el.innerHTML = [act(1, now, show), act(2, now - 1, { type: 'TEXT', text: 'hi' }), act(3, now - 30 * day, show)].map((x) => renderActivity(x)).join('');
+      markFeedDays(el); markFeedDays(el);
+      return { days: [...el.querySelectorAll('.act-day')].map((x) => x.textContent).join(), cards: el.querySelectorAll(':scope > .activity-card').length, shows: el.querySelectorAll('.has-show').length, bad: !!el.querySelector('b, i'), said: el.querySelector('.activity-content').textContent.trim() };
+    });
+    check('the feed has its days once each, and reads as a sentence', feed.days === 'Today,Earlier' && feed.cards === 3 && feed.shows === 2 && feed.said === 'Watched episode 7 of <i>A</i>', JSON.stringify(feed));
+    check('hostile names in the feed stay text', !feed.bad);
+    check('search and sheets: no script errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+
   await b.close();
   console.log(fail ? `\n${fail} FAILED` : '\nall passed');
   process.exit(fail ? 1 : 0);

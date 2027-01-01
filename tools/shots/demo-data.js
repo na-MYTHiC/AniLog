@@ -28,7 +28,16 @@ function handler(){const S=F.makeState();S.entries.clear();
   const J=d=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:d})});
   const med=i=>fix({id:1000+i,type:'ANIME',coverImage:{},mediaListEntry:null});
   if(process.env.LOGQ) console.log(q.replace(/\s+/g,' ').slice(0,160));
-  if(/activities\s*\(/.test(q)) return J({Page:{pageInfo:{hasNextPage:false},activities:names.map((n,i)=>({__typename:'ListActivity',id:9000+i,type:'ANIME_LIST',status:['watched episode','completed','plans to watch','watched episode'][i%4],progress:['7','','','3 - 5'][i%4]||null,createdAt:now()-i*5400-300,likeCount:i*2%5,replyCount:i%3,isLiked:i==2,user:{id:7000+i,name:n,avatar:{medium:face(i),large:face(i)}},media:med(i)}))}});
+  // Friends: list updates, one of them a run of episodes by the same person, and two posts with replies.
+  const who=i=>({id:7000+i,name:names[i],avatar:{medium:face(i),large:face(i)}});
+  const said=[['That last scene broke me. The music!',3],['Right? I had to sit there for a minute.',1]];
+  const act=(n,i)=>{const text=i===3||i===7;return {__typename:text?'TextActivity':'ListActivity',id:9000+i,type:text?'TEXT':'ANIME_LIST',
+   text:i===3?'Finally caught up with Frieren. I did not expect a show about a mage walking north to be the thing that gets me every single week.':i===7?'Looking for something short and funny for the weekend. Any ideas?':null,
+   status:['watched episode','completed','plans to watch','','watched episode','watched episode','dropped',''][i],progress:['7','','','','3 - 5','12','',''][i]||null,createdAt:now()-i*5400-300,likeCount:[0,2,4,11,1,3,0,5][i],replyCount:i===3?2:i===1?1:0,isLiked:i==2,
+   replies:i===3?said.map(([t,u],k)=>({id:95+k,text:t,createdAt:now()-i*5000+k*900,user:who(u)})):i===1?[{id:97,text:'Great taste.',createdAt:now()-3000,user:who(4)}]:[],user:who(i),media:text?null:med(i)};};
+  if(/\bActivity\s*\(/.test(q)) return J({Activity:act(null,3)});
+  if(/activities\s*\(/.test(q)) return J({Page:{pageInfo:{hasNextPage:false},activities:names.map(act)}});
+  if(q.includes('MediaTagCollection')) return J({MediaTagCollection:['Magic','Time Skip','Found Family','Coming of Age','School','Travel','Iyashikei','Isekai','Detective','Time Manipulation','Male Protagonist','Female Protagonist','Swordplay','Tragedy','Super Power','Ensemble Cast','Urban Fantasy','Historical','Cooking','Medicine','Revenge','Robots','Space','Idol','Band','Gore','Demons','Post-Apocalyptic','Military','Philosophy'].map(name=>({name,isAdult:false,isGeneralSpoiler:false}))});
   if(/notifications\s*\(/.test(q)) return J({Page:{pageInfo:{hasNextPage:false},notifications:[0,1,2,3,5].map((i,k)=>({__typename:'AiringNotification',id:8000+i,type:'AIRING',episode:8+i,contexts:['Episode ',' of ',' aired.'],createdAt:now()-k*40000-900,media:med(i)}))}});
   if(q.includes('characterMedia')) return J({Staff:{characterMedia:{pageInfo:{hasNextPage:false},edges:[0,1,3,4,7,8,9,12].map((i,k)=>({characterRole:k<4?'MAIN':'SUPPORTING',characters:[{id:i+1,name:{userPreferred:['Frieren','Maomao','Cha Hae-In','Jolenta','Hild','Chinatsu Kano','Marcille','Nina Fortner'][k]},image:{large:face(i)}}],node:med(i)}))}}});
   if(q.includes('Staff(')) return J({Staff:{name:{userPreferred:'Atsumi Tanezaki'},image:{large:face(5)},languageV2:'Japanese',primaryOccupations:['Voice Actor']}});

@@ -677,15 +677,21 @@
 :root[data-ui="new"] .switch[aria-checked="true"]::after { transform: translateX(22px); background: var(--accent-on); }
 /* Six startup pages, three to a line. */
 :root[data-ui="new"] #landing-seg { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
-/* The accents: one list, five across, each colour with an edge so black shows
-   on a dark sheet and white on a light one. */
-:root[data-ui="new"] .theme-list { max-height: 78vh; max-height: 78dvh; }
-:root[data-ui="new"] .theme-group { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-:root[data-ui="new"] .theme-option { gap: 3px; padding: 4px 0; }
-:root[data-ui="new"] .theme-option-swatch { width: 40px; height: 40px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 24%, transparent); }
-:root[data-ui="new"] .theme-option.active .theme-option-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 24%, transparent), 0 0 0 3px var(--surface), 0 0 0 5px var(--text); }
-:root[data-ui="new"] .theme-option-name { max-width: 100%; font-size: 11.5px; }
-:root[data-ui="new"] .theme-option-check { color: var(--face-on); }
+/* The accents: one list, five across, a strip of paint per colour. Each has an
+   edge, so black shows on a dark sheet and white on a light one. The sheet
+   stays up while you try them; its name and button wear the pick. */
+:root[data-ui="new"] #theme-modal .modal { display: flex; flex-direction: column; overflow: hidden; }
+:root[data-ui="new"] #theme-modal .modal > * { flex: none; }
+:root[data-ui="new"] #theme-modal .theme-list { flex: 0 1 auto; min-height: 0; max-height: none; margin: 0 -4px; padding: 0 4px 4px; }
+:root[data-ui="new"] .theme-group { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 8px; }
+:root[data-ui="new"] .theme-option { gap: 3px; padding: 4px 0 3px; border-radius: 12px; }
+:root[data-ui="new"] .theme-option-swatch { width: 100%; height: 30px; border-radius: 10px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent); }
+:root[data-ui="new"] .theme-option.active .theme-option-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent), 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+:root[data-ui="new"][data-theme="light"] .theme-option.active .theme-option-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+:root[data-ui="new"] .theme-option-name { max-width: 100%; font-size: 11.5px; line-height: 1.25; }
+:root[data-ui="new"] .theme-option-check { display: none; }
+:root[data-ui="new"] #accent-name { color: var(--accent-text); font-size: 17px; font-weight: 700; }
+:root[data-ui="new"] #accent-done { width: 100%; min-height: calc(var(--kc) * 50px); margin-top: 10px; }
 :root[data-ui="new"] .theme-trigger-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 24%, transparent); }
 /* A theme is easier to pick by looking at it. */
 :root[data-ui="new"] #theme-seg { gap: 10px; padding: 0; background: none; border: 0; }
@@ -755,6 +761,160 @@
 :root[data-ui="new"] .stat-block .field-label { font-size: var(--h2); }
 /* Nobody's liked or answered it yet: the icon says enough. */
 :root[data-ui="new"] .activity-action-btn[data-count="0"] :is(.like-count, .reply-count) { display: none; }
+
+/* ============ SEARCHING ============ */
+:root[data-ui="new"] .search-back {
+  position: absolute; z-index: 1; left: 2px; top: 0; bottom: 0; margin: auto 0;
+  display: none; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer;
+}
+:root[data-ui="new"] .is-searching .search-back { display: grid; }
+:root[data-ui="new"] .is-searching .search-icon { visibility: hidden; }
+:root[data-ui="new"] .is-searching #search-pre { display: none; }
+:root[data-ui="new"] #tab-search:not(.is-searching) #recent-searches { display: none; }
+:root[data-ui="new"] .search-ideas { display: none; padding: calc(var(--k) * 26px) var(--gutter) 0; }
+:root[data-ui="new"] .is-searching #search-pre:not(.hidden) ~ .search-ideas { display: block; }
+:root[data-ui="new"] .search-ideas .section-title { margin: 0 0 calc(var(--k) * 14px); }
+:root[data-ui="new"] .idea-list { display: flex; flex-wrap: wrap; gap: 8px; }
+:root[data-ui="new"] .idea-list .chip { min-height: calc(var(--kc) * 44px); padding-inline: calc(var(--kc) * 17px); border-radius: 22px; font-size: calc(var(--kt) * 15px); }
+
+/* What you looked for before: a list to run again, not a pile of pills. */
+:root[data-ui="new"] .recent-searches { padding-top: calc(var(--k) * 16px); }
+:root[data-ui="new"] .recent-header { margin: 0; align-items: center; }
+:root[data-ui="new"] .recent-header span { font-size: var(--h2); font-weight: 750; letter-spacing: -0.025em; text-transform: none; color: var(--text); }
+:root[data-ui="new"] .recent-clear { margin: 0 -4px; }
+:root[data-ui="new"] .recent-chips { display: block; padding-top: 4px; }
+:root[data-ui="new"] .recent-chips .recent-chip {
+  display: flex; gap: 0; min-height: calc(var(--kc) * 48px); padding: 0;
+  border: 0; border-radius: 0; background: none;
+  font-size: calc(var(--kt) * 16px); font-weight: 500;
+}
+:root[data-ui="new"] .recent-chips .recent-chip-label { flex: 1; margin: 0; padding: 0; border-radius: 0; text-align: left; }
+:root[data-ui="new"] .recent-chips .recent-chip-x { width: 44px; height: 44px; margin-right: -14px; padding: 0; background: none; }
+
+/* What's narrowing the results: one line that runs sideways. */
+:root[data-ui="new"] .filter-active:not([hidden]) {
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  margin: 0; padding: 4px var(--gutter);
+}
+:root[data-ui="new"] .filter-active::-webkit-scrollbar { display: none; }
+:root[data-ui="new"] .filter-active > * { flex: none; }
+:root[data-ui="new"] .filter-active .recent-chip { border: 0; background: var(--surface-2); font-weight: 600; }
+:root[data-ui="new"] .filter-active .recent-chip-x { background: none; margin-right: -6px; }
+:root[data-ui="new"] .filter-active .recent-chip[data-facet="sort"] { display: none; }   /* said by the line below */
+:root[data-ui="new"] .filter-active .recent-clear { margin: 0; padding: 0 6px; }
+:root[data-ui="new"] .filter-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 40px; padding: 0 var(--gutter); margin-bottom: 4px;
+}
+:root[data-ui="new"] .filter-bar[hidden] { display: none; }
+:root[data-ui="new"] .filter-result-count { font-size: calc(var(--kt) * 14.5px); }
+:root[data-ui="new"] .result-sort {
+  display: flex; align-items: center; gap: 4px; flex: none;
+  min-height: 40px; margin-left: auto; padding: 0;
+  border: 0; background: none; color: var(--text);
+  font: 650 calc(var(--kt) * 14.5px)/1 var(--font); cursor: pointer;
+}
+:root[data-ui="new"] .result-sort[hidden] { display: none; }
+:root[data-ui="new"] .result-sort svg { color: var(--text-dim); }
+
+/* ============ PICKING SHEETS ============ */
+:root[data-ui="new"] .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; }
+:root[data-ui="new"] .sheet-head h3 { margin: 0; text-align: left; }
+:root[data-ui="new"] .sheet-head .section-link { min-height: 44px; }
+:root[data-ui="new"] .sort-list { margin: -6px 0 0; }
+:root[data-ui="new"] .sort-option {
+  display: flex; align-items: center; gap: 10px;
+  min-height: calc(var(--kc) * 52px); padding: 0;
+  border-radius: 0; text-align: left;
+}
+:root[data-ui="new"] .sort-option + .sort-option { border-top: 1px solid var(--border); }
+:root[data-ui="new"] .sort-option-name { flex: none; font-size: calc(var(--kt) * 17px); font-weight: 600; }
+:root[data-ui="new"] .sort-option-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: calc(var(--kt) * 14px); color: var(--text-dim); }
+:root[data-ui="new"] .sort-option-count { margin-left: auto; }
+:root[data-ui="new"] .sort-option:has(.sort-option-check) { background: none; }
+:root[data-ui="new"] .sort-option[aria-pressed="true"] .sort-option-name { color: var(--accent-text); font-weight: 750; }
+:root[data-ui="new"] .sort-option-check { flex: none; }
+
+:root[data-ui="new"] #filter-modal .modal { display: flex; flex-direction: column; overflow: hidden; height: min(780px, calc(100dvh - 40px)); }
+:root[data-ui="new"] #filter-modal .modal > * { flex: none; }
+:root[data-ui="new"] #filter-modal .filter-sheet { flex: 1; min-height: 0; max-height: none; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter) 20px; overscroll-behavior: contain; }
+:root[data-ui="new"] .filter-actions { padding-top: 12px; }
+:root[data-ui="new"] .filter-actions .btn-primary { min-height: calc(var(--kc) * 52px); }
+:root[data-ui="new"] .filter-section + .filter-section { margin-top: calc(var(--k) * 28px); }
+:root[data-ui="new"] .filter-section .field-label { margin-bottom: calc(var(--k) * 12px); font-size: calc(var(--kt) * 18px); }
+:root[data-ui="new"] .filter-chips { gap: 7px; }
+:root[data-ui="new"] .filter-chips .chip { min-height: 38px; }
+/* One of a few: a track with the pick raised on it, like every other switch. */
+:root[data-ui="new"] .filter-section:is([data-section="status"], [data-section="season"], [data-section="minScore"], [data-section="sort"]) .filter-chips {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
+  padding: 3px; border-radius: 15px; background: var(--surface-2);
+}
+:root[data-ui="new"] .filter-section:is([data-section="status"], [data-section="season"], [data-section="minScore"], [data-section="sort"]) .chip {
+  min-height: 40px; padding: 0 2px; border: 0; border-radius: 12px; background: none; color: var(--text-dim); text-align: center;
+  font-size: calc(var(--kt) * 14px); letter-spacing: -0.01em;
+}
+:root[data-ui="new"] .filter-section:is([data-section="status"], [data-section="season"], [data-section="minScore"], [data-section="sort"]) .chip.active { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+/* Years run sideways, off both edges; tags are last, so they just run on. */
+:root[data-ui="new"] [data-section="year"] .filter-chips {
+  flex-wrap: nowrap; max-height: none; overflow: auto hidden; position: relative;
+  margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter);
+}
+:root[data-ui="new"] [data-section="year"] .chip { flex: none; }
+:root[data-ui="new"] [data-section="tags"] .filter-chips { max-height: none; overflow: visible; }
+:root[data-ui="new"] [data-section="tags"]:focus-within { min-height: 70dvh; }
+:root[data-ui="new"] .filter-search { min-height: 46px; padding-inline: 18px; border: 0; border-radius: 23px; margin-bottom: 12px; }
+
+/* ============ FRIENDS ============ */
+:root[data-ui="new"] .act-day { margin: 0; padding: calc(var(--k) * 20px) var(--gutter) calc(var(--k) * 4px); }
+:root[data-ui="new"] .act-day:first-child { padding-top: 4px; }
+:root[data-ui="new"] .activity-card {
+  --art: var(--activity-cover-w);
+  display: grid; grid-template-columns: calc(var(--art) + 8px) minmax(0, 1fr) auto;
+  column-gap: calc(var(--k) * 12px); align-items: center;
+  padding: calc(var(--k) * 10px) var(--gutter);
+  border: 0;
+  contain-intrinsic-size: auto calc(var(--activity-cover-h) + 24px);
+}
+:root[data-ui="new"] .act-art { position: relative; align-self: start; }
+:root[data-ui="new"] .activity-thumb { display: block; width: var(--art); height: var(--activity-cover-h); border-radius: 10px; }
+:root[data-ui="new"] .activity-avatar { display: grid; place-items: center; width: 44px; height: 44px; overflow: visible; background: none; }
+:root[data-ui="new"] .activity-avatar > span { display: block; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: var(--surface-2); }
+:root[data-ui="new"] .has-show .activity-avatar { position: absolute; right: -4px; bottom: -6px; width: 40px; height: 40px; }
+:root[data-ui="new"] .has-show .activity-avatar > span { width: calc(var(--k) * 34px); height: calc(var(--k) * 34px); box-shadow: 0 0 0 2.5px var(--bg); }
+:root[data-ui="new"] .activity-body { gap: 2px; align-self: center; }
+:root[data-ui="new"] .activity-meta-row { gap: 7px; }
+:root[data-ui="new"] .activity-user { min-height: 0; padding: 0; font-size: calc(var(--kt) * 14.5px); font-weight: 600; color: var(--text-dim); line-height: 1.35; }
+:root[data-ui="new"] .activity-time { font-size: calc(var(--kt) * 13.5px); color: var(--text-faint); }
+:root[data-ui="new"] .activity-content { display: flex; flex-direction: column-reverse; gap: 2px; font-size: calc(var(--kt) * 14.5px); line-height: 1.3; }
+:root[data-ui="new"] .activity-content > strong {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: var(--line-title); font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; text-wrap: pretty;
+}
+:root[data-ui="new"] .activity-content > span strong { font-weight: 650; }
+:root[data-ui="new"] .activity-text { font-size: calc(var(--kt) * 16px); line-height: 1.42; }
+:root[data-ui="new"] .activity-footer { margin: 0 -8px 0 0; gap: 0; }
+:root[data-ui="new"] .has-show .activity-footer { flex-direction: column; align-self: center; }
+:root[data-ui="new"] .activity-action-btn { justify-content: center; min-width: 40px; min-height: 38px; padding: 0 8px; border-radius: 12px; font-size: 13px; }
+:root[data-ui="new"] .activity-action-btn svg { width: 20px; height: 20px; }
+:root[data-ui="new"] .has-show .activity-action-btn { justify-content: flex-start; min-width: 50px; }
+:root[data-ui="new"] .activity-action-btn:active svg { transform: scale(0.82); }
+:root[data-ui="new"] .activity-action-btn svg { transition: transform 0.12s ease; }
+/* A post: the face, the words across the rest, and the buttons under them. */
+:root[data-ui="new"] .activity-card:not(.has-show) { grid-template-columns: 44px minmax(0, 1fr); row-gap: 4px; }
+:root[data-ui="new"] .activity-card:not(.has-show) .activity-footer { grid-column: 2; margin: 0 0 0 -8px; }
+:root[data-ui="new"] .activity-replies { grid-column: 1 / -1; margin: 6px 0 4px; padding: 0; border: 0; }
+:root[data-ui="new"] .activity-reply { gap: 8px; padding: 4px 0; }
+:root[data-ui="new"] .activity-reply-avatar { width: 32px; height: 32px; }
+:root[data-ui="new"] .activity-reply-body { flex: 0 1 auto; padding: 8px 13px 9px; border-radius: 6px 17px 17px 17px; background: var(--surface-2); }
+:root[data-ui="new"] .activity-reply-head { font-size: calc(var(--kt) * 13.5px); }
+:root[data-ui="new"] .activity-reply-text { font-size: calc(var(--kt) * 15.5px); }
+:root[data-ui="new"] .activity-reply-form { position: relative; margin-top: 8px; }
+:root[data-ui="new"] .activity-reply-input { min-height: 46px; padding: 0 52px 0 18px; border: 0; border-radius: 23px; }
+:root[data-ui="new"] .activity-reply-send { position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; }
+:root[data-ui="new"] .activity-reply-input:placeholder-shown ~ .activity-reply-send { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text-dim); }
+:root[data-ui="new"] #activity-body .activity-replies { margin-top: 14px; }
+:root[data-ui="new"] .social-fallback-notice { margin-top: 0; }
 
 /* ============ DENSITY ============
    At Spacious every scale is 1, so these change nothing there. */

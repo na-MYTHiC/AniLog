@@ -338,7 +338,16 @@ async function boot(b, prefs = PREFS, ctl = {}) {
     await wait(page, 400);
     const picked = await page.evaluate(() => ({ id: state.themeId, open: document.getElementById('theme-modal').classList.contains('visible'),
       focus: document.activeElement?.id, inert: document.getElementById('settings-overlay').inert }));
-    check('Enter picks an accent; focus returns to the row', picked.id === 'forest' && !picked.open && picked.focus === 'theme-picker-row' && !picked.inert,
+    // New's sheet stays up to try another; Done closes it.
+    if (NEW) {
+      check('Enter picks an accent, and the sheet stays', picked.id === 'forest' && picked.open && picked.inert, JSON.stringify(picked));
+      await page.focus('#accent-done');
+      await page.keyboard.press('Enter');
+      await wait(page, 400);
+      Object.assign(picked, await page.evaluate(() => ({ open: document.getElementById('theme-modal').classList.contains('visible'),
+        focus: document.activeElement?.id, inert: document.getElementById('settings-overlay').inert })));
+    }
+    check('an accent picked and the sheet closed: focus returns to the row', picked.id === 'forest' && !picked.open && picked.focus === 'theme-picker-row' && !picked.inert,
       JSON.stringify(picked));
 
     await page.keyboard.press('Escape');

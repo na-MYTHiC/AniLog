@@ -488,6 +488,7 @@ function themeSwatchColor(t) {
 
 function openThemeModal() {
   buildThemeList();
+  if (UI_NEW) paintAccentSheet();
   document.getElementById('theme-modal').classList.add('visible');
   // On a short screen the grid scrolls: start with the chosen one in view.
   // By hand, because scrollIntoView also scrolls every ancestor that can.
@@ -534,7 +535,9 @@ function selectTheme(id) {
   applyTheme();
   updateThemeStripUI();
   savePrefs();
-  closeThemeModal();
+  // New's sheet stays up, so the next colour is one tap away too.
+  if (UI_NEW) paintAccentSheet();
+  else closeThemeModal();
 }
 
 // Reflects the active preset on the settings row swatch + label. Also run on
@@ -576,6 +579,7 @@ function switchTab(tab) {
   // A landing tab saved by an older build that no longer exists.
   if (!document.getElementById('tab-' + tab) || (tab === 'today' && state.hideHome)) tab = 'home';
   if (tabsBooted && tab === state.activeTab) {
+    if (UI_NEW && tab === 'search' && content.scrollTop < 2 && leaveSearch()) return;
     content.scrollTo({ top: 0, behavior: scrollBehavior() });
     return;
   }
@@ -594,6 +598,8 @@ function switchTab(tab) {
   });
   content.scrollTop = tabScroll[tab] || 0;
 
+  // An empty search isn't kept: Discover is what you come back to.
+  if (UI_NEW && !searchInput.value) document.getElementById('tab-search').classList.remove('is-searching');
   if (tab === 'search') loadSearchTab();
   if (tab === 'seasonal') loadSeasonal();
   if (tab === 'social') loadSocial();
@@ -823,7 +829,7 @@ async function doSearch(query, opts = {}) {
         items: sort === DEFAULT_SEARCH_SORT ? rankSearchResults(items, term) : items,
         hasMore: data?.Page?.pageInfo?.hasNextPage || false,
       };
-    }, null, null, (el) => skeletonFill(el, 12), 'No results.');
+    }, null, null, (el) => skeletonFill(el, 12), UI_NEW ? noResultsText : 'No results.');
   }
 
   showResultTotal(null);
@@ -907,6 +913,7 @@ function showResultTotal(total) {
   el.textContent = knownTotal(total)
     ? `${formatNum(total)} ${total === 1 ? 'result' : 'results'}`
     : '';
+  if (UI_NEW) paintResultSort(total);
 }
 
 // Every chip in the sheet and on the bar is described by one of these, so a
@@ -1048,6 +1055,7 @@ function renderFilterSheet() {
         }</div>
       </div>`;
   }).join('');
+  if (UI_NEW) dressFilterSheet(sheet);
 }
 
 // AniList carries several hundred tags. The sheet shows a slice of them until
@@ -2021,7 +2029,7 @@ document.getElementById('season-years')?.addEventListener('click', (e) => {
 let _sortOnSelect = null;
 function openSortModal(currentValue, onSelect, title, options) {
   _sortOnSelect = onSelect;
-  document.getElementById('sort-modal-title').textContent = title || 'Sort By';
+  document.getElementById('sort-modal-title').textContent = title || (UI_NEW ? 'Sort by' : 'Sort By');
   const list = document.getElementById('sort-list');
   const check = '<svg class="sort-option-check" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
   const opts = options || MEDIA_SORT_OPTIONS;
@@ -2031,7 +2039,7 @@ function openSortModal(currentValue, onSelect, title, options) {
   // is current, which the tick only showed.
   list.innerHTML = opts.map(o => `
     <button type="button" class="sort-option" data-value="${escapeHtml(String(o.value))}" aria-pressed="${o.value === currentValue}">
-      <span class="sort-option-name">${escapeHtml(o.label)}</span>
+      <span class="sort-option-name">${escapeHtml(o.label)}</span>${UI_NEW ? sortHintHtml(o.value) : ''}
       ${o.count !== undefined && o.count !== null ? `<span class="sort-option-count">${formatNum(o.count)}</span>` : ''}
       ${o.value === currentValue ? check : ''}
     </button>
@@ -3664,6 +3672,7 @@ function renderActivity(act, opts = {}) {
     ? `<div class="activity-reply-list" data-rendered="1">${(act.replies || []).map((r) => renderReply(r, { full: true })).join('')}</div>`
     : '<div class="activity-reply-list"></div>';
   const replyData = full ? '' : ` data-replies="${escapeHtml(JSON.stringify(act.replies || []))}"`;
+  if (UI_NEW) return activityRowHtml(act, { isText, full, liked, likes, replies, avatar, name, time, userAttrs, thumb, contentInner, replyList, replyData });
   return `
     <div class="activity-card" data-activity-id="${aid}">
       <button type="button" class="activity-avatar user-tap btn-bare" ${userAttrs} aria-label="${escapeHtml(name)}">${coverImg(avatar)}</button>
@@ -3771,6 +3780,7 @@ async function loadSocial(opts = {}) {
       return data ? pageOf(data) : null;
     }, renderActivity, (grid) => {
       attachActivityHandlers(grid);
+      if (UI_NEW) markFeedDays(grid);
       syncSocialNotice(grid);
     }, (el) => { el.innerHTML = Array(5).fill(ACTIVITY_SKELETON).join(''); });
   }
@@ -4394,6 +4404,7 @@ let backWatcherTrusted = false;
 
 function handleBack() {
   if (closeTopLayer()) return armBackTrap();
+  if (UI_NEW && leaveSearch()) return armBackTrap();
   const landing = landingTab();
   if (state.activeTab !== landing) {
     switchTab(landing);
