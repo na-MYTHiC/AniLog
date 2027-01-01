@@ -12,7 +12,7 @@
 //
 // Loaded by the page and by sw.js, so nothing here may touch the page or
 // localStorage. What it remembers is in IndexedDB, which both can read:
-//   { key, device, endpoint, was, prefs, hello, linkedAt, error }
+//   { key, device, endpoint, was, prefs, hello, repairs, linkedAt, error }
 const PUSH_VARS_API = 'https://api.github.com/repos/na-MYTHiC/AniLog/actions/variables';
 const PUSH_KEY_PAGE = 'https://github.com/settings/personal-access-tokens/new'
   + '?name=AniLog+alerts&description=Lets+AniLog+repair+its+own+notifications'
@@ -105,6 +105,15 @@ async function writePushVariable(rec, value) {
   throw err;
 }
 
+// Why this phone had to reconnect, as counts, for finding out what keeps
+// breaking it: `lost` (the browser had dropped the subscription), `refused`
+// (the push service had), `permission` (notifications were switched off for
+// this address and on again). Only counts, because the sender's record is
+// public and times would say when the app is used.
+function countPushRepair(rec, why) {
+  return { ...rec, repairs: { ...rec.repairs, [why]: (rec.repairs?.[why] || 0) + 1 } };
+}
+
 // Hands `sub` to the sender and remembers having done so. With it go `was`,
 // the codes it replaces, so the sender carries on where those left off, and
 // `hello`, a number the sender answers with one test alert when it's new.
@@ -114,7 +123,7 @@ async function linkPush(rec, sub, prefs) {
   if (rec.endpoint && rec.endpoint !== sub.endpoint) was = [await pushEndpointId(rec.endpoint), ...was].slice(0, 4);
   const linkedAt = Date.now();
   try {
-    await writePushVariable(rec, await sealForSender({ sub: sub.toJSON(), prefs: p, was, hello: rec.hello || 0, at: linkedAt }));
+    await writePushVariable(rec, await sealForSender({ sub: sub.toJSON(), prefs: p, was, hello: rec.hello || 0, repairs: rec.repairs, at: linkedAt }));
   } catch (e) {
     if (e.badKey) await setPushLink({ ...rec, error: 'key' }).catch(() => {});
     throw e;
@@ -153,6 +162,7 @@ async function repairPushNow(reg, { prefs, had }) {
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
       });
       id = await pushEndpointId(sub.endpoint);
+      if (rec) { rec = countPushRepair(rec, refused ? 'refused' : 'lost'); await setPushLink(rec); }
     } catch (e) {
       sub = await reg.pushManager.getSubscription().catch(() => null);
     }

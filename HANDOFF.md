@@ -1,6 +1,6 @@
 # Handoff
 
-Written 31 December 2026, at v6.8. v6.1 finished the New UI's screens, v6.2
+Written 31 December 2026, at v6.9. v6.1 finished the New UI's screens, v6.2
 made the three densities clearly different, v6.3 took steps out of everyday
 use, v6.4 makes push repair itself, v6.5 makes the app faster, and v6.6 and
 v6.7 fix the bugs found by hunting for them (no new screens). v6.8 is 44 accents, the
@@ -89,9 +89,17 @@ and the new one had to be copied into a GitHub secret by hand. The app even
 offered the dead code to copy again. Since v6.4 the app replaces a dead
 subscription itself, and with **automatic repair** set up (Settings → Push
 notifications, once, by the owner) hands it to the sender too. README, "Push
-notifications", has how. Why the phone loses them so often isn't known; the
-sender only sees "gone". Tested with a stand-in push service and GitHub, not
-on a phone.
+notifications", has how. It worked for real on 1 January 2027: a dead
+subscription was replaced and the alert it had missed arrived five minutes later.
+
+That evening the phone had gone through about five subscriptions in four
+hours. The likely cause, not proven: the owner's other web apps (SwingLab,
+GolfUtah, JobEstimator) are on the same address, na-mythic.github.io, and
+Chrome keeps one notification permission per address, so another app without it
+can take it from AniLog. v6.9 counts why each repair was needed: `repairs` in
+`push-state.json`. If `permission` and `lost` climb together, that's it, and the
+cure is an address of AniLog's own (which means signing in again, and a new
+redirect address in AniList's developer settings). Ask the owner first.
 
 ### The v6.6 bug hunt
 

@@ -322,6 +322,10 @@ look after its own (`scripts/push-link.js`, used by the page and by `sw.js`):
   public repository are public; only the sender's private key opens it.
 - **The switches under Push notifications** reach the sender this way too.
   Without automatic repair they only cover alerts inside the app.
+- **Each repair is counted by cause** (`repairs` in the sender's record):
+  `lost`, the browser had dropped the subscription; `refused`, the push service
+  had; `permission`, notifications were switched off for the address and on
+  again. Counts only, since the record is public.
 - A phone that has reinstalled the app gets a new id and needs a new key. The
   old `PUSH_DEVICE_…` variable is harmless and can be deleted on GitHub.
 
