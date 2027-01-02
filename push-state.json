@@ -1,0 +1,22 @@
+{
+  "lastId": 844937915,
+  "marks": {
+    "6f0e2cbc40cb0f5e": 844937915,
+    "a4fe413633334b3b": 844937915
+  },
+  "checkedAt": 1798915870,
+  "sentAt": 1798769163,
+  "subs": [
+    "6f0e2cbc40cb0f5e",
+    "a4fe413633334b3b"
+  ],
+  "dead": [
+    "a4fe413633334b3b"
+  ],
+  "greeted": [
+    1798702738308
+  ],
+  "error": null,
+  "errorSince": null,
+  "reported": false
+}
